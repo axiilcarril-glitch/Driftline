@@ -1,0 +1,6 @@
+import Foundation
+
+let t = CheckRunner()
+coreSmokeChecks(t)
+print("\(t.passes) passed, \(t.failures) failed")
+exit(t.failures == 0 ? 0 : 1)
