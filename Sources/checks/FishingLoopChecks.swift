@@ -38,3 +38,12 @@ func fishingLoopChecks(_ t: CheckRunner) {
         t.check("never clicks on waiting or unknown screens", !noClicks.contains { if case .click = $0 { true } else { false } }, "\(noClicks)")
     }
 }
+
+@MainActor
+func atSpotChecks(_ t: CheckRunner) {
+    t.run("start at the spot") {
+        let at: [FishingScreen] = [.castPrompt(fishButton: .zero), .waiting, .bite, .reeling, .result(item: "Old Boot")]
+        t.check("any fishing screen means we're at the spot", at.allSatisfy { $0.isAtFishingSpot })
+        t.check("an unknown screen means we're not", !FishingScreen.unknown.isAtFishingSpot)
+    }
+}

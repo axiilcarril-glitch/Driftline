@@ -24,8 +24,6 @@ final class AppModel {
     var phase = "Idle"
     var lastScreen = "—"
     var debugLine = ""
-    var routeExists = RouteStore().load(RouteRecorder.routeName) != nil
-    @ObservationIgnored lazy var recorder = RouteRecorder()
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()
@@ -60,10 +58,7 @@ final class AppModel {
         hotkeys?.unregister()
         hotkeys = Hotkeys([
             (config.startHotkey, { @MainActor [weak self] in self?.start() }),
-            (config.stopHotkey, { @MainActor [weak self] in
-                guard let self else { return }
-                if self.recorder.recording { self.routeExists = self.recorder.end() || self.routeExists } else { self.stop() }
-            }),
+            (config.stopHotkey, { @MainActor [weak self] in self?.stop() }),
             (HotkeySpec.f3, { @MainActor [weak self] in self?.captureSession.snapNow(note: "hotkey") }),
         ])
     }
@@ -82,7 +77,6 @@ final class AppModel {
         guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else { statusMessage = "Open Roblox first"; return }
-        guard routeExists else { statusMessage = "Record the route to the fishing spot first (Fishing tab)"; return }
         running = true
         InputPoster.shared.arm()
         keepAwake.begin()

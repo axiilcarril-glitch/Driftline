@@ -33,3 +33,8 @@ public enum FishingScreenClassifier {
         return .unknown
     }
 }
+
+extension FishingScreen {
+    /// True when the fishing panel (in any state) is on screen, i.e. the character is at the spot.
+    public var isAtFishingSpot: Bool { self != .unknown }
+}

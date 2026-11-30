@@ -19,26 +19,27 @@ final class FishingRunner {
     /// Where to click for "Ready!" and while reeling: middle of the panel area.
     static let reelClickPoint = CGPoint(x: 0.5, y: 0.6)
 
-    private enum Mode { case navigating, fishing }
-
+    /// Fishes in place. The owner walks to the fishing spot; Driftline never resets or walks, and
+    /// stops with an alert if the fishing panel is lost (spawn points vary, so walking blind is unsafe).
     func run(model: AppModel) async {
         RunLog.begin()
         defer { RunLog.log("run ended: \(model.statusMessage)"); RunLog.end() }
-        guard let route = RouteStore().load(RouteRecorder.routeName) else {
-            model.stop(reason: "Record the route to the fishing spot first")
-            return
-        }
         let policy = SupervisorPolicy(userInputPauseSeconds: model.config.userInputPauseSeconds, watchdogSeconds: 150)
-        var budget = ResetBudget(model.config.resetBudget)
-        var nav = Navigator()
         var fishing = FishingLoop(bitePoint: Self.reelClickPoint)
-        var mode = Mode.navigating
-        var routeEnded = Date()
         var lastProgress = Date()
         var lastScreen: FishingScreen?
         let started = Date()
 
         do {
+            // Must start at the spot: the Fishing panel has to be on screen.
+            try await Task.sleep(for: .milliseconds(600))   // let Roblox come to the front
+            let first = try await observe(withText: true)
+            RunLog.log("start screen: \(first.screen)  text: \(first.texts.prefix(8).joined(separator: " | "))")
+            guard first.screen.isAtFishingSpot else {
+                model.stop(reason: "Walk to the fishing spot first (the Fishing panel must be showing), then press Start")
+                return
+            }
+
             while model.running {
                 try Task.checkCancellation()
 
@@ -54,14 +55,14 @@ final class FishingRunner {
                     model.stop(reason: reason); return
                 case .pauseForUser:
                     InputPoster.shared.releaseAll()
-                    model.phase = "Paused: you're using the Mac (stays paused until you stop for \(Int(policy.userInputPauseSeconds)) s)"
+                    model.phase = "Paused: you clicked or typed (resumes after \(Int(policy.userInputPauseSeconds)) s without input)"
                     try await Task.sleep(for: .seconds(1)); continue
                 case .refocusRoblox:
                     model.phase = "Bringing Roblox back to the front"
                     RobloxWindow.activate()
                     try await Task.sleep(for: .milliseconds(700)); continue
                 case .recover:
-                    mode = .navigating; nav = Navigator(); lastProgress = Date(); continue
+                    model.stop(reason: "Nothing changed on screen for 2.5 minutes"); return
                 case .proceed:
                     break
                 }
@@ -75,60 +76,31 @@ final class FishingRunner {
                 model.lastScreen = describe(obs.screen)
 
                 // 3. Act.
-                switch mode {
-                case .navigating:
-                    var probe = budget
-                    let elapsed = Int(Date().timeIntervalSince(routeEnded) * 1000)
-                    let navCmd = nav.next(observed: obs.screen, elapsedMs: elapsed, budgetOK: probe.request())
-                    if navCmd != .wait(300) { RunLog.log("nav: \(navCmd)") }
-                    switch navCmd {
-                    case .reset:
-                        model.phase = "Resetting to spawn"
-                        _ = budget.request()
-                        try await InputPoster.shared.runReset()
-                    case .wait(let ms):
-                        try await Task.sleep(for: .milliseconds(ms))
-                    case .playRoute:
-                        model.phase = "Walking to the fishing spot"
-                        try await play(route)
-                        routeEnded = Date()
-                        model.phase = "Checking we arrived"
-                    case .done:
-                        model.phase = "At the fishing spot"
-                        mode = .fishing; fishing = FishingLoop(bitePoint: Self.reelClickPoint); lastProgress = Date()
-                    case .giveUp(let reason):
-                        model.stop(reason: reason); return
-                    }
-
-                case .fishing:
-                    let now = Int(Date().timeIntervalSince(started) * 1000)
-                    let fishCmd = fishing.next(obs.screen, nowMs: now)
-                    if fishCmd != .wait(300) { RunLog.log("fishing: \(fishCmd)") }
-                    switch fishCmd {
-                    case .click(let p):
-                        model.phase = "Casting / hooking"
-                        try await InputPoster.shared.click(atNormalized: p)
-                        try await Task.sleep(for: .milliseconds(300))
-                    case .startReeling:
-                        model.phase = "Reeling"
-                        try await reel(model: model)
-                        lastProgress = Date()
-                    case .wait(let ms):
-                        if case .waiting = obs.screen { model.phase = "Waiting for a bite" }
-                        try await Task.sleep(for: .milliseconds(ms))
-                    case .caught(let item):
-                        model.catches += 1
-                        model.lastCatch = item
-                        model.phase = "Caught \(item)"
-                        lastProgress = Date()
-                        try await Task.sleep(for: .milliseconds(800))
-                    case .needNavigation:
-                        model.phase = "Lost the fishing panel: going back"
-                        mode = .navigating; nav = Navigator()
-                    case .recover(let why):
-                        model.phase = "\(why): starting over"
-                        mode = .navigating; nav = Navigator()
-                    }
+                let now = Int(Date().timeIntervalSince(started) * 1000)
+                let cmd = fishing.next(obs.screen, nowMs: now)
+                if cmd != .wait(300) { RunLog.log("fishing: \(cmd)") }
+                switch cmd {
+                case .click(let p):
+                    model.phase = "Casting / hooking"
+                    try await InputPoster.shared.click(atNormalized: p)
+                    try await Task.sleep(for: .milliseconds(300))
+                case .startReeling:
+                    model.phase = "Reeling"
+                    try await reel(model: model)
+                    lastProgress = Date()
+                case .wait(let ms):
+                    if case .waiting = obs.screen { model.phase = "Waiting for a bite" }
+                    try await Task.sleep(for: .milliseconds(ms))
+                case .caught(let item):
+                    model.catches += 1
+                    model.lastCatch = item
+                    model.phase = "Caught \(item)"
+                    lastProgress = Date()
+                    try await Task.sleep(for: .milliseconds(800))
+                case .needNavigation:
+                    model.stop(reason: "Lost the fishing panel. Walk back to the spot and press Start"); return
+                case .recover(let why):
+                    model.stop(reason: why); return
                 }
             }
         } catch {
@@ -172,24 +144,6 @@ final class FishingRunner {
     }
 
     // MARK: Acting
-
-    private func play(_ route: Route) async throws {
-        let t0 = Date()
-        defer { InputPoster.shared.releaseAll() }
-        for step in route.steps {
-            let wait = Double(step.atMs) / 1000 - Date().timeIntervalSince(t0)
-            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
-            switch step.kind {
-            case .key:
-                guard let k = step.key else { continue }
-                if step.down { try InputPoster.shared.down(k) } else { InputPoster.shared.up(k) }
-            case .rightButton:
-                if step.down { try InputPoster.shared.cameraRightDown() } else { InputPoster.shared.cameraRightUp() }
-            case .mouseMove:
-                try InputPoster.shared.cameraMove(dx: step.dx, dy: step.dy)
-            }
-        }
-    }
 
     /// Fast loop while the reel bar is visible: bar reading only (no text), act every frame.
     private func reel(model: AppModel) async throws {
