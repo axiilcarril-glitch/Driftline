@@ -18,6 +18,10 @@ final class FishingRunner {
 
     /// Part of the Roblox window where the fishing panel appears (normalized to the window).
     static let panelRegion = CGRect(x: 0.2, y: 0.38, width: 0.6, height: 0.57)
+    /// Where to read text: taller, because result windows ("Fish Caught", "Fishing Failed") sit higher.
+    static let textRegion = CGRect(x: 0.15, y: 0.15, width: 0.7, height: 0.8)
+    /// The game's reel timer is ~6 s; never keep "reeling" longer than this.
+    static let maxReelSeconds = 12.0
     /// Where to click for "Ready!" and while reeling: middle of the panel area.
     static let reelClickPoint = CGPoint(x: 0.5, y: 0.6)
 
@@ -126,18 +130,22 @@ final class FishingRunner {
 
     func observe(withText: Bool) async throws -> ScreenLook {
         let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
-        let region = Self.panelRegion
+        let region = Self.panelRegion, textRegion = Self.textRegion
         return try await Task.detached(priority: .userInitiated) {
-            let crop = image.cropping(to: CGRect(x: region.minX * Double(image.width), y: region.minY * Double(image.height),
-                                                 width: region.width * Double(image.width), height: region.height * Double(image.height))) ?? image
+            func cut(_ r: CGRect) -> CGImage {
+                image.cropping(to: CGRect(x: r.minX * Double(image.width), y: r.minY * Double(image.height),
+                                          width: r.width * Double(image.width), height: r.height * Double(image.height))) ?? image
+            }
+            let crop = cut(region)
             let reel = ReelBarDetector.read(RGBAImage(cgImage: crop))
             var boxes: [TextBox] = []
             if withText {
-                boxes = try TextReader.read(crop).map { b in
+                let tr = textRegion
+                boxes = try TextReader.read(cut(tr)).map { b in
                     // Back to window coordinates so clicks land in the right place.
-                    TextBox(text: b.text, rect: CGRect(x: region.minX + b.rect.minX * region.width,
-                                                       y: region.minY + b.rect.minY * region.height,
-                                                       width: b.rect.width * region.width, height: b.rect.height * region.height))
+                    TextBox(text: b.text, rect: CGRect(x: tr.minX + b.rect.minX * tr.width,
+                                                       y: tr.minY + b.rect.minY * tr.height,
+                                                       width: b.rect.width * tr.width, height: b.rect.height * tr.height))
                 }
             }
             return ScreenLook(screen: FishingScreenClassifier.classify(texts: boxes, reel: reel), reel: reel, boxes: boxes, crop: crop)
@@ -190,7 +198,7 @@ final class FishingRunner {
                               Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001),
                               trace.fileName))
         }
-        while model.running {
+        while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
             try Task.checkCancellation()
             guard let (img, s) = await stream.next(after: seq) else {
                 if Date().timeIntervalSince(lastSeen) > 2.0 { break }
