@@ -1,0 +1,80 @@
+# Driftline
+
+A macOS helper for the Roblox game **Sol's RNG**: biome alerts today, reliable AFK fishing and
+merchant alerts next. Built to never wander blindly, never freeze, and never close your game.
+
+> **Status: 0.1 (foundation).** Biome alerts (macOS notifications and Discord) and the capture
+> tool work. Fishing and merchant detection are in progress.
+
+## Why another macro?
+
+Existing Mac macros replay recorded key presses blindly, so one lag spike sends your character
+somewhere random. Driftline is being built so that it:
+
+- checks the screen after every move, and resets or **stops and tells you** if it is lost;
+- reads Roblox's log in the background, so it opens instantly even after hours of play;
+- **cannot** send ⌘ or any modifier key to Roblox (no accidental ⌘Q);
+- releases every key the moment you stop it, and pauses when you touch the keyboard or mouse.
+
+## Install
+
+1. Download `Driftline-<version>.zip` from the [Releases](../../releases) page and unzip it.
+2. Move **Driftline.app** to your **Applications** folder.
+3. Open it. macOS will say it can't check the app (Driftline is not notarized by Apple).
+   Click **Done**, then open **System Settings → Privacy & Security**, scroll to **Security**,
+   and click **Open Anyway** next to *"Driftline" was blocked*. Confirm with your password.
+4. Driftline asks for two permissions:
+   - **Accessibility**: to press game keys in Roblox.
+   - **Screen Recording**: to see the Roblox window (and only that window).
+
+Requires macOS 14 or later. Works on Apple silicon and Intel.
+
+## Use
+
+| Action | Default |
+|---|---|
+| Start | **F1** |
+| Stop | **F2** |
+| Capture snapshot (while capturing) | **F3** |
+
+On many Macs the F-keys control brightness/volume; hold **fn** or turn on *Use F1, F2, etc.
+keys as standard function keys* in System Settings → Keyboard.
+
+**Discord alerts:** in Discord, *Server Settings → Integrations → Webhooks → New Webhook → Copy URL*.
+Paste it in Driftline → Settings → Discord webhooks, then click **Send test**.
+
+**Capture tool:** the Capture tab records screenshots of the Roblox window into a zip
+(`~/Library/Application Support/Driftline/captures/`). Sharing one in an issue helps tune
+detection for your screen.
+
+## Is this allowed?
+
+Roblox's Terms of Use do not allow software that automates gameplay. Driftline only looks at the
+screen and presses keys (no memory reading or injection), which Roblox rarely acts on, but **the
+risk of a ban is not zero**, and each game may have its own rules. Use it at your own risk.
+
+## Privacy
+
+No accounts, no telemetry, no hardware IDs. Driftline only talks to GitHub (to tell you an
+update exists; it never installs anything itself) and to the Discord webhooks you add.
+
+## Build from source
+
+Needs only Apple's Command Line Tools (`xcode-select --install`); full Xcode is not required.
+
+```bash
+swift run checks          # run the test suite
+scripts/build-app.sh --release   # builds dist/Driftline.app and dist/Driftline-<version>.zip
+```
+
+`swift test` is not used because Command Line Tools ship without XCTest; `checks` is a small
+built-in test runner.
+
+**Signing:** run `scripts/make-signing-cert.sh` once to create a self-signed
+"Driftline Self-Signed" certificate. Sign every release with that same certificate (keep the
+generated `.p12` safe and out of git), otherwise users must re-grant permissions after each
+update.
+
+## License
+
+MIT
