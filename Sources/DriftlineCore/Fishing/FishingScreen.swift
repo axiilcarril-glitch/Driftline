@@ -21,11 +21,13 @@ public enum FishingScreenClassifier {
         // "Ready!" on its own line; the HUD under Roll also says "x6 Luck Ready", which is not a bite.
         let readyAlone = texts.contains {
             let t = $0.text.trimmingCharacters(in: .whitespaces).lowercased()
-            return ["ready!", "reody!", "ready", "reody", "ready!!"].contains(t)
+            // Ignore the HUD at the very bottom of the window (under the Roll button).
+            return ["ready!", "reody!", "ready", "reody", "ready!!"].contains(t) && $0.rect.midY < 0.88
         }
         if readyAlone || has("promising") || has("nromisin") { return .bite }
         if has("Touch Screen") || has("to Reel") { return .reeling }
-        if reel != nil && !has("Fishing") { return .reeling }
+        // A bar shape alone could be scenery: also require its progress bar underneath.
+        if let r = reel, r.progress != nil, !has("Fishing") { return .reeling }
         if let got = texts.first(where: { $0.text.range(of: "You've got", options: .caseInsensitive) != nil
                                         || $0.text.range(of: "You’ve got", options: .caseInsensitive) != nil }) {
             var item = got.text

@@ -27,3 +27,15 @@ public enum SignatureCheck {
         return s.contains("certificate") ? s : nil
     }
 }
+
+extension SignatureCheck {
+    /// The update's app must be a real folder inside the download folder: not a symbolic link
+    /// (which would pass the signature check by pointing at the installed app).
+    public static func isRealBundle(_ url: URL, within dir: URL) -> Bool {
+        guard let v = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]),
+              v.isSymbolicLink != true, v.isDirectory == true else { return false }
+        let real = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let base = dir.resolvingSymlinksInPath().standardizedFileURL.path
+        return real.hasPrefix(base + "/")
+    }
+}

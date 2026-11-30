@@ -1,17 +1,19 @@
 # Driftline
 
-A macOS helper for the Roblox game **Sol's RNG**: biome alerts today, reliable AFK fishing and
-merchant alerts next. Built to never wander blindly, never freeze, and never close your game.
+A macOS helper for the Roblox game **Sol's RNG**: AFK fishing and biome alerts, with merchant
+alerts next. Built to never wander blindly, never freeze, and never close your game.
 
-> **Status: 0.1 (foundation).** Biome alerts (macOS notifications and Discord) and the capture
-> tool work. Fishing and merchant detection are in progress.
+> **Status: 0.1.** Fishing (cast, bite, reel minigame, closing the result window, repeat) and
+> biome alerts (macOS notifications and Discord) work. Merchant alerts are in progress.
 
 ## Why another macro?
 
 Existing Mac macros replay recorded key presses blindly, so one lag spike sends your character
-somewhere random. Driftline is being built so that it:
+somewhere random. Driftline instead:
 
-- checks the screen after every move, and resets or **stops and tells you** if it is lost;
+- never walks blindly: it fishes where you put it and **stops and tells you** if the fishing
+  panel disappears;
+- plays the reel minigame by watching it (up to 60 frames per second), not on a timer;
 - reads Roblox's log in the background, so it opens instantly even after hours of play;
 - **cannot** send ⌘ or any modifier key to Roblox (no accidental ⌘Q);
 - releases every key the moment you stop it, and pauses when you touch the keyboard or mouse.
@@ -31,7 +33,17 @@ Requires macOS 14 or later. Works on Apple silicon and Intel.
 
 **Updating:** when a new version is out, Driftline shows **Update now**. It downloads the release
 from this repository, checks that it is signed with the same Driftline certificate, and replaces
-itself. Your settings, route and permissions are kept. An update signed by anyone else is refused.
+itself. Your settings and permissions are kept. An update signed by anyone else is refused.
+
+## Fishing
+
+1. In Roblox (windowed or fullscreen), walk to a fishing spot until the **Fishing** panel with the
+   **Fish** button shows.
+2. Press **Start** (F1) and leave the keyboard and mouse buttons alone. Driftline casts, hooks,
+   plays the reel minigame, closes the result window ("Fish Caught" or "Fishing Failed") and
+   starts again.
+3. Clicking or typing pauses it; **F2** stops it. If the fishing panel disappears (you moved,
+   disconnected, a game event), Driftline stops and alerts you instead of wandering off.
 
 ## Use
 

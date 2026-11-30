@@ -95,15 +95,13 @@ final class FishingRunner {
                     if case .bite = obs.screen {
                         // The reel bar appears right after hooking: follow it immediately (no OCR delay).
                         model.phase = "Reeling"
-                        try await reel(model: model)
-                        lastProgress = Date()
+                        if try await reel(model: model) { lastProgress = Date() }
                     } else {
                         try await Task.sleep(for: .milliseconds(300))
                     }
                 case .startReeling:
                     model.phase = "Reeling"
-                    try await reel(model: model)
-                    lastProgress = Date()
+                    if try await reel(model: model) { lastProgress = Date() }
                 case .wait(let ms):
                     if case .waiting = obs.screen { model.phase = "Waiting for a bite" }
                     try await Task.sleep(for: .milliseconds(ms))
@@ -183,51 +181,66 @@ final class FishingRunner {
     // MARK: Acting
 
     /// Fast loop while the reel bar is visible: a video stream of the panel area (up to 60 fps),
-    /// bar reading only, one decision per frame. Writes a per-frame trace for calibration.
-    private func reel(model: AppModel) async throws {
+    /// bar reading off the main thread, one decision per frame. Writes a per-frame trace.
+    /// Returns true if the bar was actually read (real progress).
+    @discardableResult
+    private func reel(model: AppModel) async throws -> Bool {
         var controller = ReelController(model.config.reelTuning)
         let stream = FrameStream()
         try await stream.start(region: Self.panelRegion)
         let trace = ReelTrace()
-        var lastSeen = Date(), seq = 0, frames = 0, inZone = 0
+        var lastSeen = Date(), seq = 0, frames = 0, read = 0, inZone = 0
         let t0 = Date()
-        defer {
-            InputPoster.shared.mouseUp()
-            trace.close()
-            RunLog.log(String(format: "reel finished: %d frames, %.0f%% in zone, %.0f fps, trace %@", frames,
-                              Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001),
-                              trace.fileName))
+        do {
+            while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
+                try Task.checkCancellation()
+                // The user always wins, even mid-minigame.
+                if UserActivity.secondsSinceUserInput() < 1 { RunLog.log("reel: user input, letting go"); break }
+                guard let (img, s) = await stream.next(after: seq) else {
+                    if Date().timeIntervalSince(lastSeen) > 2.0 { break }
+                    continue
+                }
+                seq = s
+                frames += 1
+                let t = Date().timeIntervalSince(t0)
+                let reading = await Task.detached(priority: .userInitiated) { ReelBarDetector.read(img) }.value
+                guard let r = reading else {
+                    trace.write(t: t, reading: nil, action: "none")
+                    if frames % 20 == 1 { saveDebugFrame(img.cgImage()) }
+                    if Date().timeIntervalSince(lastSeen) > 2.0 { break }
+                    continue
+                }
+                lastSeen = Date()
+                read += 1
+                if r.markerInZone { inZone += 1 }
+                let action = controller.decide(r, at: t)
+                switch action {
+                case .tap: try await InputPoster.shared.click(atNormalized: Self.reelClickPoint, holdMs: 15)
+                case .press: try InputPoster.shared.mouseDown(atNormalized: Self.reelClickPoint)
+                case .release: InputPoster.shared.mouseUp()
+                case .none: break
+                }
+                trace.write(t: t, reading: r, action: "\(action)")
+                if frames % 6 == 0 {
+                    model.debugLine = String(format: "line %.2f · box %.2f–%.2f · %@ · %.0f fps",
+                                             r.marker, r.zoneStart, r.zoneEnd, r.markerInZone ? "IN" : "out", Double(frames) / max(t, 0.001))
+                }
+            }
+        } catch {
+            await finishReel(stream, trace, frames: frames, inZone: inZone, t0: t0)
+            throw error
         }
-        while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
-            try Task.checkCancellation()
-            guard let (img, s) = await stream.next(after: seq) else {
-                if Date().timeIntervalSince(lastSeen) > 2.0 { break }
-                continue
-            }
-            seq = s
-            frames += 1
-            let t = Date().timeIntervalSince(t0)
-            guard let r = ReelBarDetector.read(img) else {
-                trace.write(t: t, reading: nil, action: "none")
-                if frames % 20 == 1 { saveDebugFrame(img.cgImage()) }
-                if Date().timeIntervalSince(lastSeen) > 2.0 { break }
-                continue
-            }
-            lastSeen = Date()
-            if r.markerInZone { inZone += 1 }
-            let action = controller.decide(r, at: t)
-            switch action {
-            case .tap: try await InputPoster.shared.click(atNormalized: Self.reelClickPoint, holdMs: 15)
-            case .press: try InputPoster.shared.mouseDown(atNormalized: Self.reelClickPoint)
-            case .release: InputPoster.shared.mouseUp()
-            case .none: break
-            }
-            trace.write(t: t, reading: r, action: "\(action)")
-            if frames % 6 == 0 {
-                model.debugLine = String(format: "line %.2f · box %.2f–%.2f · %@ · %.0f fps",
-                                         r.marker, r.zoneStart, r.zoneEnd, r.markerInZone ? "IN" : "out", Double(frames) / max(t, 0.001))
-            }
-        }
+        await finishReel(stream, trace, frames: frames, inZone: inZone, t0: t0)
+        return read > 0
+    }
+
+    /// Always runs, including on Stop/cancel or an input error: release the button, stop the capture.
+    private func finishReel(_ stream: FrameStream, _ trace: ReelTrace, frames: Int, inZone: Int, t0: Date) async {
+        InputPoster.shared.mouseUp()
         await stream.stop()
+        trace.close()
+        RunLog.log(String(format: "reel finished: %d frames, %.0f%% in zone, %.0f fps, trace %@", frames,
+                          Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001),
+                          trace.fileName))
     }
 }

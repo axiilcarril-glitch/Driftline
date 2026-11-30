@@ -44,3 +44,27 @@ func hudReadyChecks(_ t: CheckRunner) {
         t.check("'x6 Luck Ready' under Roll doesn't count as a bite", s == .waiting, "\(s)")
     }
 }
+
+@MainActor
+func reviewFix2Checks(_ t: CheckRunner) {
+    t.run("final review fixes") {
+        // I3: a bar-like shape alone (no reel text, no progress bar) is not the minigame.
+        let fake = ReelReading(barY: 0.5, barLeft: 0.3, barRight: 0.7, zoneStart: 0.4, zoneEnd: 0.45, marker: 0.35, progress: nil)
+        let s1 = FishingScreenClassifier.classify(texts: [TextBox(text: "Auto roll : ON", rect: .zero)], reel: fake)
+        t.check("bar-like scenery without reel text or progress bar is unknown", s1 == .unknown, "\(s1)")
+        var real = fake; real.progress = 0.2
+        let s2 = FishingScreenClassifier.classify(texts: [], reel: real)
+        t.check("bar with its progress bar is the minigame", s2 == .reeling, "\(s2)")
+        // I3: a lone "Ready" from the HUD at the bottom of the window is not a bite.
+        let hud = TextBox(text: "Ready", rect: CGRect(x: 0.47, y: 0.93, width: 0.05, height: 0.015))
+        let s3 = FishingScreenClassifier.classify(texts: [hud, TextBox(text: "Fishing", rect: .zero), TextBox(text: "Exit", rect: .zero)], reel: nil)
+        t.check("HUD 'Ready' at the bottom is not a bite", s3 == .waiting, "\(s3)")
+
+        // I4: an update whose app is a symbolic link is refused.
+        let dir = tempDir()
+        let realApp = dir.appendingPathComponent("Real.app"); try FileManager.default.createDirectory(at: realApp, withIntermediateDirectories: true)
+        let link = dir.appendingPathComponent("Driftline.app"); try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: "/System/Applications/Calculator.app"))
+        t.check("real folder inside the download is accepted", SignatureCheck.isRealBundle(realApp, within: dir))
+        t.check("symbolic link is refused", !SignatureCheck.isRealBundle(link, within: dir))
+    }
+}

@@ -60,3 +60,7 @@ whole screen, Roblox **windowed** with menu bar and Dock visible). Frames sample
 - Bottom-left shows the version and biome: `v5.103`, `[ NORMAL ]`, `NIGHTTIME (20 : 32)`.
 - The owner plays Roblox **windowed** (title bar visible), not fullscreen. Windowed is the primary
   supported mode; all coordinates are relative to the Roblox window frame.
+
+## Merchants (owner, 2026-12-01)
+- The game announces merchants in the chat: `[Merchant]: <Name> has arrived on the island.`
+  Names seen/known: **Mari**, **Jester**, **Rin**. Basis for plan 3 (merchant alerts via chat OCR).

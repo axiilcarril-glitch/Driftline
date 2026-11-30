@@ -46,6 +46,7 @@ final class Updater {
                 guard p.terminationStatus == 0 else { throw UpdateError("The download couldn't be unpacked.") }
                 let apps = (try FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)).filter { $0.pathExtension == "app" }
                 guard apps.count == 1, let app = apps.first else { throw UpdateError("The download doesn't contain exactly one app.") }
+                guard SignatureCheck.isRealBundle(app, within: work) else { throw UpdateError("Update refused: the app in the download isn't a real app folder.") }
                 // Stray Finder metadata would fail the strict check even on a genuine update.
                 let x = Process(); x.executableURL = URL(fileURLWithPath: "/usr/bin/xattr"); x.arguments = ["-cr", app.path]
                 try x.run(); x.waitUntilExit()
