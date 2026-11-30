@@ -51,6 +51,10 @@ public struct FishingLoop: Sendable {
             guard let close = closeButton, nowMs - lastCloseClick >= 1_500 else { return .wait(300) }
             lastCloseClick = nowMs
             return .click(close)
+        case .failed:
+            guard let close = closeButton, nowMs - lastCloseClick >= 1_500 else { return .wait(300) }
+            lastCloseClick = nowMs
+            return .click(close)
         case .unknown:
             let since = unknownSince ?? nowMs
             unknownSince = since

@@ -83,7 +83,10 @@ final class FishingRunner {
                 if cmd != .wait(300) { RunLog.log("fishing: \(cmd)") }
                 switch cmd {
                 case .click(let p):
-                    if case .result = obs.screen { model.phase = "Closing the result window" } else { model.phase = "Casting / hooking" }
+                    switch obs.screen {
+                    case .result, .failed: model.phase = "Closing the result window"
+                    default: model.phase = "Casting / hooking"
+                    }
                     try await InputPoster.shared.click(atNormalized: p)
                     if case .bite = obs.screen {
                         // The reel bar appears right after hooking: follow it immediately (no OCR delay).
@@ -148,6 +151,7 @@ final class FishingRunner {
         case .bite: "Bite! (Ready)"
         case .reeling: "Reel minigame"
         case .result(let item): "Result: \(item)"
+        case .failed: "Fishing failed (closing it)"
         case .unknown: "Not a fishing screen"
         }
     }

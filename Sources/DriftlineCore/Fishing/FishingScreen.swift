@@ -7,6 +7,8 @@ public enum FishingScreen: Equatable, Sendable {
     case bite
     case reeling
     case result(item: String)
+    /// "Fishing Failed" window (the fish got away). Close it and fish again.
+    case failed
     case unknown
 }
 
@@ -32,6 +34,7 @@ public enum FishingScreenClassifier {
             return .result(item: item)
         }
         if has("Fish Caught") || has("Fish Cought") { return .result(item: "") }
+        if has("Fishing Failed") || has("Fishing Foiled") || has("fish is gone") { return .failed }
         if has("Fishing") {
             if let fish = texts.first(where: { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Fish") == .orderedSame }) {
                 return .castPrompt(fishButton: fish.center)
@@ -46,9 +49,12 @@ extension FishingScreenClassifier {
     /// Where the result window's close cross is: its top-right corner, just right of and above the
     /// "Fish Caught...?" title (measured on the owner's recording).
     public static func closeButton(texts: [TextBox]) -> CGPoint? {
-        guard let t = texts.first(where: { $0.text.range(of: "Fish Caught", options: .caseInsensitive) != nil
-                                           || $0.text.range(of: "Fish Cought", options: .caseInsensitive) != nil }) else { return nil }
-        return CGPoint(x: t.rect.maxX + t.rect.width * 0.08, y: t.rect.midY - t.rect.height * 0.75)
+        let titles = ["Fish Caught", "Fish Cought", "Fishing Failed", "Fishing Foiled"]
+        guard let t = texts.first(where: { box in titles.contains { box.text.range(of: $0, options: .caseInsensitive) != nil } })
+        else { return nil }
+        // The cross sits at the window's top-right corner: ~0.6 title-widths right of the title's
+        // centre, slightly above it (measured on both the "caught" and the "failed" windows).
+        return CGPoint(x: t.rect.midX + t.rect.width * 0.6, y: t.rect.midY - t.rect.height * 0.55)
     }
 }
 

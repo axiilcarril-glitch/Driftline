@@ -68,3 +68,24 @@ func closeResultChecks(_ t: CheckRunner) {
                 "\(first) \(second) \(third) \(later)")
     }
 }
+
+@MainActor
+func failedResultChecks(_ t: CheckRunner) {
+    t.run("fishing failed window") {
+        // Owner's screenshot (2000×1162 window): title "Fishing Failed" ≈ x 845–1155, y 355–395; cross at (1187, 359).
+        let title = TextBox(text: "Fishing Failed", rect: CGRect(x: 845.0 / 2000, y: 355.0 / 1162, width: 310.0 / 2000, height: 40.0 / 1162))
+        let texts = [title, TextBox(text: "The fish is gone...", rect: .zero), TextBox(text: "Auto roll : ON", rect: .zero)]
+        let screen = FishingScreenClassifier.classify(texts: texts, reel: nil)
+        t.check("'Fishing Failed' is recognised", screen == .failed, "\(screen)")
+        let p = FishingScreenClassifier.closeButton(texts: texts)
+        t.check("its cross is found near (1187, 359)", p.map { abs($0.x * 2000 - 1187) < 25 && abs($0.y * 1162 - 359) < 20 } ?? false,
+                "\(String(describing: p.map { CGPoint(x: $0.x * 2000, y: $0.y * 1162) }))")
+
+        var loop = FishingLoop()
+        let close = CGPoint(x: 0.59, y: 0.31)
+        let a = loop.next(.failed, nowMs: 0, closeButton: close)
+        let b = loop.next(.failed, nowMs: 300, closeButton: close)
+        let c = loop.next(.castPrompt(fishButton: CGPoint(x: 0.43, y: 0.78)), nowMs: 2_000, closeButton: nil)
+        t.check("failed: close it, no catch counted, then cast again", a == .click(close) && b == .wait(300) && c == .click(CGPoint(x: 0.43, y: 0.78)), "\(a) \(b) \(c)")
+    }
+}
