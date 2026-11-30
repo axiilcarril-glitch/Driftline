@@ -7,8 +7,17 @@ final class SyntheticInputClock: @unchecked Sendable {
     static let shared = SyntheticInputClock()
     private let lock = NSLock()
     private var last = Date.distantPast
-    func mark() { lock.withLock { last = Date() } }
+    private var recent: [Date] = []
+    func mark() {
+        lock.withLock {
+            last = Date()
+            recent.append(last)
+            if recent.count > 64 { recent.removeFirst(recent.count - 64) }
+        }
+    }
     var lastEventAt: Date { lock.withLock { last } }
+    /// Seconds since each of the last synthetic events.
+    var recentAges: [Double] { lock.withLock { recent.map { Date().timeIntervalSince($0) } } }
 }
 
 enum InputError: Error, CustomStringConvertible {

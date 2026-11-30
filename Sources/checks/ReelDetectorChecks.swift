@@ -27,3 +27,18 @@ func reelDetectorChecks(_ t: CheckRunner) {
         }
     }
 }
+
+@MainActor
+func liveReelChecks(_ t: CheckRunner) {
+    t.run("live reel frames (red box, empty bar)") {
+        for name in ["live-red-1", "live-red-2", "live-red-3", "live-red-4"] {
+            let r = ReelBarDetector.read(Fixtures.load(name))
+            let ok = r.map { $0.barLeft < $0.zoneStart && $0.zoneStart < $0.zoneEnd && $0.zoneEnd <= $0.barRight && !$0.markerInZone && $0.marker < $0.zoneStart } ?? false
+            t.check("\(name): bar, red box and marker (left of the box) found", ok, "\(String(describing: r))")
+        }
+        let r2 = ReelBarDetector.read(Fixtures.load("live-red-2"))
+        t.check("live-red-2: bar spans ~0.30–0.70", r2.map { abs($0.barLeft - 0.30) < 0.02 && abs($0.barRight - 0.70) < 0.02 } ?? false, "\(String(describing: r2))")
+        t.check("live-red-2: red box ~0.435–0.50", r2.map { abs($0.zoneStart - 0.435) < 0.02 && abs($0.zoneEnd - 0.50) < 0.03 } ?? false, "\(String(describing: r2))")
+        t.check("live-red-2: marker at the far left", r2.map { abs($0.marker - 0.30) < 0.02 } ?? false, "\(String(describing: r2))")
+    }
+}

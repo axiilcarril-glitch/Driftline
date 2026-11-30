@@ -10,7 +10,6 @@ enum UserActivity {
         func since(_ t: CGEventType) -> Double { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: t) }
         let others: [CGEventType] = [.flagsChanged, .leftMouseDown, .rightMouseDown, .scrollWheel,
                                      .leftMouseDragged, .otherMouseDown]
-        let sinceSynthetic = Date().timeIntervalSince(SyntheticInputClock.shared.lastEventAt)
-        return ActivityEstimate.secondsSinceUser(terms: ([.keyDown] + others).map(since), sinceSynthetic: sinceSynthetic)
+        return ActivityEstimate.secondsSinceUser(terms: ([.keyDown] + others).map(since), syntheticAges: SyntheticInputClock.shared.recentAges)
     }
 }

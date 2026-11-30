@@ -31,7 +31,7 @@ public enum ReelBarDetector {
     @inline(__always) static func isWhite(_ p: (r: Int, g: Int, b: Int)) -> Bool { p.r > 215 && p.g > 215 && p.b > 215 }
     /// The bars' grey frames (~142,140,140) or white fill: light and colourless.
     @inline(__always) static func isLight(_ p: (r: Int, g: Int, b: Int)) -> Bool {
-        p.r > 110 && p.g > 110 && p.b > 110 && max(p.r, p.g, p.b) - min(p.r, p.g, p.b) < 30
+        p.r > 85 && p.g > 85 && p.b > 85 && max(p.r, p.g, p.b) - min(p.r, p.g, p.b) < 30
     }
 
     /// Longest run of matching pixels in a row, tolerating gaps of `gap` pixels. Returns (start, end).
@@ -51,71 +51,107 @@ public enum ReelBarDetector {
         return best
     }
 
+    /// The colored box the line must stay in: red while the line is outside it, green inside.
+    @inline(__always) static func isZone(_ p: (r: Int, g: Int, b: Int)) -> Bool {
+        let red = p.r > 100 && p.r > p.g + 50 && p.r > p.b + 40
+        return red || isGreen(p)
+    }
+
+    /// A horizontal light-grey line (bar frames): row y, from x0 to x1.
+    struct Line { let y: Int; let x0: Int; let x1: Int }
+
+    /// Finds the reel bar by its grey frame (always drawn), then the coloured box inside it, the
+    /// white marker above it (the player's line) and the progress bar below it.
     public static func read(_ img: RGBAImage) -> ReelReading? {
         let w = img.width, h = img.height
         guard w > 20, h > 20 else { return nil }
+        let minLen = w / 5, tol = max(3, w / 60)
 
-        // 1. The bar: rows whose longest teal run is close to the longest overall.
-        var runs = [(Int, Int)?](repeating: nil, count: h)
-        var bestLen = 0, bestRow = 0
+        // 1. Long light horizontal lines (one per group of adjacent rows).
+        var lines: [Line] = []
         for y in 0..<h {
-            if let r = longestRun(img, y: y, isTeal) {
-                runs[y] = r
-                if r.1 - r.0 > bestLen { bestLen = r.1 - r.0; bestRow = y }
+            guard let r = longestRun(img, y: y, gap: 3, isLight), r.1 - r.0 >= minLen else { continue }
+            if let last = lines.last, y - last.y <= 2, abs(last.x0 - r.0) <= tol, abs(last.x1 - r.1) <= tol { continue }
+            lines.append(Line(y: y, x0: r.0, x1: r.1))
+        }
+
+        // 2. Rectangles: a line with a matching line a little below it (same left and right ends).
+        var rects: [(top: Line, bottom: Line)] = []
+        for (i, top) in lines.enumerated() {
+            for bottom in lines[(i + 1)...] where bottom.y - top.y >= 5 && bottom.y - top.y <= h / 6 {
+                if abs(bottom.x0 - top.x0) <= tol && abs(bottom.x1 - top.x1) <= tol { rects.append((top, bottom)); break }
             }
         }
-        guard bestLen >= w / 12 else { return nil }
-        var top = bestRow, bottom = bestRow
-        while top > 0, let r = runs[top - 1], r.1 - r.0 >= bestLen * 7 / 10 { top -= 1 }
-        while bottom < h - 1, let r = runs[bottom + 1], r.1 - r.0 >= bestLen * 7 / 10 { bottom += 1 }
-        let barH = bottom - top + 1
-        guard barH >= 3, barH < h / 4 else { return nil }
-        let midY = (top + bottom) / 2
-        let barLeft = runs[bestRow]!.0
 
-        // 2. Right edge: the light border just above the bar spans the whole bar.
-        var barRight = runs[bestRow]!.1
-        for y in max(0, top - 4)..<top {
-            if let r = longestRun(img, y: y, x0: max(0, barLeft - barH), gap: 3, isLight), r.1 > barRight,
-               r.1 - r.0 >= bestLen { barRight = r.1 }
+        // 3. The reel bar: the first rectangle with a coloured box inside.
+        for (k, rect) in rects.enumerated() {
+            let top = rect.top.y, bottom = rect.bottom.y, barH = bottom - top - 1
+            guard barH >= 3 else { continue }
+            let barLeft = rect.top.x0, barRight = rect.top.x1
+            let midY = (top + bottom) / 2
+            let bandTop = max(top + 2, midY - barH / 4), bandBottom = min(bottom - 2, midY + barH / 4)
+            guard bandBottom >= bandTop else { continue }
+            var zoneCols: [Int] = [], tealCols: [Int] = []
+            for x in barLeft...barRight {
+                var z = 0, t = 0
+                for y in bandTop...bandBottom {
+                    let p = img[x, y]
+                    if isZone(p) { z += 1 } else if isTeal(p) { t += 1 }
+                }
+                let n = bandBottom - bandTop + 1
+                if z * 2 > n { zoneCols.append(x) }
+                if t * 2 > n { tealCols.append(x) }
+            }
+            guard let zone = largestCluster(zoneCols, gap: max(3, barH / 3)), zone.1 - zone.0 >= max(3, (barRight - barLeft) / 50) else { continue }
+
+            // 4. Marker: the white icon above the bar (skip full-width white lines such as borders).
+            let mTop = max(0, top - Int(Double(barH) * 3.5)), mBottom = max(0, top - 1)
+            let x0 = max(0, barLeft - barH), x1 = min(w - 1, barRight + barH)
+            var colCount = [Int](repeating: 0, count: w)
+            if mBottom > mTop {
+                for y in mTop..<mBottom {
+                    var rowWhite: [Int] = []
+                    for x in x0...x1 where isWhite(img[x, y]) { rowWhite.append(x) }
+                    if rowWhite.count * 4 > (x1 - x0) { continue }
+                    for x in rowWhite { colCount[x] += 1 }
+                }
+            }
+            var marker: Double
+            let markerCols = (x0...x1).filter { colCount[$0] > 0 }
+            if let mc = heaviestCluster(markerCols, weights: colCount, gap: max(2, barH / 4)) {
+                var sumX = 0, count = 0
+                for x in mc.0...mc.1 { sumX += x * colCount[x]; count += colCount[x] }
+                guard count >= 4 else { continue }
+                marker = Double(sumX) / Double(count)
+            } else if let teal = largestCluster(tealCols, gap: 3) {
+                marker = Double(teal.1)      // no icon visible: the end of the teal fill is the line
+            } else {
+                continue
+            }
+
+            // 5. Progress: the next rectangle below, if any.
+            var progress: Double?
+            if k + 1 < rects.count { progress = fill(img, rects[k + 1]) }
+
+            return ReelReading(
+                barY: Double(midY) / Double(h),
+                barLeft: Double(barLeft) / Double(w), barRight: Double(barRight) / Double(w),
+                zoneStart: Double(zone.0) / Double(w), zoneEnd: Double(zone.1 + 1) / Double(w),
+                marker: marker / Double(w), progress: progress)
         }
+        return nil
+    }
 
-        // 3. Green zone: columns where most of the middle band is green.
-        let bandTop = max(top, midY - barH / 4), bandBottom = min(bottom, midY + barH / 4)
-        var greenCols: [Int] = []
-        for x in barLeft...barRight {
-            var n = 0
-            for y in bandTop...bandBottom where isGreen(img[x, y]) { n += 1 }
-            if n * 2 > (bandBottom - bandTop + 1) { greenCols.append(x) }
-        }
-        guard let zone = largestCluster(greenCols, gap: max(2, barH / 3)), zone.1 - zone.0 >= 2 else { return nil }
-
-        // 4. Marker: the white icon above the bar. Skip long white lines (panel borders), then take
-        //    the column cluster holding the most white pixels.
-        let mTop = max(0, top - Int(Double(barH) * 3.5)), mBottom = max(0, top - max(1, barH / 3))
-        let x0 = max(0, barLeft - barH), x1 = min(w - 1, barRight + barH)
-        var colCount = [Int](repeating: 0, count: w)
-        if mBottom > mTop {
-            for y in mTop..<mBottom {
-                var rowWhite: [Int] = []
-                for x in x0...x1 where isWhite(img[x, y]) { rowWhite.append(x) }
-                if rowWhite.count * 4 > (x1 - x0) { continue }   // a border line, not the marker
-                for x in rowWhite { colCount[x] += 1 }
+    /// White fill fraction inside a frame rectangle (the progress bar).
+    static func fill(_ img: RGBAImage, _ rect: (top: Line, bottom: Line)) -> Double {
+        let x0 = rect.top.x0, x1 = rect.top.x1
+        var best = 0
+        for y in (rect.top.y + 2)..<max(rect.top.y + 3, rect.bottom.y - 1) {
+            if let r = longestRun(img, y: y, x0: x0, x1: x1, gap: max(3, (rect.bottom.y - rect.top.y) / 3), isWhite), r.0 <= x0 + 8 {
+                best = max(best, r.1 - x0 + 1)
             }
         }
-        let markerCols = (x0...x1).filter { colCount[$0] > 0 }
-        guard let mc = heaviestCluster(markerCols, weights: colCount, gap: max(2, barH / 4)) else { return nil }
-        var sumX = 0, count = 0
-        for x in mc.0...mc.1 { sumX += x * colCount[x]; count += colCount[x] }
-        guard count >= 4 else { return nil }
-        let marker = Double(sumX) / Double(count)
-
-        return ReelReading(
-            barY: Double(midY) / Double(h),
-            barLeft: Double(barLeft) / Double(w), barRight: Double(barRight) / Double(w),
-            zoneStart: Double(zone.0) / Double(w), zoneEnd: Double(zone.1 + 1) / Double(w),
-            marker: marker / Double(w),
-            progress: progress(img, barLeft: barLeft, barRight: barRight, bottom: bottom, barH: barH))
+        return min(1, Double(best) / Double(x1 - x0 + 1))
     }
 
     /// Fill fraction of the white progress bar below the reel bar, if visible.

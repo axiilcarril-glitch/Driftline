@@ -10,6 +10,12 @@ public struct InputGate: Sendable {
 public enum ActivityEstimate {
     /// Seconds since the user last did anything. A term within 50 ms of our own last synthetic
     /// event (key or mouse) is ours and is ignored; every other term counts.
+    /// Like below, but with the ages of every recent synthetic event: a term within 60 ms of any
+    /// of them is ours (a click's mouse-down happens before its mouse-up).
+    public static func secondsSinceUser(terms: [Double], syntheticAges: [Double]) -> Double {
+        terms.filter { term in !syntheticAges.contains { abs($0 - term) < 0.06 } }.min() ?? .infinity
+    }
+
     public static func secondsSinceUser(terms: [Double], sinceSynthetic: Double) -> Double {
         terms.filter { abs($0 - sinceSynthetic) >= 0.05 }.min() ?? .infinity
     }

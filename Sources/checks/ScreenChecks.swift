@@ -36,3 +36,11 @@ func liveTextChecks(_ t: CheckRunner) {
         if case .castPrompt = notReel { t.check("cast prompt still recognised with OCR typos", true) } else { t.check("cast prompt still recognised with OCR typos", false, "\(notReel)") }
     }
 }
+
+@MainActor
+func hudReadyChecks(_ t: CheckRunner) {
+    t.run("HUD text is not a bite") {
+        let s = FishingScreenClassifier.classify(texts: ["Fishing", "No rush... fishing's oll obout woiting.", "Exit", "x6 Luck Ready", "Roll"].map { TextBox(text: $0, rect: .zero) }, reel: nil)
+        t.check("'x6 Luck Ready' under Roll doesn't count as a bite", s == .waiting, "\(s)")
+    }
+}

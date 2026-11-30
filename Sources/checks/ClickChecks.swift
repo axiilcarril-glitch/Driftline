@@ -13,3 +13,14 @@ func clickChecks(_ t: CheckRunner) {
         t.check("a real mouse move counts", ActivityEstimate.secondsSinceUser(terms: [1.0, 30], sinceSynthetic: 0.01) == 1.0)
     }
 }
+
+@MainActor
+func ownClickChecks(_ t: CheckRunner) {
+    t.run("our own clicks") {
+        // A click = mouse down, ~40-90 ms hold, mouse up. The down is older than the last synthetic event.
+        let s = ActivityEstimate.secondsSinceUser(terms: [0.45, 60], syntheticAges: [0.36, 0.45])
+        t.check("our mouse-down 90 ms before our mouse-up is not the user", s == 60, "\(s)")
+        let u = ActivityEstimate.secondsSinceUser(terms: [0.9, 60], syntheticAges: [0.36, 0.45])
+        t.check("a click half a second earlier is the user", u == 0.9, "\(u)")
+    }
+}
