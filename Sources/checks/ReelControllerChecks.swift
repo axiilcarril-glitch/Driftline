@@ -58,3 +58,14 @@ func reelControllerChecks(_ t: CheckRunner) {
         t.check("line well behind the box: ≥ 8 taps per second", taps >= 8, "\(taps)")
     }
 }
+
+@MainActor
+func tapRateChecks(_ t: CheckRunner) {
+    t.run("tap rate") {
+        t.check("default allows 30 taps per second", ReelTuning().maxTapsPerSecond == 30)
+        let old = try JSONDecoder().decode(ReelTuning.self, from: Data(#"{"mode":"tap","maxTapsPerSecond":12,"lead":0.04}"#.utf8))
+        t.check("settings saved with the old default (12) are upgraded", old.maxTapsPerSecond == 30, "\(old.maxTapsPerSecond)")
+        let custom = try JSONDecoder().decode(ReelTuning.self, from: Data(#"{"maxTapsPerSecond":20}"#.utf8))
+        t.check("a custom rate is kept", custom.maxTapsPerSecond == 20)
+    }
+}

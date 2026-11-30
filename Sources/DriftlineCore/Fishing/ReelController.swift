@@ -5,7 +5,7 @@ public struct ReelTuning: Codable, Equatable, Sendable {
     /// Dead band around the zone centre, as a fraction of the bar.
     public var lead: Double
 
-    public init(mode: Mode = .tap, maxTapsPerSecond: Double = 12, lead: Double = 0.04) {
+    public init(mode: Mode = .tap, maxTapsPerSecond: Double = 30, lead: Double = 0.04) {
         self.mode = mode; self.maxTapsPerSecond = maxTapsPerSecond; self.lead = lead
     }
 
@@ -14,7 +14,9 @@ public struct ReelTuning: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ReelTuning()
         mode = c.lenient(.mode, d.mode)
-        maxTapsPerSecond = c.lenient(.maxTapsPerSecond, d.maxTapsPerSecond)
+        let rate = c.lenient(.maxTapsPerSecond, d.maxTapsPerSecond)
+        // 12 was the first default, far too slow for the game (measured): upgrade it.
+        maxTapsPerSecond = rate == 12 ? d.maxTapsPerSecond : rate
         lead = c.lenient(.lead, d.lead)
     }
 }
