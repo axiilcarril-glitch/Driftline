@@ -19,7 +19,8 @@ public struct ReelTuning: Codable, Equatable, Sendable {
     }
 }
 
-public enum ReelAction: Equatable, Sendable { case press, release, none }
+/// tap = one full click (down and up); press/release = hold the button (hold mode only).
+public enum ReelAction: Equatable, Sendable { case tap, press, release, none }
 
 /// Keeps the marker on the moving zone: push when the (predicted) marker is left of the zone
 /// centre, let go when it is right of it. Works from positions only, so game speed doesn't matter.
@@ -48,10 +49,10 @@ public struct ReelController: Sendable {
             if predicted > target + tuning.lead, pressed { pressed = false; return .release }
             return .none
         case .tap:
-            if pressed { pressed = false; return .release }
+            // Each click nudges the line forward; keep clicking while it's behind the target.
             if predicted < target - tuning.lead, time - lastTap >= 1 / tuning.maxTapsPerSecond - 1e-9 {
-                lastTap = time; pressed = true
-                return .press
+                lastTap = time
+                return .tap
             }
             return .none
         }

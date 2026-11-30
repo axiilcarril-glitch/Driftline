@@ -205,6 +205,7 @@ final class FishingRunner {
             if r.markerInZone { inZone += 1 }
             let action = controller.decide(r, at: t)
             switch action {
+            case .tap: try await InputPoster.shared.click(atNormalized: Self.reelClickPoint, holdMs: 15)
             case .press: try InputPoster.shared.mouseDown(atNormalized: Self.reelClickPoint)
             case .release: InputPoster.shared.mouseUp()
             case .none: break

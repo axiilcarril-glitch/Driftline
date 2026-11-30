@@ -17,7 +17,8 @@ func simulateReel(mode: ReelTuning.Mode, speed: Double) -> Double {
                             marker: 0.2 + 0.6 * marker, progress: nil)
         if r.markerInZone { inZone += 1 }
         switch c.decide(r, at: t) {
-        case .press: if mode == .tap { marker += tap } else { holding = true }
+        case .tap: marker += tap
+        case .press: holding = true
         case .release: holding = false
         case .none: break
         }
@@ -40,8 +41,20 @@ func reelControllerChecks(_ t: CheckRunner) {
         var presses = 0
         for i in 0..<30 {   // marker far left of zone for one second at 30 fps
             let r = ReelReading(barY: 0.5, barLeft: 0, barRight: 1, zoneStart: 0.8, zoneEnd: 0.9, marker: 0.1, progress: nil)
-            if c.decide(r, at: Double(i) / 30) == .press { presses += 1 }
+            if c.decide(r, at: Double(i) / 30) == .tap { presses += 1 }
         }
         t.check("tap rate limited to maxTapsPerSecond", presses <= 10 && presses >= 8, "\(presses)")
+
+        // Measured on the owner's game: a click pushes the line ~5% of the bar, it falls back ~30%/s.
+        // At 30 fps the controller must tap several times per second, never alternate press/release.
+        var c2 = ReelController(ReelTuning(mode: .tap))
+        var taps = 0
+        for i in 0..<30 {
+            let r = ReelReading(barY: 0.5, barLeft: 0.3, barRight: 0.7, zoneStart: 0.43, zoneEnd: 0.50, marker: 0.35, progress: nil)
+            let a = c2.decide(r, at: Double(i) / 30)
+            if a == .tap { taps += 1 }
+            t.check("tap mode never sends press/release", a != .press && a != .release)
+        }
+        t.check("line well behind the box: ≥ 8 taps per second", taps >= 8, "\(taps)")
     }
 }
