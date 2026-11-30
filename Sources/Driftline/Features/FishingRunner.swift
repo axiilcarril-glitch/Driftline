@@ -17,7 +17,7 @@ final class FishingRunner {
     static let shared = FishingRunner()
 
     /// Part of the Roblox window where the fishing panel appears (normalized to the window).
-    static let panelRegion = CGRect(x: 0.2, y: 0.45, width: 0.6, height: 0.5)
+    static let panelRegion = CGRect(x: 0.2, y: 0.38, width: 0.6, height: 0.57)
     /// Where to click for "Ready!" and while reeling: middle of the panel area.
     static let reelClickPoint = CGPoint(x: 0.5, y: 0.6)
 

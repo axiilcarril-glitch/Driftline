@@ -26,10 +26,9 @@ final class FrameStream: NSObject, SCStreamOutput, @unchecked Sendable {
                          width: region.width * window.frame.width, height: region.height * window.frame.height)
         let cfg = SCStreamConfiguration()
         cfg.sourceRect = src
-        // One pixel per point (half of Retina): plenty to read the bar, 4× less work per frame.
-        _ = scale
-        cfg.width = Int(src.width)
-        cfg.height = Int(src.height)
+        // Full resolution: at half resolution the line marker and box edges became too noisy (measured).
+        cfg.width = Int(src.width * scale)
+        cfg.height = Int(src.height * scale)
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         cfg.queueDepth = 3
