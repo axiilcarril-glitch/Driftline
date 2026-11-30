@@ -76,12 +76,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var userInputPauseSeconds: Double = 3.0
     public var captureIntervalSeconds: Double = 2.0
     public var checkForUpdates: Bool = true
+    /// Version of the disclaimer/terms the user accepted (0 = never).
+    public var acceptedTermsVersion: Int = 0
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -97,5 +99,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         userInputPauseSeconds = c.lenient(.userInputPauseSeconds, d.userInputPauseSeconds)
         captureIntervalSeconds = c.lenient(.captureIntervalSeconds, d.captureIntervalSeconds)
         checkForUpdates = c.lenient(.checkForUpdates, d.checkForUpdates)
+        acceptedTermsVersion = c.lenient(.acceptedTermsVersion, d.acceptedTermsVersion)
     }
 }

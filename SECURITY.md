@@ -1,0 +1,21 @@
+# Security
+
+## Why Driftline asks for permissions
+- **Accessibility:** to press game keys in Roblox. Every key goes through a single filter that
+  cannot send ⌘, ⌥, ⌃, ⇧, fn or Q, and refuses to press anything while you physically hold a
+  modifier, so it can't trigger shortcuts like ⌘Q.
+- **Screen Recording:** to see the Roblox window, and only that window.
+
+## Verifying a download
+Only download Driftline from this repository's **Releases** page. Each release lists the SHA-256
+checksum of its zip; compare it with:
+
+```bash
+shasum -a 256 Driftline-<version>.zip
+```
+
+Driftline never updates itself and never asks for your administrator password.
+
+## Reporting a vulnerability
+Please don't open a public issue for security problems. Use GitHub's
+**Security → Report a vulnerability** on this repository instead.

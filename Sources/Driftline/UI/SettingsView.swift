@@ -26,7 +26,7 @@ struct SettingsView: View {
                             Button("Send test") { model.sendTestWebhook(hook) }
                             Button(role: .destructive) { model.config.webhooks.removeAll { $0.name == hook.name } } label: { Image(systemName: "trash") }
                         }
-                        TextField("Webhook URL", text: $hook.url).textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                        SecureField("Webhook URL (kept private)", text: $hook.url).textFieldStyle(.roundedBorder)
                         HStack {
                             Toggle("Biomes", isOn: $hook.biomes)
                             Toggle("Merchants", isOn: $hook.merchants)
@@ -39,7 +39,7 @@ struct SettingsView: View {
                 }
                 HStack {
                     TextField("Name", text: $form.name).frame(width: 120)
-                    TextField("https://discord.com/api/webhooks/…", text: $form.url)
+                    SecureField("Paste webhook URL", text: $form.url)
                     Button("Add") {
                         model.config.webhooks.append(WebhookConfig(name: form.name, url: form.url))
                         form.name = ""; form.url = ""

@@ -68,6 +68,7 @@ final class AppModel {
     /// Foundation build: arms the run (awake, focus). The fishing loop plugs in here in plan 2.
     func start() {
         guard !running else { return }
+        guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else { statusMessage = "Open Roblox first"; return }
         running = true

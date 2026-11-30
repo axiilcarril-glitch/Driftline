@@ -52,14 +52,19 @@ detection for your screen.
 
 ## Is this allowed?
 
-Roblox's Terms of Use do not allow software that automates gameplay. Driftline only looks at the
-screen and presses keys (no memory reading or injection), which Roblox rarely acts on, but **the
-risk of a ban is not zero**, and each game may have its own rules. Use it at your own risk.
+Driftline itself is legal to download and use, but **using it in Roblox may break Roblox's Terms
+of Use and the game's own rules**, and can get your account banned. It only looks at the screen
+and presses keys (no memory reading or injection), which lowers the risk without removing it.
+Read the [Disclaimer](DISCLAIMER.md) and [Terms of Use](TERMS.md) before using it; Driftline asks
+you to accept them on first launch.
+
+Driftline is not affiliated with Roblox Corporation or the developers of Sol's RNG.
 
 ## Privacy
 
 No accounts, no telemetry, no hardware IDs. Driftline only talks to GitHub (to tell you an
 update exists; it never installs anything itself) and to the Discord webhooks you add.
+Details: [PRIVACY.md](PRIVACY.md). Security and permissions: [SECURITY.md](SECURITY.md).
 
 ## Build from source
 
@@ -80,4 +85,4 @@ update.
 
 ## License
 
-MIT
+[MIT](LICENSE). See also the [Disclaimer](DISCLAIMER.md) and [Terms of Use](TERMS.md).

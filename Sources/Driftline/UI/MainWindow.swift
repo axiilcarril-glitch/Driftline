@@ -6,7 +6,9 @@ struct MainWindow: View {
 
     var body: some View {
         Group {
-            if !model.permissionsOK {
+            if model.config.needsTermsAcceptance {
+                TermsView(model: model)
+            } else if !model.permissionsOK {
                 PermissionsView()
             } else {
                 TabView {
