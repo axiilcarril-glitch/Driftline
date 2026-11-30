@@ -12,13 +12,14 @@ final class SyntheticInputClock: @unchecked Sendable {
 }
 
 enum InputError: Error, CustomStringConvertible {
-    case robloxNotFrontmost, rejectedBySanitizer(UInt16), disarmed, modifierHeld
+    case robloxNotFrontmost, rejectedBySanitizer(UInt16), disarmed, modifierHeld, outsideWindow
     var description: String {
         switch self {
         case .robloxNotFrontmost: "Roblox not frontmost"
         case .rejectedBySanitizer(let k): "Key \(k) rejected by safety filter"
         case .disarmed: "Macro is stopped"
         case .modifierHeld: "A modifier key is held down"
+        case .outsideWindow: "Click point outside the Roblox window"
         }
     }
 }
@@ -73,6 +74,54 @@ final class InputPoster {
     /// Releases every held key. Key-ups are always allowed, even if Roblox lost focus.
     func releaseAll() {
         for spec in held.releaseAll() { try? post(spec, requireFront: false) }
+        mouseUp()
+    }
+
+    // MARK: Mouse (left button only, only inside the Roblox window)
+
+    private var mouseHeldAt: CGPoint?
+
+    private func screenPoint(_ p: CGPoint) throws -> CGPoint {
+        guard let frame = RobloxWindow.frame(), let pt = ClickTarget.screenPoint(normalized: p, inWindow: frame) else {
+            throw InputError.outsideWindow
+        }
+        return pt
+    }
+
+    private func checkMayPress() throws {
+        guard gate.mayPress else { throw InputError.disarmed }
+        try Task.checkCancellation()
+        guard RobloxWindow.isFrontmost() else { throw InputError.robloxNotFrontmost }
+        guard KeySanitizer.mayPostKeyDown(physicalFlags: CGEventSource.flagsState(.hidSystemState).rawValue) else {
+            throw InputError.modifierHeld
+        }
+    }
+
+    private func postMouse(_ type: CGEventType, at pt: CGPoint) {
+        guard let ev = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: pt, mouseButton: .left) else { return }
+        ev.flags = []
+        SyntheticInputClock.shared.mark()
+        ev.post(tap: .cghidEventTap)
+    }
+
+    func mouseDown(atNormalized p: CGPoint) throws {
+        try checkMayPress()
+        let pt = try screenPoint(p)
+        postMouse(.mouseMoved, at: pt)
+        postMouse(.leftMouseDown, at: pt)
+        mouseHeldAt = pt
+    }
+
+    func mouseUp() {
+        guard let pt = mouseHeldAt else { return }
+        postMouse(.leftMouseUp, at: pt)
+        mouseHeldAt = nil
+    }
+
+    func click(atNormalized p: CGPoint, holdMs: Int = 40) async throws {
+        try mouseDown(atNormalized: p)
+        defer { mouseUp() }
+        try await Task.sleep(for: .milliseconds(holdMs))
     }
 
     func runReset() async throws {

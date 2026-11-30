@@ -51,3 +51,10 @@ whole screen, Roblox **windowed** with menu bar and Dock visible). Frames sample
   and what clicking does (hold vs tap).
 - Whether the fishing spot can be reached by a simpler route (e.g. a teleport button) than
   walking.
+
+## Owner screenshot (night, cast prompt)
+- Full Roblox window 2000×1162 px: cast-prompt panel centred horizontally, lower third
+  (panel ≈ x 0.37–0.63, y 0.65–0.80); **Fish** button centre ≈ (0.43, 0.775) of the window.
+- Night lighting darkens the world but the panel colours are unchanged.
+- An NPC "Rig" with an **E · Talk** prompt stands right next to the fishing spot — never press E there.
+- Bottom-left shows the version and biome: `v5.103`, `[ NORMAL ]`, `NIGHTTIME (20 : 32)`.
