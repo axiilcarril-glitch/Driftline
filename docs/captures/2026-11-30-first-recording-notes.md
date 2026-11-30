@@ -64,3 +64,6 @@ whole screen, Roblox **windowed** with menu bar and Dock visible). Frames sample
 ## Merchants (owner, 2026-12-01)
 - The game announces merchants in the chat: `[Merchant]: <Name> has arrived on the island.`
   Names seen/known: **Mari**, **Jester**, **Rin**. Basis for plan 3 (merchant alerts via chat OCR).
+- Acting on a merchant requires the **Merchant Controller** game pass (and the Merchant Teleporter
+  item seen in the owner's inventory). The owner will record how a merchant spawn should be handled
+  and put the video in `~/Desktop/sols-captures`.
