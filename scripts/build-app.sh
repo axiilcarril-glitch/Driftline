@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 # Builds dist/Driftline.app (universal) and dist/Driftline-<version>.zip.
-# Usage: scripts/build-app.sh [--release] [--local]
-#   --local  build only for this Mac's CPU (much faster, for testing)
+# Usage: scripts/build-app.sh [--release] [--local] [--install]
+#   --local    build only for this Mac's CPU (much faster, for testing)
+#   --install  replace /Applications/Driftline.app with the new build
+# The app is assembled and signed in a temporary folder: iCloud-synced folders (like Documents)
+# add file attributes that break code signatures.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG=debug
 ARCHS=(arm64 x86_64)
+INSTALL=0
 for a in "$@"; do
   case "$a" in
     --release) CONFIG=release ;;
     --local) ARCHS=("$(uname -m)") ;;
+    --install) INSTALL=1 ;;
   esac
 done
 IDENTITY="Driftline Self-Signed"
 VERSION=$(sed -n 's/.*version = "\(.*\)".*/\1/p' Sources/DriftlineCore/DriftlineCore.swift)
-APP=dist/Driftline.app
+STAGE=$(mktemp -d "${TMPDIR:-/tmp}/driftline-build.XXXXXX")
+APP="$STAGE/Driftline.app"
 
 echo "==> Building Driftline $VERSION ($CONFIG, ${ARCHS[*]})"
 TMP=$(mktemp -d)
@@ -29,11 +35,13 @@ for ARCH in "${ARCHS[@]}"; do
 done
 
 mkdir -p dist && touch dist/.metadata_never_index .build/.metadata_never_index  # keep build copies out of Spotlight
-rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Driftline"
 sed "s/__VERSION__/$VERSION/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+
+# Finder info / resource forks break strict signature checks (and updates): strip them first.
+xattr -cr "$APP"
 
 if security find-identity -v -p codesigning | grep -q "\"$IDENTITY\""; then
   echo "==> Signing with \"$IDENTITY\""
@@ -48,6 +56,15 @@ codesign --verify --strict "$APP"
 
 ZIP="dist/Driftline-$VERSION.zip"
 rm -f "$ZIP"
-ditto -c -k --keepParent "$APP" "$ZIP"
-echo "==> $APP"
+ditto -c -k --keepParent --norsrc --noextattr "$APP" "$ZIP"
 echo "==> $ZIP"
+
+if [[ $INSTALL -eq 1 ]]; then
+  osascript -e 'tell application "Driftline" to quit' >/dev/null 2>&1 || true
+  sleep 1
+  rm -rf /Applications/Driftline.app
+  ditto --norsrc --noextattr "$APP" /Applications/Driftline.app
+  codesign --verify --strict /Applications/Driftline.app
+  echo "==> installed /Applications/Driftline.app"
+fi
+rm -rf "$STAGE"

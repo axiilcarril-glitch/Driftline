@@ -17,7 +17,7 @@ final class AppModel {
     var permissionsOK = false
     var running = false
     var statusMessage = "Idle"
-    var updateAvailable: String?
+    @ObservationIgnored let updater = Updater()
     // Fishing
     var catches = 0
     var lastCatch: String?
@@ -52,7 +52,7 @@ final class AppModel {
             MainActor.assumeIsolated { [weak self] in self?.refreshStatus() }
         }
         if config.checkForUpdates {
-            Task { self.updateAvailable = await UpdateChecker.latestVersion() }
+            Task { await self.updater.check() }
         }
     }
 

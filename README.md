@@ -29,6 +29,10 @@ somewhere random. Driftline is being built so that it:
 
 Requires macOS 14 or later. Works on Apple silicon and Intel.
 
+**Updating:** when a new version is out, Driftline shows **Update now**. It downloads the release
+from this repository, checks that it is signed with the same Driftline certificate, and replaces
+itself. Your settings, route and permissions are kept. An update signed by anyone else is refused.
+
 ## Use
 
 | Action | Default |

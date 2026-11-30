@@ -30,9 +30,7 @@ struct StatusView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let w = model.configWarning { Text(w).foregroundStyle(.orange) }
-            if let v = model.updateAvailable {
-                Link("Version \(v) is available on GitHub", destination: URL(string: AppInfo.releasesURL)!)
-            }
+            UpdateBanner(updater: model.updater)
             LabeledContent("Roblox", value: model.robloxRunning ? (model.inMainMenu ? "Main menu" : "Running") : "Not open")
             LabeledContent("Biome", value: model.currentBiome ?? "Waiting for a change…")
             LabeledContent("Equipped aura", value: model.equippedAura ?? "—")
@@ -60,5 +58,28 @@ struct StatusView: View {
             Spacer()
         }
         .padding(20)
+    }
+}
+
+struct UpdateBanner: View {
+    @Bindable var updater: Updater
+
+    var body: some View {
+        switch updater.state {
+        case .idle:
+            EmptyView()
+        case .available(let r):
+            HStack {
+                Text("Driftline \(r.version) is available.")
+                Button("Update now") { Task { await updater.install(r) } }
+            }
+        case .working(let msg):
+            HStack { ProgressView().controlSize(.small); Text(msg) }
+        case .failed(let msg):
+            VStack(alignment: .leading) {
+                Text(msg).foregroundStyle(.red)
+                Link("Open the releases page", destination: URL(string: AppInfo.releasesURL)!)
+            }
+        }
     }
 }
