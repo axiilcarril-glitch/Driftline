@@ -1,0 +1,65 @@
+import Foundation
+
+public struct HotkeySpec: Codable, Equatable, Sendable {
+    public var keyCode: UInt16
+    public var name: String
+    public init(keyCode: UInt16, name: String) { self.keyCode = keyCode; self.name = name }
+    public static let f1 = HotkeySpec(keyCode: 122, name: "F1")
+    public static let f2 = HotkeySpec(keyCode: 120, name: "F2")
+    public static let f3 = HotkeySpec(keyCode: 99, name: "F3")
+}
+
+public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
+    public var name: String
+    public var url: String
+    public var enabled: Bool
+    public var biomes: Bool
+    public var merchants: Bool
+    public var errors: Bool
+    public var id: String { name }
+    public init(name: String, url: String, enabled: Bool = true, biomes: Bool = true, merchants: Bool = true, errors: Bool = true) {
+        self.name = name; self.url = url; self.enabled = enabled
+        self.biomes = biomes; self.merchants = merchants; self.errors = errors
+    }
+}
+
+public struct ResetBudgetConfig: Codable, Equatable, Sendable {
+    public var maxResets: Int
+    public var windowSeconds: Double
+    public init(maxResets: Int = 5, windowSeconds: Double = 600) { self.maxResets = maxResets; self.windowSeconds = windowSeconds }
+}
+
+public struct AppConfig: Codable, Equatable, Sendable {
+    public var startHotkey: HotkeySpec = .f1
+    public var stopHotkey: HotkeySpec = .f2
+    public var webhooks: [WebhookConfig] = []
+    /// Biomes to alert on. Empty means every biome except NORMAL.
+    public var notifyBiomes: Set<String> = []
+    public var macNotifications: Bool = true
+    public var resetBudget: ResetBudgetConfig = ResetBudgetConfig()
+    public var userInputPauseSeconds: Double = 3.0
+    public var captureIntervalSeconds: Double = 2.0
+    public var checkForUpdates: Bool = true
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates
+    }
+
+    /// Every field is optional on disk so older or hand-edited files keep working.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppConfig()
+        startHotkey = try c.decodeIfPresent(HotkeySpec.self, forKey: .startHotkey) ?? d.startHotkey
+        stopHotkey = try c.decodeIfPresent(HotkeySpec.self, forKey: .stopHotkey) ?? d.stopHotkey
+        webhooks = try c.decodeIfPresent([WebhookConfig].self, forKey: .webhooks) ?? d.webhooks
+        notifyBiomes = try c.decodeIfPresent(Set<String>.self, forKey: .notifyBiomes) ?? d.notifyBiomes
+        macNotifications = try c.decodeIfPresent(Bool.self, forKey: .macNotifications) ?? d.macNotifications
+        resetBudget = try c.decodeIfPresent(ResetBudgetConfig.self, forKey: .resetBudget) ?? d.resetBudget
+        userInputPauseSeconds = try c.decodeIfPresent(Double.self, forKey: .userInputPauseSeconds) ?? d.userInputPauseSeconds
+        captureIntervalSeconds = try c.decodeIfPresent(Double.self, forKey: .captureIntervalSeconds) ?? d.captureIntervalSeconds
+        checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? d.checkForUpdates
+    }
+}
