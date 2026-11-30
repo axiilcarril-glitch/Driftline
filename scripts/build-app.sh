@@ -27,7 +27,11 @@ echo "==> Building Driftline $VERSION ($CONFIG, ${ARCHS[*]})"
 TMP=$(mktemp -d)
 BINS=()
 for ARCH in "${ARCHS[@]}"; do
-  swift build -c "$CONFIG" --product Driftline --triple "$ARCH-apple-macosx14.0" 2>&1 | grep -v "search path" | grep -E "error|warning: [^s]" || true
+  if ! swift build -c "$CONFIG" --product Driftline --triple "$ARCH-apple-macosx14.0" > "$STAGE/build-$ARCH.log" 2>&1; then
+    grep -E "error:" "$STAGE/build-$ARCH.log" | head -20
+    echo "!!  Build failed for $ARCH. Nothing was installed."
+    exit 1
+  fi
   BIN="$(swift build -c "$CONFIG" --product Driftline --triple "$ARCH-apple-macosx14.0" --show-bin-path)/Driftline"
   [[ "$(lipo -archs "$BIN")" == "$ARCH" ]] || { echo "Build for $ARCH failed"; exit 1; }
   cp "$BIN" "$TMP/Driftline-$ARCH"   # both triples write to the same path, so copy right away

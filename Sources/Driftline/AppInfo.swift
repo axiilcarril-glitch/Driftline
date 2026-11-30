@@ -1,3 +1,5 @@
+import Foundation
+
 enum AppInfo {
     /// e.g. "0.1.0 · build 20261130.2031-28b961d"
     static var versionLabel: String {
