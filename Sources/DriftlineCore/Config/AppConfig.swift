@@ -1,9 +1,28 @@
 import Foundation
 
+extension KeyedDecodingContainer {
+    /// Missing or wrongly typed values fall back to the default instead of failing the whole file.
+    func lenient<T: Decodable>(_ key: Key, _ fallback: T) -> T {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? fallback
+    }
+}
+
+/// Decodes to nil instead of throwing, so one bad array element doesn't sink the rest.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
 public struct HotkeySpec: Codable, Equatable, Sendable {
     public var keyCode: UInt16
     public var name: String
     public init(keyCode: UInt16, name: String) { self.keyCode = keyCode; self.name = name }
+    enum CodingKeys: String, CodingKey { case keyCode, name }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        keyCode = try c.decode(UInt16.self, forKey: .keyCode)
+        name = c.lenient(.name, "Key \(keyCode)")
+    }
     public static let f1 = HotkeySpec(keyCode: 122, name: "F1")
     public static let f2 = HotkeySpec(keyCode: 120, name: "F2")
     public static let f3 = HotkeySpec(keyCode: 99, name: "F3")
@@ -21,12 +40,29 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
         self.name = name; self.url = url; self.enabled = enabled
         self.biomes = biomes; self.merchants = merchants; self.errors = errors
     }
+    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors }
+    /// name and url are required; every toggle defaults to on.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        url = try c.decode(String.self, forKey: .url)
+        enabled = c.lenient(.enabled, true)
+        biomes = c.lenient(.biomes, true)
+        merchants = c.lenient(.merchants, true)
+        errors = c.lenient(.errors, true)
+    }
 }
 
 public struct ResetBudgetConfig: Codable, Equatable, Sendable {
     public var maxResets: Int
     public var windowSeconds: Double
     public init(maxResets: Int = 5, windowSeconds: Double = 600) { self.maxResets = maxResets; self.windowSeconds = windowSeconds }
+    enum CodingKeys: String, CodingKey { case maxResets, windowSeconds }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        maxResets = c.lenient(.maxResets, 5)
+        windowSeconds = c.lenient(.windowSeconds, 600)
+    }
 }
 
 public struct AppConfig: Codable, Equatable, Sendable {
@@ -52,14 +88,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppConfig()
-        startHotkey = try c.decodeIfPresent(HotkeySpec.self, forKey: .startHotkey) ?? d.startHotkey
-        stopHotkey = try c.decodeIfPresent(HotkeySpec.self, forKey: .stopHotkey) ?? d.stopHotkey
-        webhooks = try c.decodeIfPresent([WebhookConfig].self, forKey: .webhooks) ?? d.webhooks
-        notifyBiomes = try c.decodeIfPresent(Set<String>.self, forKey: .notifyBiomes) ?? d.notifyBiomes
-        macNotifications = try c.decodeIfPresent(Bool.self, forKey: .macNotifications) ?? d.macNotifications
-        resetBudget = try c.decodeIfPresent(ResetBudgetConfig.self, forKey: .resetBudget) ?? d.resetBudget
-        userInputPauseSeconds = try c.decodeIfPresent(Double.self, forKey: .userInputPauseSeconds) ?? d.userInputPauseSeconds
-        captureIntervalSeconds = try c.decodeIfPresent(Double.self, forKey: .captureIntervalSeconds) ?? d.captureIntervalSeconds
-        checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? d.checkForUpdates
+        startHotkey = c.lenient(.startHotkey, d.startHotkey)
+        stopHotkey = c.lenient(.stopHotkey, d.stopHotkey)
+        webhooks = ((try? c.decodeIfPresent([Lossy<WebhookConfig>].self, forKey: .webhooks)) ?? nil)?.compactMap(\.value) ?? d.webhooks
+        notifyBiomes = c.lenient(.notifyBiomes, d.notifyBiomes)
+        macNotifications = c.lenient(.macNotifications, d.macNotifications)
+        resetBudget = c.lenient(.resetBudget, d.resetBudget)
+        userInputPauseSeconds = c.lenient(.userInputPauseSeconds, d.userInputPauseSeconds)
+        captureIntervalSeconds = c.lenient(.captureIntervalSeconds, d.captureIntervalSeconds)
+        checkForUpdates = c.lenient(.checkForUpdates, d.checkForUpdates)
     }
 }

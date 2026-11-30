@@ -25,6 +25,8 @@ final class AppModel {
     @ObservationIgnored private var hotkeys: Hotkeys?
     @ObservationIgnored private let keepAwake = KeepAwake()
     @ObservationIgnored private var pollTimer: Timer?
+    /// The running macro's task (plan 2 assigns it); cancelled on stop.
+    @ObservationIgnored var runTask: Task<Void, Never>?
 
     init() {
         let loaded = ConfigStore(directory: ConfigStore.defaultDirectory).load()
@@ -69,12 +71,16 @@ final class AppModel {
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else { statusMessage = "Open Roblox first"; return }
         running = true
+        InputPoster.shared.arm()
         keepAwake.begin()
         RobloxWindow.activate()
         statusMessage = "Running"
     }
 
     func stop(reason: String = "Stopped") {
+        InputPoster.shared.disarm()
+        runTask?.cancel()
+        runTask = nil
         InputPoster.shared.releaseAll()
         keepAwake.end()
         let wasRunning = running

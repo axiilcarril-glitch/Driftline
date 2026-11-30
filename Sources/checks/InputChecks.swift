@@ -14,7 +14,7 @@ func inputChecks(_ t: CheckRunner) {
         t.check("command key rejected", !KeySanitizer.validate(KeyEventSpec(keyCode: 55, down: true, flags: 0)))
         t.check("any modifier flag rejected", !KeySanitizer.validate(KeyEventSpec(keyCode: 13, down: true, flags: 0x20000)))
         t.check("no game key is Q or a modifier",
-                !GameKey.allCases.contains { [12, 55, 54, 58, 61, 59, 62, 63].contains($0.keyCode) })
+                !GameKey.allCases.contains { [12, 55, 54, 58, 61, 59, 62, 63, 56, 60, 57].contains($0.keyCode) })
         t.check("key codes match macOS layout",
                 GameKey.w.keyCode == 13 && GameKey.a.keyCode == 0 && GameKey.s.keyCode == 1 && GameKey.d.keyCode == 2
                 && GameKey.space.keyCode == 49 && GameKey.escape.keyCode == 53 && GameKey.enter.keyCode == 36 && GameKey.r.keyCode == 15)

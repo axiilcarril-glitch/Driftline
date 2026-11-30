@@ -47,6 +47,8 @@ struct StatusView: View {
             Button("Debug: tap Space in Roblox in 3 s") {
                 Task {
                     try? await Task.sleep(for: .seconds(3))
+                    InputPoster.shared.arm()
+                    defer { if !model.running { InputPoster.shared.disarm() } }
                     do { try await InputPoster.shared.press(.space, holdMs: 60); model.statusMessage = "Sent Space" }
                     catch { model.statusMessage = "\(error)" }
                 }

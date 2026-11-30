@@ -12,11 +12,13 @@ final class SyntheticInputClock: @unchecked Sendable {
 }
 
 enum InputError: Error, CustomStringConvertible {
-    case robloxNotFrontmost, rejectedBySanitizer(UInt16)
+    case robloxNotFrontmost, rejectedBySanitizer(UInt16), disarmed, modifierHeld
     var description: String {
         switch self {
         case .robloxNotFrontmost: "Roblox not frontmost"
         case .rejectedBySanitizer(let k): "Key \(k) rejected by safety filter"
+        case .disarmed: "Macro is stopped"
+        case .modifierHeld: "A modifier key is held down"
         }
     }
 }
@@ -26,6 +28,11 @@ enum InputError: Error, CustomStringConvertible {
 final class InputPoster {
     static let shared = InputPoster()
     private var held = HeldKeys()
+    private var gate = InputGate()
+
+    /// Only an armed poster may press keys. Disarming takes effect before the next key-down.
+    func arm() { gate.arm() }
+    func disarm() { gate.disarm() }
     private let source = CGEventSource(stateID: .hidSystemState)
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -46,6 +53,8 @@ final class InputPoster {
     }
 
     func down(_ k: GameKey) throws {
+        guard gate.mayPress else { throw InputError.disarmed }
+        try Task.checkCancellation()
         try post(KeySanitizer.event(k, down: true))
         held.pressed(k)
     }
@@ -57,8 +66,8 @@ final class InputPoster {
 
     func press(_ k: GameKey, holdMs: Int) async throws {
         try down(k)
-        try? await Task.sleep(for: .milliseconds(holdMs))
-        up(k)
+        defer { up(k) }
+        try await Task.sleep(for: .milliseconds(holdMs))
     }
 
     /// Releases every held key. Key-ups are always allowed, even if Roblox lost focus.
@@ -69,13 +78,16 @@ final class InputPoster {
     func runReset() async throws {
         for step in ResetSequence.steps {
             try await press(step.key, holdMs: step.holdMs)
-            try? await Task.sleep(for: .milliseconds(step.gapMs))
+            try await Task.sleep(for: .milliseconds(step.gapMs))
         }
     }
 
     private func post(_ spec: KeyEventSpec, requireFront: Bool = true) throws {
         guard KeySanitizer.validate(spec) else { throw InputError.rejectedBySanitizer(spec.keyCode) }
         if requireFront && spec.down && !RobloxWindow.isFrontmost() { throw InputError.robloxNotFrontmost }
+        if spec.down && !KeySanitizer.mayPostKeyDown(physicalFlags: CGEventSource.flagsState(.hidSystemState).rawValue) {
+            throw InputError.modifierHeld
+        }
         guard let ev = CGEvent(keyboardEventSource: source, virtualKey: spec.keyCode, keyDown: spec.down) else { return }
         ev.flags = []
         SyntheticInputClock.shared.mark()

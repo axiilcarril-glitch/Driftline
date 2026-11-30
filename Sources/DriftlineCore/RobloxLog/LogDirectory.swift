@@ -5,6 +5,13 @@ public enum LogDirectory {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox", isDirectory: true)
     }
 
+    /// All game-client logs (`*_Player_*_last.log`), excluding crash-handler logs.
+    public static func playerLogs(in dir: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return names.filter { $0.contains("_Player_") && $0.hasSuffix("_last.log") && !$0.contains("CrashHandler") }
+            .map { dir.appendingPathComponent($0) }
+    }
+
     /// Newest game-client log (`*_Player_*_last.log`), excluding crash-handler logs.
     public static func newestPlayerLog(in dir: URL) -> URL? {
         let fm = FileManager.default

@@ -14,6 +14,8 @@ public final class LogTailer: @unchecked Sendable {
     private var file: URL?
     private var offset: UInt64 = 0
     private var pending = Data()
+    /// Files that existed at start or were already followed: never re-read from the beginning.
+    private var seen: Set<String> = []
 
     private let lock = NSLock()
     private var _currentFile: URL?
@@ -29,6 +31,7 @@ public final class LogTailer: @unchecked Sendable {
     public func start() {
         queue.sync {
             guard timer == nil else { return }
+            seen = Set(LogDirectory.playerLogs(in: directory).map(\.lastPathComponent))
             if let newest = LogDirectory.newestPlayerLog(in: directory) {
                 setFile(newest, offset: Self.size(of: newest))
             }
@@ -59,8 +62,12 @@ public final class LogTailer: @unchecked Sendable {
     }
 
     private func poll() {
-        if let newest = LogDirectory.newestPlayerLog(in: directory), newest != file {
+        // Only a file we've never seen is a new session; an old file whose mtime flips back
+        // (late shutdown lines, a second client) must not be replayed.
+        if let newest = LogDirectory.newestPlayerLog(in: directory), newest != file,
+           !seen.contains(newest.lastPathComponent) {
             if let current = file { drain(current) }   // finish the old file's tail first
+            seen.insert(newest.lastPathComponent)
             setFile(newest, offset: 0)
         }
         guard let current = file else { return }

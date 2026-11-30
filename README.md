@@ -43,6 +43,9 @@ keys as standard function keys* in System Settings → Keyboard.
 **Discord alerts:** in Discord, *Server Settings → Integrations → Webhooks → New Webhook → Copy URL*.
 Paste it in Driftline → Settings → Discord webhooks, then click **Send test**.
 
+Biome alerts fire on *changes*: the biome that is already active when Driftline starts is shown
+but not announced.
+
 **Capture tool:** the Capture tab records screenshots of the Roblox window into a zip
 (`~/Library/Application Support/Driftline/captures/`). Sharing one in an issue helps tune
 detection for your screen.
