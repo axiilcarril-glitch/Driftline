@@ -8,6 +8,11 @@ public struct ReelReading: Equatable, Sendable {
     public var marker: Double
     public var progress: Double?
 
+    public init(barY: Double, barLeft: Double, barRight: Double, zoneStart: Double, zoneEnd: Double, marker: Double, progress: Double?) {
+        self.barY = barY; self.barLeft = barLeft; self.barRight = barRight
+        self.zoneStart = zoneStart; self.zoneEnd = zoneEnd; self.marker = marker; self.progress = progress
+    }
+
     public var markerInZone: Bool { marker >= zoneStart && marker <= zoneEnd }
     public var zoneCenter: Double { (zoneStart + zoneEnd) / 2 }
 }

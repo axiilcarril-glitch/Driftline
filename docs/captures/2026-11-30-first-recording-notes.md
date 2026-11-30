@@ -58,3 +58,5 @@ whole screen, Roblox **windowed** with menu bar and Dock visible). Frames sample
 - Night lighting darkens the world but the panel colours are unchanged.
 - An NPC "Rig" with an **E · Talk** prompt stands right next to the fishing spot — never press E there.
 - Bottom-left shows the version and biome: `v5.103`, `[ NORMAL ]`, `NIGHTTIME (20 : 32)`.
+- The owner plays Roblox **windowed** (title bar visible), not fullscreen. Windowed is the primary
+  supported mode; all coordinates are relative to the Roblox window frame.

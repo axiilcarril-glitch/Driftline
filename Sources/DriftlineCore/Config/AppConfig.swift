@@ -78,12 +78,13 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var checkForUpdates: Bool = true
     /// Version of the disclaimer/terms the user accepted (0 = never).
     public var acceptedTermsVersion: Int = 0
+    public var reelTuning: ReelTuning = ReelTuning()
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -100,5 +101,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         captureIntervalSeconds = c.lenient(.captureIntervalSeconds, d.captureIntervalSeconds)
         checkForUpdates = c.lenient(.checkForUpdates, d.checkForUpdates)
         acceptedTermsVersion = c.lenient(.acceptedTermsVersion, d.acceptedTermsVersion)
+        reelTuning = c.lenient(.reelTuning, d.reelTuning)
     }
 }
