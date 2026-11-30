@@ -18,6 +18,14 @@ final class AppModel {
     var running = false
     var statusMessage = "Idle"
     var updateAvailable: String?
+    // Fishing
+    var catches = 0
+    var lastCatch: String?
+    var phase = "Idle"
+    var lastScreen = "—"
+    var debugLine = ""
+    var routeExists = RouteStore().load(RouteRecorder.routeName) != nil
+    @ObservationIgnored lazy var recorder = RouteRecorder()
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()
@@ -52,7 +60,10 @@ final class AppModel {
         hotkeys?.unregister()
         hotkeys = Hotkeys([
             (config.startHotkey, { @MainActor [weak self] in self?.start() }),
-            (config.stopHotkey, { @MainActor [weak self] in self?.stop() }),
+            (config.stopHotkey, { @MainActor [weak self] in
+                guard let self else { return }
+                if self.recorder.recording { self.routeExists = self.recorder.end() || self.routeExists } else { self.stop() }
+            }),
             (HotkeySpec.f3, { @MainActor [weak self] in self?.captureSession.snapNow(note: "hotkey") }),
         ])
     }
@@ -71,11 +82,14 @@ final class AppModel {
         guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else { statusMessage = "Open Roblox first"; return }
+        guard routeExists else { statusMessage = "Record the route to the fishing spot first (Fishing tab)"; return }
         running = true
         InputPoster.shared.arm()
         keepAwake.begin()
         RobloxWindow.activate()
         statusMessage = "Running"
+        phase = "Starting"
+        runTask = Task { await FishingRunner.shared.run(model: self) }
     }
 
     func stop(reason: String = "Stopped") {
@@ -87,6 +101,7 @@ final class AppModel {
         let wasRunning = running
         running = false
         statusMessage = reason
+        phase = reason
         if wasRunning && reason != "Stopped" { biomeAlerts.notify(.stopped(reason: reason), model: self) }
     }
 

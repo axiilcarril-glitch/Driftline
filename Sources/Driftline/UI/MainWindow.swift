@@ -13,6 +13,7 @@ struct MainWindow: View {
             } else {
                 TabView {
                     StatusView(model: model).tabItem { Label("Status", systemImage: "gauge") }
+                    FishingView(model: model).tabItem { Label("Fishing", systemImage: "fish") }
                     CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
                     SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
                 }
@@ -42,7 +43,7 @@ struct StatusView: View {
                 Button("Stop (\(model.config.stopHotkey.name))") { model.stop() }
                     .disabled(!model.running)
             }
-            Text("Fishing and merchant detection arrive in the next update. Biome alerts work now.")
+            Text("Fishing: see the Fishing tab. Merchant alerts arrive in the next update.")
                 .font(.footnote).foregroundStyle(.secondary)
             #if DEBUG
             Divider()
