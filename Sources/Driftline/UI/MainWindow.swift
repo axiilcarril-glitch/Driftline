@@ -1,0 +1,59 @@
+import SwiftUI
+import DriftlineCore
+
+struct MainWindow: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Group {
+            if !model.permissionsOK {
+                PermissionsView()
+            } else {
+                TabView {
+                    StatusView(model: model).tabItem { Label("Status", systemImage: "gauge") }
+                    CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
+                    SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .frame(minWidth: 520, minHeight: 420)
+    }
+}
+
+struct StatusView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let w = model.configWarning { Text(w).foregroundStyle(.orange) }
+            if let v = model.updateAvailable {
+                Link("Version \(v) is available on GitHub", destination: URL(string: AppInfo.releasesURL)!)
+            }
+            LabeledContent("Roblox", value: model.robloxRunning ? (model.inMainMenu ? "Main menu" : "Running") : "Not open")
+            LabeledContent("Biome", value: model.currentBiome ?? "Waiting for a change…")
+            LabeledContent("Equipped aura", value: model.equippedAura ?? "—")
+            LabeledContent("Macro", value: model.statusMessage)
+            HStack {
+                Button("Start (\(model.config.startHotkey.name))") { model.start() }
+                    .disabled(model.running || !model.robloxRunning)
+                Button("Stop (\(model.config.stopHotkey.name))") { model.stop() }
+                    .disabled(!model.running)
+            }
+            Text("Fishing and merchant detection arrive in the next update. Biome alerts work now.")
+                .font(.footnote).foregroundStyle(.secondary)
+            #if DEBUG
+            Divider()
+            Button("Debug: tap Space in Roblox in 3 s") {
+                Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    do { try await InputPoster.shared.press(.space, holdMs: 60); model.statusMessage = "Sent Space" }
+                    catch { model.statusMessage = "\(error)" }
+                }
+            }
+            #endif
+            Spacer()
+        }
+        .padding(20)
+    }
+}

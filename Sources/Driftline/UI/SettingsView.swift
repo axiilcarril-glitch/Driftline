@@ -1,0 +1,70 @@
+import SwiftUI
+import DriftlineCore
+import Combine
+
+final class NewWebhookForm: ObservableObject {
+    @Published var name = ""
+    @Published var url = ""
+}
+
+struct SettingsView: View {
+    @Bindable var model: AppModel
+    @StateObject private var form = NewWebhookForm()
+
+    var body: some View {
+        Form {
+            Section("Alerts") {
+                Toggle("macOS notifications", isOn: $model.config.macNotifications)
+                Toggle("Check GitHub for updates (notify only)", isOn: $model.config.checkForUpdates)
+            }
+            Section("Discord webhooks") {
+                ForEach($model.config.webhooks) { $hook in
+                    VStack(alignment: .leading) {
+                        HStack {
+                            Toggle(hook.name, isOn: $hook.enabled).bold()
+                            Spacer()
+                            Button("Send test") { model.sendTestWebhook(hook) }
+                            Button(role: .destructive) { model.config.webhooks.removeAll { $0.name == hook.name } } label: { Image(systemName: "trash") }
+                        }
+                        TextField("Webhook URL", text: $hook.url).textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                        HStack {
+                            Toggle("Biomes", isOn: $hook.biomes)
+                            Toggle("Merchants", isOn: $hook.merchants)
+                            Toggle("Errors", isOn: $hook.errors)
+                        }
+                        if let r = model.lastAlertResults.first(where: { resultName($0) == hook.name }) {
+                            Text(describe(r)).font(.caption).foregroundStyle(isSent(r) ? .green : .red)
+                        }
+                    }
+                }
+                HStack {
+                    TextField("Name", text: $form.name).frame(width: 120)
+                    TextField("https://discord.com/api/webhooks/…", text: $form.url)
+                    Button("Add") {
+                        model.config.webhooks.append(WebhookConfig(name: form.name, url: form.url))
+                        form.name = ""; form.url = ""
+                    }
+                    .disabled(form.name.isEmpty || form.url.isEmpty || model.config.webhooks.contains { $0.name == form.name })
+                }
+            }
+            Section("Hotkeys") {
+                LabeledContent("Start", value: model.config.startHotkey.name)
+                LabeledContent("Stop", value: model.config.stopHotkey.name)
+                LabeledContent("Capture snapshot", value: "F3")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func resultName(_ r: WebhookResult) -> String {
+        switch r { case .sent(let n), .skipped(let n), .failed(let n, _): n }
+    }
+    private func isSent(_ r: WebhookResult) -> Bool { if case .sent = r { true } else { false } }
+    private func describe(_ r: WebhookResult) -> String {
+        switch r {
+        case .sent: "Sent ✓"
+        case .skipped: "Skipped (disabled)"
+        case .failed(_, let reason): "Failed: \(reason)"
+        }
+    }
+}

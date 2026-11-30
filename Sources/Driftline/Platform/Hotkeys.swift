@@ -4,11 +4,11 @@ import DriftlineCore
 /// Global hotkeys via Carbon, which needs no Input Monitoring permission.
 @MainActor
 final class Hotkeys {
-    fileprivate static var actions: [UInt32: @MainActor () -> Void] = [:]
+    fileprivate static var actions: [UInt32: @MainActor @Sendable () -> Void] = [:]
     private var refs: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
 
-    init(_ bindings: [(HotkeySpec, @MainActor () -> Void)]) {
+    init(_ bindings: [(HotkeySpec, @MainActor @Sendable () -> Void)]) {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var id = EventHotKeyID()
