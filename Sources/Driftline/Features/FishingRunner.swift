@@ -170,35 +170,51 @@ final class FishingRunner {
 
     // MARK: Acting
 
-    /// Fast loop while the reel bar is visible: bar reading only (no text), act every frame.
+    /// Fast loop while the reel bar is visible: a video stream of the panel area (up to 60 fps),
+    /// bar reading only, one decision per frame. Writes a per-frame trace for calibration.
     private func reel(model: AppModel) async throws {
         var controller = ReelController(model.config.reelTuning)
-        var lastSeen = Date()
+        let stream = FrameStream()
+        try await stream.start(region: Self.panelRegion)
+        let trace = ReelTrace()
+        var lastSeen = Date(), seq = 0, frames = 0, inZone = 0
         let t0 = Date()
-        var frames = 0, inZone = 0
         defer {
             InputPoster.shared.mouseUp()
-            RunLog.log(String(format: "reel finished: %d frames, %.0f%% in zone, %.0f fps", frames, Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001)))
+            trace.close()
+            RunLog.log(String(format: "reel finished: %d frames, %.0f%% in zone, %.0f fps, trace %@", frames,
+                              Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001),
+                              trace.fileName))
         }
         while model.running {
             try Task.checkCancellation()
-            let obs = try await observe(withText: false)
+            guard let (img, s) = await stream.next(after: seq) else {
+                if Date().timeIntervalSince(lastSeen) > 2.0 { break }
+                continue
+            }
+            seq = s
             frames += 1
             let t = Date().timeIntervalSince(t0)
-            guard let r = obs.reel else {
-                saveDebugFrame(obs.crop)
+            guard let r = ReelBarDetector.read(img) else {
+                trace.write(t: t, reading: nil, action: "none")
+                if frames % 20 == 1 { saveDebugFrame(img.cgImage()) }
                 if Date().timeIntervalSince(lastSeen) > 2.0 { break }
                 continue
             }
             lastSeen = Date()
             if r.markerInZone { inZone += 1 }
-            model.debugLine = String(format: "marker %.2f · zone %.2f–%.2f · %@ · %.0f fps",
-                                     r.marker, r.zoneStart, r.zoneEnd, r.markerInZone ? "IN" : "out", Double(frames) / max(t, 0.001))
-            switch controller.decide(r, at: t) {
+            let action = controller.decide(r, at: t)
+            switch action {
             case .press: try InputPoster.shared.mouseDown(atNormalized: Self.reelClickPoint)
             case .release: InputPoster.shared.mouseUp()
             case .none: break
             }
+            trace.write(t: t, reading: r, action: "\(action)")
+            if frames % 6 == 0 {
+                model.debugLine = String(format: "line %.2f · box %.2f–%.2f · %@ · %.0f fps",
+                                         r.marker, r.zoneStart, r.zoneEnd, r.markerInZone ? "IN" : "out", Double(frames) / max(t, 0.001))
+            }
         }
+        await stream.stop()
     }
 }

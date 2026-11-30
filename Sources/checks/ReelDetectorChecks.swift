@@ -42,3 +42,15 @@ func liveReelChecks(_ t: CheckRunner) {
         t.check("live-red-2: marker at the far left", r2.map { abs($0.marker - 0.30) < 0.02 } ?? false, "\(String(describing: r2))")
     }
 }
+
+@MainActor
+func bgraChecks(_ t: CheckRunner) {
+    t.run("video frames (BGRA)") {
+        // 2×1 image with padding: pixel 0 = pure red, pixel 1 = teal; rows padded to 16 bytes.
+        let row: [UInt8] = [0, 0, 255, 255,   170, 170, 36, 255,   9, 9, 9, 9, 9, 9, 9, 9]
+        let img = RGBAImage(bgra: row, width: 2, height: 1, bytesPerRow: 16)
+        t.check("red pixel converted", img[0, 0] == (r: 255, g: 0, b: 0), "\(img[0, 0])")
+        t.check("teal pixel converted", img[1, 0] == (r: 36, g: 170, b: 170), "\(img[1, 0])")
+        t.check("padding dropped", img.pixels.count == 8)
+    }
+}

@@ -10,6 +10,19 @@ public struct RGBAImage: Sendable {
         self.width = width; self.height = height; self.pixels = pixels
     }
 
+    /// From a video frame (BGRA, rows possibly padded).
+    public init(bgra: [UInt8], width: Int, height: Int, bytesPerRow: Int) {
+        var out = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            let src = y * bytesPerRow, dst = y * width * 4
+            for x in 0..<width {
+                let i = src + x * 4, o = dst + x * 4
+                out[o] = bgra[i + 2]; out[o + 1] = bgra[i + 1]; out[o + 2] = bgra[i]
+            }
+        }
+        self.init(width: width, height: height, pixels: out)
+    }
+
     public init(cgImage: CGImage) {
         self.init(drawing: cgImage, width: cgImage.width, height: cgImage.height)
     }
