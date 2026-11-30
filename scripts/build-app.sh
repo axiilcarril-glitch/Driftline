@@ -28,6 +28,7 @@ for ARCH in "${ARCHS[@]}"; do
   BINS+=("$TMP/Driftline-$ARCH")
 done
 
+mkdir -p dist && touch dist/.metadata_never_index .build/.metadata_never_index  # keep build copies out of Spotlight
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Driftline"
