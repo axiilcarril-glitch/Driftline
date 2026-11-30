@@ -1,0 +1,93 @@
+import Foundation
+
+public enum DiscordPayload {
+    public static func make(_ e: AlertEvent, at date: Date) -> Data {
+        let body: [String: Any] = [
+            "username": "Driftline",
+            "embeds": [[
+                "title": e.title,
+                "description": e.detail,
+                "timestamp": ISO8601DateFormatter().string(from: date),
+            ]],
+        ]
+        return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
+    }
+}
+
+public protocol HTTPTransport: Sendable {
+    func post(_ url: URL, body: Data) async throws -> (status: Int, headers: [String: String], body: Data)
+}
+
+public struct URLSessionTransport: HTTPTransport {
+    public init() {}
+    public func post(_ url: URL, body: Data) async throws -> (status: Int, headers: [String: String], body: Data) {
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let http = resp as? HTTPURLResponse
+        let headers = (http?.allHeaderFields as? [String: String]) ?? [:]
+        return (http?.statusCode ?? 0, headers, data)
+    }
+}
+
+public enum WebhookResult: Equatable, Sendable {
+    case sent(String)
+    case skipped(String)
+    case failed(String, reason: String)
+}
+
+public actor WebhookSender {
+    private let transport: HTTPTransport
+    private let sleep: @Sendable (Double) async -> Void
+    static let allowedPrefixes = ["https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/",
+                                  "https://ptb.discord.com/api/webhooks/", "https://canary.discord.com/api/webhooks/"]
+
+    public init(transport: HTTPTransport = URLSessionTransport(),
+                sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
+        self.transport = transport
+        self.sleep = sleep
+    }
+
+    public static func isValid(_ url: String) -> Bool {
+        allowedPrefixes.contains { url.hasPrefix($0) } && URL(string: url) != nil
+    }
+
+    public func send(_ e: AlertEvent, to hooks: [WebhookConfig], at date: Date = Date()) async -> [WebhookResult] {
+        var results: [WebhookResult] = []
+        for hook in hooks {
+            let wanted: Bool = switch e.category {
+            case .biomes: hook.biomes
+            case .merchants: hook.merchants
+            case .errors: hook.errors
+            }
+            guard hook.enabled, wanted else { results.append(.skipped(hook.name)); continue }
+            guard Self.isValid(hook.url), let url = URL(string: hook.url) else {
+                results.append(.failed(hook.name, reason: "invalid URL")); continue
+            }
+            results.append(await post(hook.name, url, DiscordPayload.make(e, at: date)))
+        }
+        return results
+    }
+
+    private func post(_ name: String, _ url: URL, _ body: Data) async -> WebhookResult {
+        for attempt in 0..<2 {
+            do {
+                let r = try await transport.post(url, body: body)
+                if (200..<300).contains(r.status) { return .sent(name) }
+                if r.status == 429 {
+                    if attempt == 1 { return .failed(name, reason: "rate limited") }
+                    let obj = try? JSONSerialization.jsonObject(with: r.body) as? [String: Any]
+                    let wait = (obj?["retry_after"] as? Double) ?? Double(r.headers["Retry-After"] ?? "") ?? 1
+                    await sleep(min(wait, 60))
+                    continue
+                }
+                return .failed(name, reason: "HTTP \(r.status)")
+            } catch {
+                return .failed(name, reason: error.localizedDescription)
+            }
+        }
+        return .failed(name, reason: "rate limited")
+    }
+}
