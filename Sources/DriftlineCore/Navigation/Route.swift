@@ -44,6 +44,14 @@ public struct Route: Codable, Equatable, Sendable {
     public var durationMs: Int
     public init(name: String, steps: [RouteStep], durationMs: Int) { self.name = name; self.steps = steps; self.durationMs = durationMs }
 
+    /// Drops mouse movement after the last key or right-button event: that is the pointer travelling
+    /// to the Stop button, not part of the walk.
+    public func trimmingTrailingMoves() -> Route {
+        guard let lastInput = steps.lastIndex(where: { $0.kind != .mouseMove }) else { return self }
+        let kept = Array(steps[...lastInput])
+        return Route(name: name, steps: kept, durationMs: kept.last?.atMs ?? durationMs)
+    }
+
     /// Steps in time order, every key and the right button released, no absurd mouse jumps.
     public var isValid: Bool {
         guard !steps.isEmpty, zip(steps, steps.dropFirst()).allSatisfy({ $0.atMs <= $1.atMs }) else { return false }

@@ -79,7 +79,8 @@ final class RouteRecorder {
         default:
             break
         }
-        guard !e.isARepeat, let key = Self.recordable[e.keyCode] else { return }
+        // Only keys typed into Roblox count (never ones typed into Driftline or another app).
+        guard !e.isARepeat, RobloxWindow.isFrontmost(), let key = Self.recordable[e.keyCode] else { return }
         flushMove()
         let isDown = e.type == .keyDown
         if isDown == down.contains(key) { return }
@@ -100,11 +101,11 @@ final class RouteRecorder {
         for k in down { steps.append(RouteStep(key: k, down: false, atMs: endMs)) }   // close anything still held
         if rightDown { steps.append(.rightButton(down: false, atMs: endMs)) }
         down = []; rightDown = false
-        let route = Route(name: Self.routeName, steps: steps, durationMs: endMs)
+        let route = Route(name: Self.routeName, steps: steps, durationMs: endMs).trimmingTrailingMoves()
         guard route.isValid else { message = "Nothing recorded. Try again and walk with W/A/S/D."; return false }
         do {
             try RouteStore().save(route)
-            message = "Saved route (\(steps.count) steps, \(endMs / 1000) s)."
+            message = "Saved route (\(route.steps.count) steps, \(route.durationMs / 1000) s)."
             return true
         } catch {
             message = "Couldn't save the route: \(error.localizedDescription)"

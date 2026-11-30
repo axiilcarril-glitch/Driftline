@@ -26,3 +26,17 @@ func cameraRouteChecks(_ t: CheckRunner) {
         t.check("routes saved before camera support still load", decoded?.steps == [.key(.w, down: true, atMs: 0), .key(.w, down: false, atMs: 800)], "\(String(describing: decoded))")
     }
 }
+
+@MainActor
+func routeTrimChecks(_ t: CheckRunner) {
+    t.run("route trimming") {
+        let r = Route(name: "x", steps: [
+            .key(.w, down: true, atMs: 0), .mouseMove(dx: 5, dy: 0, atMs: 100), .key(.w, down: false, atMs: 900),
+            .mouseMove(dx: 40, dy: 12, atMs: 1000), .mouseMove(dx: 80, dy: 30, atMs: 1016),   // moving to the Stop button
+        ], durationMs: 1100)
+        let trimmed = r.trimmingTrailingMoves()
+        t.check("mouse moves after the last key are dropped", trimmed.steps.count == 3 && trimmed.steps.last == .key(.w, down: false, atMs: 900), "\(trimmed.steps)")
+        t.check("moves during the walk are kept", trimmed.steps.contains(.mouseMove(dx: 5, dy: 0, atMs: 100)))
+        t.check("duration ends at the last kept step", trimmed.durationMs == 900, "\(trimmed.durationMs)")
+    }
+}
