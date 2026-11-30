@@ -1,4 +1,11 @@
 enum AppInfo {
+    /// e.g. "0.1.0 · build 20261130.2031-28b961d"
+    static var versionLabel: String {
+        let i = Bundle.main.infoDictionary
+        let v = i?["CFBundleShortVersionString"] as? String ?? "dev", b = i?["CFBundleVersion"] as? String ?? "dev"
+        return "\(v) · build \(b)"
+    }
+
     /// Set these to the GitHub repository before publishing.
     static let githubOwner = "OWNER"
     static let githubRepo = "Driftline"

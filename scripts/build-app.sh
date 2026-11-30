@@ -37,7 +37,8 @@ done
 mkdir -p dist && touch dist/.metadata_never_index .build/.metadata_never_index  # keep build copies out of Spotlight
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Driftline"
-sed "s/__VERSION__/$VERSION/g" Resources/Info.plist > "$APP/Contents/Info.plist"
+BUILD="$(date +%Y%m%d.%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo local)"
+sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # Finder info / resource forks break strict signature checks (and updates): strip them first.
@@ -65,6 +66,13 @@ if [[ $INSTALL -eq 1 ]]; then
   rm -rf /Applications/Driftline.app
   ditto --norsrc --noextattr "$APP" /Applications/Driftline.app
   codesign --verify --strict /Applications/Driftline.app
-  echo "==> installed /Applications/Driftline.app"
+  echo "==> installed /Applications/Driftline.app (build $BUILD)"
+  # Keep exactly one Driftline: send every other copy of this app to the Trash.
+  mdfind 'kMDItemCFBundleIdentifier == "io.github.driftline.app"' 2>/dev/null | while IFS= read -r other; do
+    [[ "$other" == "/Applications/Driftline.app" || "$other" == */.Trash/* || "$other" == "$STAGE"* ]] && continue
+    osascript -l JavaScript -e 'function run(a){return $.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(a[0]),null,null)}' "$other" >/dev/null \
+      && echo "==> moved old copy to Trash: $other"
+  done
+  open /Applications/Driftline.app
 fi
 rm -rf "$STAGE"

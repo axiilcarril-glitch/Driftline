@@ -20,6 +20,9 @@ struct MainWindow: View {
                 .padding(.top, 4)
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            Text("Driftline \(AppInfo.versionLabel)").font(.caption2).foregroundStyle(.secondary).padding(.bottom, 4)
+        }
         .frame(minWidth: 520, minHeight: 420)
     }
 }
