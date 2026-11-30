@@ -85,7 +85,14 @@ final class FishingRunner {
                 case .click(let p):
                     if case .result = obs.screen { model.phase = "Closing the result window" } else { model.phase = "Casting / hooking" }
                     try await InputPoster.shared.click(atNormalized: p)
-                    try await Task.sleep(for: .milliseconds(300))
+                    if case .bite = obs.screen {
+                        // The reel bar appears right after hooking: follow it immediately (no OCR delay).
+                        model.phase = "Reeling"
+                        try await reel(model: model)
+                        lastProgress = Date()
+                    } else {
+                        try await Task.sleep(for: .milliseconds(300))
+                    }
                 case .startReeling:
                     model.phase = "Reeling"
                     try await reel(model: model)
@@ -180,7 +187,7 @@ final class FishingRunner {
             let t = Date().timeIntervalSince(t0)
             guard let r = obs.reel else {
                 saveDebugFrame(obs.crop)
-                if Date().timeIntervalSince(lastSeen) > 1.0 { break }
+                if Date().timeIntervalSince(lastSeen) > 2.0 { break }
                 continue
             }
             lastSeen = Date()

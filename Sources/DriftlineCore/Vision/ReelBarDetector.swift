@@ -31,7 +31,7 @@ public enum ReelBarDetector {
     @inline(__always) static func isWhite(_ p: (r: Int, g: Int, b: Int)) -> Bool { p.r > 215 && p.g > 215 && p.b > 215 }
     /// The bars' grey frames (~142,140,140) or white fill: light and colourless.
     @inline(__always) static func isLight(_ p: (r: Int, g: Int, b: Int)) -> Bool {
-        p.r > 85 && p.g > 85 && p.b > 85 && max(p.r, p.g, p.b) - min(p.r, p.g, p.b) < 30
+        min(p.r, p.g, p.b) > 80 && max(p.r, p.g, p.b) - min(p.r, p.g, p.b) < 70   // grey frame, possibly tinted by the scene behind it
     }
 
     /// Longest run of matching pixels in a row, tolerating gaps of `gap` pixels. Returns (start, end).
@@ -51,10 +51,11 @@ public enum ReelBarDetector {
         return best
     }
 
-    /// The colored box the line must stay in: red while the line is outside it, green inside.
+    /// The coloured box the line must stay in. Its colour varies (red, orange, green…), so accept
+    /// any clearly coloured pixel that isn't the teal line fill.
     @inline(__always) static func isZone(_ p: (r: Int, g: Int, b: Int)) -> Bool {
-        let red = p.r > 100 && p.r > p.g + 50 && p.r > p.b + 40
-        return red || isGreen(p)
+        let hi = max(p.r, p.g, p.b), lo = min(p.r, p.g, p.b)
+        return hi > 80 && hi - lo > 45 && !isTeal(p)
     }
 
     /// A horizontal light-grey line (bar frames): row y, from x0 to x1.
