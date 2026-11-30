@@ -14,6 +14,8 @@ final class RouteRecorder {
     @ObservationIgnored private var started = Date()
     @ObservationIgnored private var monitors: [Any] = []
     @ObservationIgnored private var down = Set<GameKey>()
+    @ObservationIgnored private var rightDown = false
+    @ObservationIgnored private var pendingMove = (dx: 0.0, dy: 0.0, atMs: 0)
 
     static let routeName = "fishing-spot"
     private static let recordable: [UInt16: GameKey] = [13: .w, 0: .a, 1: .s, 2: .d, 49: .space]
@@ -38,13 +40,47 @@ final class RouteRecorder {
         let handler: (NSEvent) -> Void = { [weak self] e in
             MainActor.assumeIsolated { self?.handle(e) }
         }
-        if let g = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp], handler: handler) { monitors.append(g) }
-        if let l = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp], handler: { handler($0); return $0 }) { monitors.append(l) }
-        message = "Recording… walk to the fishing spot, then press F2 or click Stop."
+        let mask: NSEvent.EventTypeMask = [.keyDown, .keyUp, .mouseMoved, .rightMouseDown, .rightMouseUp, .rightMouseDragged]
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { handler($0); return $0 }) { monitors.append(l) }
+        message = "Recording… walk to the fishing spot (keys and camera are recorded), then press F2 or click Stop."
+    }
+
+    private func now() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
+
+    private func flushMove() {
+        guard pendingMove.dx != 0 || pendingMove.dy != 0 else { return }
+        // Split fast flicks so no single step exceeds the safety limit.
+        let n = Int((max(abs(pendingMove.dx), abs(pendingMove.dy)) / RouteStep.maxMoveStep).rounded(.up)).clamped(1, 50)
+        for _ in 0..<n { steps.append(.mouseMove(dx: pendingMove.dx / Double(n), dy: pendingMove.dy / Double(n), atMs: pendingMove.atMs)) }
+        pendingMove = (0, 0, now())
+        stepCount = steps.count
     }
 
     private func handle(_ e: NSEvent) {
-        guard recording, !e.isARepeat, let key = Self.recordable[e.keyCode] else { return }
+        guard recording else { return }
+        switch e.type {
+        case .mouseMoved, .rightMouseDragged:
+            guard RobloxWindow.isFrontmost() else { return }
+            // Coalesce into ~60 steps per second.
+            if pendingMove.dx == 0 && pendingMove.dy == 0 { pendingMove.atMs = now() }
+            pendingMove.dx += e.deltaX; pendingMove.dy += e.deltaY
+            if now() - pendingMove.atMs >= 16 { flushMove() }
+            return
+        case .rightMouseDown, .rightMouseUp:
+            guard RobloxWindow.isFrontmost() else { return }
+            flushMove()
+            let isDown = e.type == .rightMouseDown
+            guard isDown != rightDown else { return }
+            rightDown = isDown
+            steps.append(.rightButton(down: isDown, atMs: now()))
+            stepCount = steps.count
+            return
+        default:
+            break
+        }
+        guard !e.isARepeat, let key = Self.recordable[e.keyCode] else { return }
+        flushMove()
         let isDown = e.type == .keyDown
         if isDown == down.contains(key) { return }
         if isDown { down.insert(key) } else { down.remove(key) }
@@ -59,18 +95,24 @@ final class RouteRecorder {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
         recording = false
-        let endMs = Int(Date().timeIntervalSince(started) * 1000)
+        flushMove()
+        let endMs = now()
         for k in down { steps.append(RouteStep(key: k, down: false, atMs: endMs)) }   // close anything still held
-        down = []
+        if rightDown { steps.append(.rightButton(down: false, atMs: endMs)) }
+        down = []; rightDown = false
         let route = Route(name: Self.routeName, steps: steps, durationMs: endMs)
         guard route.isValid else { message = "Nothing recorded. Try again and walk with W/A/S/D."; return false }
         do {
             try RouteStore().save(route)
-            message = "Saved route (\(steps.count) key presses, \(endMs / 1000) s)."
+            message = "Saved route (\(steps.count) steps, \(endMs / 1000) s)."
             return true
         } catch {
             message = "Couldn't save the route: \(error.localizedDescription)"
             return false
         }
     }
+}
+
+private extension Int {
+    func clamped(_ lo: Int, _ hi: Int) -> Int { Swift.min(Swift.max(self, lo), hi) }
 }

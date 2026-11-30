@@ -10,12 +10,12 @@ struct FishingView: View {
             GroupBox("1 · Route to the fishing spot") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(model.routeExists ? "✅ Route recorded." : "No route yet. Record it once:")
-                    Text("Click Record: Driftline resets your character to spawn. Then walk to the fishing spot with W/A/S/D (Space to jump) until the Fishing panel appears, and press F2 (or Stop).")
+                    Text("Click Record: Driftline resets your character to spawn. Then walk to the fishing spot with W/A/S/D (Space to jump), turning the camera with the mouse as usual, until the Fishing panel appears, and press F2 (or Stop).")
                         .font(.callout).foregroundStyle(.secondary)
                     HStack {
                         if rec.recording {
                             Button("Stop recording (F2)") { model.routeExists = rec.end() || model.routeExists }
-                            Text("\(rec.stepCount) key presses").monospacedDigit()
+                            Text("\(rec.stepCount) steps").monospacedDigit()
                         } else {
                             Button(model.routeExists ? "Record again" : "Record route") { Task { await rec.begin() } }
                                 .disabled(!model.robloxRunning || model.running)

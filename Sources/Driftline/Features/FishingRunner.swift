@@ -22,6 +22,8 @@ final class FishingRunner {
     private enum Mode { case navigating, fishing }
 
     func run(model: AppModel) async {
+        RunLog.begin()
+        defer { RunLog.log("run ended: \(model.statusMessage)"); RunLog.end() }
         guard let route = RouteStore().load(RouteRecorder.routeName) else {
             model.stop(reason: "Record the route to the fishing spot first")
             return
@@ -46,6 +48,7 @@ final class FishingRunner {
                     robloxFrontmost: RobloxWindow.isFrontmost(),
                     secondsSinceUserInput: UserActivity.secondsSinceUserInput(),
                     secondsSinceProgress: Date().timeIntervalSince(lastProgress)))
+                if decision != .proceed { RunLog.log("supervisor: \(decision)") }
                 switch decision {
                 case .stop(let reason):
                     model.stop(reason: reason); return
@@ -65,7 +68,10 @@ final class FishingRunner {
 
                 // 2. Look.
                 let obs = try await observe(withText: true)
-                if obs.screen != lastScreen { lastScreen = obs.screen; lastProgress = Date() }
+                if obs.screen != lastScreen {
+                    lastScreen = obs.screen; lastProgress = Date()
+                    RunLog.log("screen: \(obs.screen)  reel: \(obs.reel.map { String(format: "marker %.2f zone %.2f-%.2f", $0.marker, $0.zoneStart, $0.zoneEnd) } ?? "none")  text: \(obs.texts.prefix(8).joined(separator: " | "))")
+                }
                 model.lastScreen = describe(obs.screen)
 
                 // 3. Act.
@@ -73,7 +79,9 @@ final class FishingRunner {
                 case .navigating:
                     var probe = budget
                     let elapsed = Int(Date().timeIntervalSince(routeEnded) * 1000)
-                    switch nav.next(observed: obs.screen, elapsedMs: elapsed, budgetOK: probe.request()) {
+                    let navCmd = nav.next(observed: obs.screen, elapsedMs: elapsed, budgetOK: probe.request())
+                    if navCmd != .wait(300) { RunLog.log("nav: \(navCmd)") }
+                    switch navCmd {
                     case .reset:
                         model.phase = "Resetting to spawn"
                         _ = budget.request()
@@ -94,7 +102,9 @@ final class FishingRunner {
 
                 case .fishing:
                     let now = Int(Date().timeIntervalSince(started) * 1000)
-                    switch fishing.next(obs.screen, nowMs: now) {
+                    let fishCmd = fishing.next(obs.screen, nowMs: now)
+                    if fishCmd != .wait(300) { RunLog.log("fishing: \(fishCmd)") }
+                    switch fishCmd {
                     case .click(let p):
                         model.phase = "Casting / hooking"
                         try await InputPoster.shared.click(atNormalized: p)
@@ -123,6 +133,7 @@ final class FishingRunner {
             }
         } catch {
             InputPoster.shared.releaseAll()
+            RunLog.log("error: \(error)")
             if model.running, !(error is CancellationError) { model.stop(reason: "Stopped: \(error)") }
         }
     }
@@ -168,7 +179,15 @@ final class FishingRunner {
         for step in route.steps {
             let wait = Double(step.atMs) / 1000 - Date().timeIntervalSince(t0)
             if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
-            if step.down { try InputPoster.shared.down(step.key) } else { InputPoster.shared.up(step.key) }
+            switch step.kind {
+            case .key:
+                guard let k = step.key else { continue }
+                if step.down { try InputPoster.shared.down(k) } else { InputPoster.shared.up(k) }
+            case .rightButton:
+                if step.down { try InputPoster.shared.cameraRightDown() } else { InputPoster.shared.cameraRightUp() }
+            case .mouseMove:
+                try InputPoster.shared.cameraMove(dx: step.dx, dy: step.dy)
+            }
         }
     }
 
@@ -177,8 +196,11 @@ final class FishingRunner {
         var controller = ReelController(model.config.reelTuning)
         var lastSeen = Date()
         let t0 = Date()
-        var frames = 0
-        defer { InputPoster.shared.mouseUp() }
+        var frames = 0, inZone = 0
+        defer {
+            InputPoster.shared.mouseUp()
+            RunLog.log(String(format: "reel finished: %d frames, %.0f%% in zone, %.0f fps", frames, Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001)))
+        }
         while model.running {
             try Task.checkCancellation()
             let obs = try await observe(withText: false)
@@ -189,6 +211,7 @@ final class FishingRunner {
                 continue
             }
             lastSeen = Date()
+            if r.markerInZone { inZone += 1 }
             model.debugLine = String(format: "marker %.2f · zone %.2f–%.2f · %@ · %.0f fps",
                                      r.marker, r.zoneStart, r.zoneEnd, r.markerInZone ? "IN" : "out", Double(frames) / max(t, 0.001))
             switch controller.decide(r, at: t) {

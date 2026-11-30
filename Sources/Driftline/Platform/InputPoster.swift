@@ -75,6 +75,48 @@ final class InputPoster {
     func releaseAll() {
         for spec in held.releaseAll() { try? post(spec, requireFront: false) }
         mouseUp()
+        cameraRightUp()
+    }
+
+    // MARK: Camera (right button + relative mouse movement), used only by route playback
+
+    private var rightHeld = false
+
+    private func cursor() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
+
+    func cameraRightDown() throws {
+        try checkMayPress()
+        // Start from the middle of the Roblox window so the drag happens inside it.
+        let pt = try screenPoint(CGPoint(x: 0.5, y: 0.5))
+        postMouse(.mouseMoved, at: pt)
+        postCamera(.rightMouseDown, at: pt, dx: 0, dy: 0)
+        rightHeld = true
+    }
+
+    func cameraRightUp() {
+        guard rightHeld else { return }
+        postCamera(.rightMouseUp, at: cursor(), dx: 0, dy: 0)
+        rightHeld = false
+    }
+
+    func cameraMove(dx: Double, dy: Double) throws {
+        try checkMayPress()
+        guard abs(dx) <= RouteStep.maxMoveStep, abs(dy) <= RouteStep.maxMoveStep else { return }
+        var pt = cursor()
+        if let f = RobloxWindow.frame() {   // keep the pointer inside the window
+            pt.x = min(max(pt.x + dx, f.minX + 4), f.maxX - 4)
+            pt.y = min(max(pt.y + dy, f.minY + 4), f.maxY - 4)
+        }
+        postCamera(rightHeld ? .rightMouseDragged : .mouseMoved, at: pt, dx: dx, dy: dy)
+    }
+
+    private func postCamera(_ type: CGEventType, at pt: CGPoint, dx: Double, dy: Double) {
+        guard let ev = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: pt, mouseButton: .right) else { return }
+        ev.flags = []
+        ev.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
+        ev.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
+        SyntheticInputClock.shared.mark()
+        ev.post(tap: .cghidEventTap)
     }
 
     // MARK: Mouse (left button only, only inside the Roblox window)
