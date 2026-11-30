@@ -24,6 +24,6 @@ func inputChecks(_ t: CheckRunner) {
         let ups = held.releaseAll()
         t.check("releaseAll lifts only held keys", ups == [KeyEventSpec(keyCode: 13, down: false, flags: 0)] && held.all.isEmpty, "\(ups)")
 
-        t.check("reset sequence is Esc, R, Enter", ResetSequence.steps.map(\.key) == [.escape, .r, .enter])
+        t.check("reset sequence is Esc then R (Enter would open the chat)", ResetSequence.steps.map(\.key) == [.escape, .r])
     }
 }

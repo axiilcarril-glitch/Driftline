@@ -17,7 +17,13 @@ final class AppModel {
     var permissionsOK = false
     var running = false
     var statusMessage = "Idle"
-    var updateAvailable: String?
+    @ObservationIgnored let updater = Updater()
+    // Fishing
+    var catches = 0
+    var lastCatch: String?
+    var phase = "Idle"
+    var lastScreen = "—"
+    var debugLine = ""
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()
@@ -44,7 +50,7 @@ final class AppModel {
             MainActor.assumeIsolated { [weak self] in self?.refreshStatus() }
         }
         if config.checkForUpdates {
-            Task { self.updateAvailable = await UpdateChecker.latestVersion() }
+            Task { await self.updater.check() }
         }
     }
 
@@ -76,6 +82,8 @@ final class AppModel {
         keepAwake.begin()
         RobloxWindow.activate()
         statusMessage = "Running"
+        phase = "Starting"
+        runTask = Task { await FishingRunner.shared.run(model: self) }
     }
 
     func stop(reason: String = "Stopped") {
@@ -87,6 +95,7 @@ final class AppModel {
         let wasRunning = running
         running = false
         statusMessage = reason
+        phase = reason
         if wasRunning && reason != "Stopped" { biomeAlerts.notify(.stopped(reason: reason), model: self) }
     }
 

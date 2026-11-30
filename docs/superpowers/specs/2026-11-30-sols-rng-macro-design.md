@@ -183,3 +183,25 @@ ship inside the app bundle and are copied on first run.
 - Exact merchant message text and UI: same, from screenshots.
 - Template-matching implementation (Accelerate/vImage vs Core Image vs Metal).
 - UI layout details, app icon, final name.
+
+## 10. Addendum (2026-11-30): one-click signed updates
+
+**Why:** the owner wants users to update without re-downloading by hand. Supersedes "update check
+only notifies" (§7.4); the rest of §7.4 stands (no sudo, nothing installs without a click).
+
+**Design (approved in conversation):**
+- On launch (if enabled) read `releases/latest` of the app's own GitHub repo; if newer, show
+  **Update to vX**.
+- The asset must be a `.zip` whose download URL starts with
+  `https://github.com/<owner>/<repo>/releases/download/`; anything else is refused.
+- Download to a temp folder, unzip with `ditto`, find exactly one `.app`.
+- **Verify the new app satisfies the running app's own designated requirement** (same bundle id
+  and the same signing certificate leaf). A release signed by anyone else is refused, even if it
+  is on the right GitHub page.
+- Replace: move the running bundle to the Trash, move the new one into its place, relaunch.
+  If the location isn't writable, explain and stop (never ask for an admin password).
+- Settings, routes and permissions are kept (data lives in Application Support; same signature).
+
+**Approaches considered:** Sparkle (standard, but a third-party dependency and needs its own
+EdDSA keys and appcast hosting) vs. a small built-in updater using GitHub Releases + the existing
+code-signing certificate. Built-in chosen: no dependencies, reuses the certificate as the trust root.

@@ -1,0 +1,246 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// What one look at the Roblox window found.
+struct ScreenLook: @unchecked Sendable {
+    var screen: FishingScreen
+    var reel: ReelReading?
+    var boxes: [TextBox]
+    var crop: CGImage
+    var texts: [String] { boxes.map(\.text) }
+}
+
+/// Runs the macro: supervisor first, then navigation to the spot, then the fishing loop.
+@MainActor
+final class FishingRunner {
+    static let shared = FishingRunner()
+
+    /// Part of the Roblox window where the fishing panel appears (normalized to the window).
+    static let panelRegion = CGRect(x: 0.2, y: 0.38, width: 0.6, height: 0.57)
+    /// Where to read text: taller, because result windows ("Fish Caught", "Fishing Failed") sit higher.
+    static let textRegion = CGRect(x: 0.15, y: 0.15, width: 0.7, height: 0.8)
+    /// The game's reel timer is ~6 s; never keep "reeling" longer than this.
+    static let maxReelSeconds = 12.0
+    /// Where to click for "Ready!" and while reeling: middle of the panel area.
+    static let reelClickPoint = CGPoint(x: 0.5, y: 0.6)
+
+    /// Fishes in place. The owner walks to the fishing spot; Driftline never resets or walks, and
+    /// stops with an alert if the fishing panel is lost (spawn points vary, so walking blind is unsafe).
+    func run(model: AppModel) async {
+        RunLog.begin()
+        defer { RunLog.log("run ended: \(model.statusMessage)"); RunLog.end() }
+        let policy = SupervisorPolicy(userInputPauseSeconds: model.config.userInputPauseSeconds, watchdogSeconds: 150)
+        var fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+        var lastProgress = Date()
+        var lastScreen: FishingScreen?
+        let started = Date()
+
+        do {
+            // Must start at the spot: the Fishing panel has to be on screen.
+            try await Task.sleep(for: .milliseconds(600))   // let Roblox come to the front
+            let first = try await observe(withText: true)
+            RunLog.log("start screen: \(first.screen)  text: \(first.texts.prefix(8).joined(separator: " | "))")
+            guard first.screen.isAtFishingSpot else {
+                model.stop(reason: "Walk to the fishing spot first (the Fishing panel must be showing), then press Start")
+                return
+            }
+
+            while model.running {
+                try Task.checkCancellation()
+
+                // 1. The supervisor always decides first.
+                let decision = policy.decide(SupervisorInput(
+                    robloxRunning: RobloxWindow.runningApp() != nil,
+                    robloxFrontmost: RobloxWindow.isFrontmost(),
+                    secondsSinceUserInput: UserActivity.secondsSinceUserInput(),
+                    secondsSinceProgress: Date().timeIntervalSince(lastProgress)))
+                if decision != .proceed { RunLog.log("supervisor: \(decision)") }
+                switch decision {
+                case .stop(let reason):
+                    model.stop(reason: reason); return
+                case .pauseForUser:
+                    InputPoster.shared.releaseAll()
+                    model.phase = "Paused: you clicked or typed (resumes after \(Int(policy.userInputPauseSeconds)) s without input)"
+                    try await Task.sleep(for: .seconds(1)); continue
+                case .refocusRoblox:
+                    model.phase = "Bringing Roblox back to the front"
+                    RobloxWindow.activate()
+                    try await Task.sleep(for: .milliseconds(700)); continue
+                case .recover:
+                    model.stop(reason: "Nothing changed on screen for 2.5 minutes"); return
+                case .proceed:
+                    break
+                }
+
+                // 2. Look.
+                let obs = try await observe(withText: true)
+                if obs.screen != lastScreen {
+                    lastScreen = obs.screen; lastProgress = Date()
+                    RunLog.log("screen: \(obs.screen)  reel: \(obs.reel.map { String(format: "marker %.2f zone %.2f-%.2f", $0.marker, $0.zoneStart, $0.zoneEnd) } ?? "none")  text: \(obs.texts.prefix(8).joined(separator: " | "))")
+                }
+                model.lastScreen = describe(obs.screen)
+
+                // 3. Act.
+                let now = Int(Date().timeIntervalSince(started) * 1000)
+                let cmd = fishing.next(obs.screen, nowMs: now, closeButton: FishingScreenClassifier.closeButton(texts: obs.boxes))
+                if cmd != .wait(300) { RunLog.log("fishing: \(cmd)") }
+                switch cmd {
+                case .click(let p):
+                    switch obs.screen {
+                    case .result, .failed: model.phase = "Closing the result window"
+                    default: model.phase = "Casting / hooking"
+                    }
+                    try await InputPoster.shared.click(atNormalized: p)
+                    if case .bite = obs.screen {
+                        // The reel bar appears right after hooking: follow it immediately (no OCR delay).
+                        model.phase = "Reeling"
+                        if try await reel(model: model) { lastProgress = Date() }
+                    } else {
+                        try await Task.sleep(for: .milliseconds(300))
+                    }
+                case .startReeling:
+                    model.phase = "Reeling"
+                    if try await reel(model: model) { lastProgress = Date() }
+                case .wait(let ms):
+                    if case .waiting = obs.screen { model.phase = "Waiting for a bite" }
+                    try await Task.sleep(for: .milliseconds(ms))
+                case .caught(let item):
+                    model.catches += 1
+                    model.lastCatch = item
+                    model.phase = "Caught \(item)"
+                    lastProgress = Date()
+                    try await Task.sleep(for: .milliseconds(800))
+                case .needNavigation:
+                    model.stop(reason: "Lost the fishing panel. Walk back to the spot and press Start"); return
+                case .recover(let why):
+                    model.stop(reason: why); return
+                }
+            }
+        } catch {
+            InputPoster.shared.releaseAll()
+            RunLog.log("error: \(error)")
+            if model.running, !(error is CancellationError) { model.stop(reason: "Stopped: \(error)") }
+        }
+    }
+
+    // MARK: Looking
+
+    func observe(withText: Bool) async throws -> ScreenLook {
+        let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        let region = Self.panelRegion, textRegion = Self.textRegion
+        return try await Task.detached(priority: .userInitiated) {
+            func cut(_ r: CGRect) -> CGImage {
+                image.cropping(to: CGRect(x: r.minX * Double(image.width), y: r.minY * Double(image.height),
+                                          width: r.width * Double(image.width), height: r.height * Double(image.height))) ?? image
+            }
+            let crop = cut(region)
+            let reel = ReelBarDetector.read(RGBAImage(cgImage: crop))
+            var boxes: [TextBox] = []
+            if withText {
+                let tr = textRegion
+                boxes = try TextReader.read(cut(tr)).map { b in
+                    // Back to window coordinates so clicks land in the right place.
+                    TextBox(text: b.text, rect: CGRect(x: tr.minX + b.rect.minX * tr.width,
+                                                       y: tr.minY + b.rect.minY * tr.height,
+                                                       width: b.rect.width * tr.width, height: b.rect.height * tr.height))
+                }
+            }
+            return ScreenLook(screen: FishingScreenClassifier.classify(texts: boxes, reel: reel), reel: reel, boxes: boxes, crop: crop)
+        }.value
+    }
+
+    private func describe(_ s: FishingScreen) -> String {
+        switch s {
+        case .castPrompt: "Fishing panel (Fish button)"
+        case .waiting: "Waiting for a bite"
+        case .bite: "Bite! (Ready)"
+        case .reeling: "Reel minigame"
+        case .result(let item): "Result: \(item)"
+        case .failed: "Fishing failed (closing it)"
+        case .unknown: "Not a fishing screen"
+        }
+    }
+
+    // MARK: Diagnostics
+
+    private var debugFramesSaved = 0
+    private var lastDebugFrame = Date.distantPast
+
+    /// When the reel bar can't be read, keep a few images of exactly what Driftline saw (in the
+    /// logs folder) so detection can be tuned on the real screen. At most 8 per app launch.
+    private func saveDebugFrame(_ image: CGImage) {
+        guard debugFramesSaved < 8, Date().timeIntervalSince(lastDebugFrame) > 0.7 else { return }
+        debugFramesSaved += 1; lastDebugFrame = Date()
+        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss-SSS"; return f.string(from: Date()) }()
+        let url = RunLog.directory.appendingPathComponent("reel-unreadable-\(stamp).png")
+        try? CaptureSession.writePNG(image, to: url)
+        RunLog.log("reel bar not found — saved \(url.lastPathComponent)")
+    }
+
+    // MARK: Acting
+
+    /// Fast loop while the reel bar is visible: a video stream of the panel area (up to 60 fps),
+    /// bar reading off the main thread, one decision per frame. Writes a per-frame trace.
+    /// Returns true if the bar was actually read (real progress).
+    @discardableResult
+    private func reel(model: AppModel) async throws -> Bool {
+        var controller = ReelController(model.config.reelTuning)
+        let stream = FrameStream()
+        try await stream.start(region: Self.panelRegion)
+        let trace = ReelTrace()
+        var lastSeen = Date(), seq = 0, frames = 0, read = 0, inZone = 0
+        let t0 = Date()
+        do {
+            while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
+                try Task.checkCancellation()
+                // The user always wins, even mid-minigame.
+                if UserActivity.secondsSinceUserInput() < 1 { RunLog.log("reel: user input, letting go"); break }
+                guard let (img, s) = await stream.next(after: seq) else {
+                    if Date().timeIntervalSince(lastSeen) > 2.0 { break }
+                    continue
+                }
+                seq = s
+                frames += 1
+                let t = Date().timeIntervalSince(t0)
+                let reading = await Task.detached(priority: .userInitiated) { ReelBarDetector.read(img) }.value
+                guard let r = reading else {
+                    trace.write(t: t, reading: nil, action: "none")
+                    if frames % 20 == 1 { saveDebugFrame(img.cgImage()) }
+                    if Date().timeIntervalSince(lastSeen) > 2.0 { break }
+                    continue
+                }
+                lastSeen = Date()
+                read += 1
+                if r.markerInZone { inZone += 1 }
+                let action = controller.decide(r, at: t)
+                switch action {
+                case .tap: try await InputPoster.shared.click(atNormalized: Self.reelClickPoint, holdMs: 15)
+                case .press: try InputPoster.shared.mouseDown(atNormalized: Self.reelClickPoint)
+                case .release: InputPoster.shared.mouseUp()
+                case .none: break
+                }
+                trace.write(t: t, reading: r, action: "\(action)")
+                if frames % 6 == 0 {
+                    model.debugLine = String(format: "line %.2f · box %.2f–%.2f · %@ · %.0f fps",
+                                             r.marker, r.zoneStart, r.zoneEnd, r.markerInZone ? "IN" : "out", Double(frames) / max(t, 0.001))
+                }
+            }
+        } catch {
+            await finishReel(stream, trace, frames: frames, inZone: inZone, t0: t0)
+            throw error
+        }
+        await finishReel(stream, trace, frames: frames, inZone: inZone, t0: t0)
+        return read > 0
+    }
+
+    /// Always runs, including on Stop/cancel or an input error: release the button, stop the capture.
+    private func finishReel(_ stream: FrameStream, _ trace: ReelTrace, frames: Int, inZone: Int, t0: Date) async {
+        InputPoster.shared.mouseUp()
+        await stream.stop()
+        trace.close()
+        RunLog.log(String(format: "reel finished: %d frames, %.0f%% in zone, %.0f fps, trace %@", frames,
+                          Double(inZone) * 100 / Double(max(frames, 1)), Double(frames) / max(Date().timeIntervalSince(t0), 0.001),
+                          trace.fileName))
+    }
+}

@@ -14,7 +14,9 @@ checksum of its zip; compare it with:
 shasum -a 256 Driftline-<version>.zip
 ```
 
-Driftline never updates itself and never asks for your administrator password.
+Driftline only updates when you click **Update now**, only from this repository's releases, and
+only if the new version is signed with the same Driftline certificate. It never asks for your
+administrator password.
 
 ## Reporting a vulnerability
 Please don't open a public issue for security problems. Use GitHub's

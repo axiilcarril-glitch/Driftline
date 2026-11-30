@@ -13,11 +13,15 @@ struct MainWindow: View {
             } else {
                 TabView {
                     StatusView(model: model).tabItem { Label("Status", systemImage: "gauge") }
+                    FishingView(model: model).tabItem { Label("Fishing", systemImage: "fish") }
                     CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
                     SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
                 }
                 .padding(.top, 4)
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Text("Driftline \(AppInfo.versionLabel)").font(.caption2).foregroundStyle(.secondary).padding(.bottom, 4)
         }
         .frame(minWidth: 520, minHeight: 420)
     }
@@ -29,9 +33,7 @@ struct StatusView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let w = model.configWarning { Text(w).foregroundStyle(.orange) }
-            if let v = model.updateAvailable {
-                Link("Version \(v) is available on GitHub", destination: URL(string: AppInfo.releasesURL)!)
-            }
+            UpdateBanner(updater: model.updater)
             LabeledContent("Roblox", value: model.robloxRunning ? (model.inMainMenu ? "Main menu" : "Running") : "Not open")
             LabeledContent("Biome", value: model.currentBiome ?? "Waiting for a change…")
             LabeledContent("Equipped aura", value: model.equippedAura ?? "—")
@@ -42,7 +44,7 @@ struct StatusView: View {
                 Button("Stop (\(model.config.stopHotkey.name))") { model.stop() }
                     .disabled(!model.running)
             }
-            Text("Fishing and merchant detection arrive in the next update. Biome alerts work now.")
+            Text("Fishing: see the Fishing tab. Merchant alerts arrive in the next update.")
                 .font(.footnote).foregroundStyle(.secondary)
             #if DEBUG
             Divider()
@@ -59,5 +61,28 @@ struct StatusView: View {
             Spacer()
         }
         .padding(20)
+    }
+}
+
+struct UpdateBanner: View {
+    @Bindable var updater: Updater
+
+    var body: some View {
+        switch updater.state {
+        case .idle:
+            EmptyView()
+        case .available(let r):
+            HStack {
+                Text("Driftline \(r.version) is available.")
+                Button("Update now") { Task { await updater.install(r) } }
+            }
+        case .working(let msg):
+            HStack { ProgressView().controlSize(.small); Text(msg) }
+        case .failed(let msg):
+            VStack(alignment: .leading) {
+                Text(msg).foregroundStyle(.red)
+                Link("Open the releases page", destination: URL(string: AppInfo.releasesURL)!)
+            }
+        }
     }
 }
