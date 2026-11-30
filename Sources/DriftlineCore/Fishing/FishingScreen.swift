@@ -15,8 +15,10 @@ public enum FishingScreenClassifier {
     public static func classify(texts: [TextBox], reel: ReelReading?) -> FishingScreen {
         func has(_ s: String) -> Bool { texts.contains { $0.text.range(of: s, options: .caseInsensitive) != nil } }
 
-        if has("Ready") || has("promising") { return .bite }
-        if reel != nil && (has("Reel") || !has("Fishing")) { return .reeling }
+        // The game's font makes OCR read "a" as "o" ("Reody!", "Locotion"), so match both.
+        if has("Ready") || has("Reody") || has("promising") { return .bite }
+        if has("Touch Screen") || has("to Reel") { return .reeling }
+        if reel != nil && !has("Fishing") { return .reeling }
         if let got = texts.first(where: { $0.text.range(of: "You've got", options: .caseInsensitive) != nil
                                         || $0.text.range(of: "You’ve got", options: .caseInsensitive) != nil }) {
             var item = got.text
@@ -24,6 +26,7 @@ public enum FishingScreenClassifier {
             item = item.trimmingCharacters(in: CharacterSet(charactersIn: ".…! ").union(.whitespaces))
             return .result(item: item)
         }
+        if has("Fish Caught") || has("Fish Cought") { return .result(item: "") }
         if has("Fishing") {
             if let fish = texts.first(where: { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Fish") == .orderedSame }) {
                 return .castPrompt(fishButton: fish.center)
@@ -31,6 +34,16 @@ public enum FishingScreenClassifier {
             if has("Exit") { return .waiting }
         }
         return .unknown
+    }
+}
+
+extension FishingScreenClassifier {
+    /// Where the result window's close cross is: its top-right corner, just right of and above the
+    /// "Fish Caught...?" title (measured on the owner's recording).
+    public static func closeButton(texts: [TextBox]) -> CGPoint? {
+        guard let t = texts.first(where: { $0.text.range(of: "Fish Caught", options: .caseInsensitive) != nil
+                                           || $0.text.range(of: "Fish Cought", options: .caseInsensitive) != nil }) else { return nil }
+        return CGPoint(x: t.rect.maxX + t.rect.width * 0.08, y: t.rect.midY - t.rect.height * 0.75)
     }
 }
 

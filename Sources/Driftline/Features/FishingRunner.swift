@@ -3,10 +3,12 @@ import Foundation
 import DriftlineCore
 
 /// What one look at the Roblox window found.
-struct ScreenLook: Sendable {
+struct ScreenLook: @unchecked Sendable {
     var screen: FishingScreen
     var reel: ReelReading?
-    var texts: [String]
+    var boxes: [TextBox]
+    var crop: CGImage
+    var texts: [String] { boxes.map(\.text) }
 }
 
 /// Runs the macro: supervisor first, then navigation to the spot, then the fishing loop.
@@ -77,11 +79,11 @@ final class FishingRunner {
 
                 // 3. Act.
                 let now = Int(Date().timeIntervalSince(started) * 1000)
-                let cmd = fishing.next(obs.screen, nowMs: now)
+                let cmd = fishing.next(obs.screen, nowMs: now, closeButton: FishingScreenClassifier.closeButton(texts: obs.boxes))
                 if cmd != .wait(300) { RunLog.log("fishing: \(cmd)") }
                 switch cmd {
                 case .click(let p):
-                    model.phase = "Casting / hooking"
+                    if case .result = obs.screen { model.phase = "Closing the result window" } else { model.phase = "Casting / hooking" }
                     try await InputPoster.shared.click(atNormalized: p)
                     try await Task.sleep(for: .milliseconds(300))
                 case .startReeling:
@@ -128,7 +130,7 @@ final class FishingRunner {
                                                        width: b.rect.width * region.width, height: b.rect.height * region.height))
                 }
             }
-            return ScreenLook(screen: FishingScreenClassifier.classify(texts: boxes, reel: reel), reel: reel, texts: boxes.map(\.text))
+            return ScreenLook(screen: FishingScreenClassifier.classify(texts: boxes, reel: reel), reel: reel, boxes: boxes, crop: crop)
         }.value
     }
 
@@ -141,6 +143,22 @@ final class FishingRunner {
         case .result(let item): "Result: \(item)"
         case .unknown: "Not a fishing screen"
         }
+    }
+
+    // MARK: Diagnostics
+
+    private var debugFramesSaved = 0
+    private var lastDebugFrame = Date.distantPast
+
+    /// When the reel bar can't be read, keep a few images of exactly what Driftline saw (in the
+    /// logs folder) so detection can be tuned on the real screen. At most 8 per app launch.
+    private func saveDebugFrame(_ image: CGImage) {
+        guard debugFramesSaved < 8, Date().timeIntervalSince(lastDebugFrame) > 0.7 else { return }
+        debugFramesSaved += 1; lastDebugFrame = Date()
+        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss-SSS"; return f.string(from: Date()) }()
+        let url = RunLog.directory.appendingPathComponent("reel-unreadable-\(stamp).png")
+        try? CaptureSession.writePNG(image, to: url)
+        RunLog.log("reel bar not found — saved \(url.lastPathComponent)")
     }
 
     // MARK: Acting
@@ -161,6 +179,7 @@ final class FishingRunner {
             frames += 1
             let t = Date().timeIntervalSince(t0)
             guard let r = obs.reel else {
+                saveDebugFrame(obs.crop)
                 if Date().timeIntervalSince(lastSeen) > 1.0 { break }
                 continue
             }

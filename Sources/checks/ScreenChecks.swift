@@ -23,3 +23,16 @@ func screenChecks(_ t: CheckRunner) {
         t.check("pure: Fishing + Exit is waiting", pure == .waiting)
     }
 }
+
+@MainActor
+func liveTextChecks(_ t: CheckRunner) {
+    t.run("live OCR quirks") {
+        func boxes(_ s: [String]) -> [TextBox] { s.map { TextBox(text: $0, rect: .zero) } }
+        let reody = FishingScreenClassifier.classify(texts: boxes(["Reody!", "They're taking their time today.", "Еxi"]), reel: nil)
+        t.check("'Reody!' (game font) is the bite", reody == .bite, "\(reody)")
+        let reel = FishingScreenClassifier.classify(texts: boxes(["3.7", "Click / Touch Screen to Reel", "Auto roll : ON"]), reel: nil)
+        t.check("reel text alone means the minigame is on", reel == .reeling, "\(reel)")
+        let notReel = FishingScreenClassifier.classify(texts: boxes(["Fishing", "Locotion • Sol's World - Moin Island", "Fish"]), reel: nil)
+        if case .castPrompt = notReel { t.check("cast prompt still recognised with OCR typos", true) } else { t.check("cast prompt still recognised with OCR typos", false, "\(notReel)") }
+    }
+}

@@ -47,3 +47,24 @@ func atSpotChecks(_ t: CheckRunner) {
         t.check("an unknown screen means we're not", !FishingScreen.unknown.isAtFishingSpot)
     }
 }
+
+@MainActor
+func closeResultChecks(_ t: CheckRunner) {
+    t.run("closing the result window") {
+        // Title "Fish Caught...?" box as OCR reports it (normalized, top-left origin).
+        let title = TextBox(text: "Fish Caught...?", rect: CGRect(x: 0.40, y: 0.20, width: 0.20, height: 0.04))
+        let p = FishingScreenClassifier.closeButton(texts: [title, TextBox(text: "You've got Old Boot...", rect: .zero)])
+        t.check("cross is just right of and above the title", p.map { $0.x > 0.60 && $0.x < 0.64 && $0.y > 0.16 && $0.y < 0.20 } ?? false, "\(String(describing: p))")
+        t.check("no title, no cross", FishingScreenClassifier.closeButton(texts: [TextBox(text: "Fishing", rect: .zero)]) == nil)
+
+        let close = CGPoint(x: 0.62, y: 0.18)
+        var loop = FishingLoop()
+        let first = loop.next(.result(item: "Old Boot"), nowMs: 0, closeButton: close)
+        let second = loop.next(.result(item: "Old Boot"), nowMs: 300, closeButton: close)
+        let third = loop.next(.result(item: "Old Boot"), nowMs: 600, closeButton: close)
+        let later = loop.next(.result(item: "Old Boot"), nowMs: 2_000, closeButton: close)
+        t.check("counts the catch, then clicks the cross (not more than every 1.5 s)",
+                first == .caught("Old Boot") && second == .click(close) && third == .wait(300) && later == .click(close),
+                "\(first) \(second) \(third) \(later)")
+    }
+}

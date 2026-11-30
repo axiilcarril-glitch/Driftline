@@ -17,12 +17,14 @@ public struct FishingLoop: Sendable {
     private var waitingSince: Int?
     private var unknownSince: Int?
     private var lastResultCounted = false
+    private var lastCloseClick = Int.min / 2
 
     public init(waitTimeoutMs: Int = 90_000, unknownTimeoutMs: Int = 20_000, bitePoint: CGPoint = CGPoint(x: 0.5, y: 0.5)) {
         self.waitTimeoutMs = waitTimeoutMs; self.unknownTimeoutMs = unknownTimeoutMs; self.bitePoint = bitePoint
     }
 
-    public mutating func next(_ s: FishingScreen, nowMs: Int) -> FishingCommand {
+    /// - closeButton: where the result window's cross is, if it was found on screen.
+    public mutating func next(_ s: FishingScreen, nowMs: Int, closeButton: CGPoint? = nil) -> FishingCommand {
         if case .unknown = s {} else { unknownSince = nil }
         if case .waiting = s {} else { waitingSince = nil }
         if case .result = s {} else { lastResultCounted = false }
@@ -41,9 +43,14 @@ public struct FishingLoop: Sendable {
         case .reeling:
             return .startReeling
         case .result(let item):
-            guard !lastResultCounted else { return .wait(300) }
-            lastResultCounted = true
-            return .caught(item)
+            if !lastResultCounted {
+                lastResultCounted = true
+                return .caught(item)
+            }
+            // Counted already: close the window with its cross so fishing can start again.
+            guard let close = closeButton, nowMs - lastCloseClick >= 1_500 else { return .wait(300) }
+            lastCloseClick = nowMs
+            return .click(close)
         case .unknown:
             let since = unknownSince ?? nowMs
             unknownSince = since
