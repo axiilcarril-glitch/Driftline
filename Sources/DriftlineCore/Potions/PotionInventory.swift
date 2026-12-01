@@ -278,6 +278,8 @@ public struct PotionPopper: Sendable {
             // Biome items: no quantity field to set (owner 23:31: waiting for one never ended).
             if BiomeItemCatalog.items.contains(name) {
                 guard let use = s.use else { return .wait(400) }
+                // Counted once clicked: its tile can keep showing "x1" (owner 23:37: Hell came, summary said nothing used).
+                popped[name, default: 0] += 1
                 step = .using(at: at, count: count, misses: 0)
                 return .use(use)
             }
@@ -288,6 +290,7 @@ public struct PotionPopper: Sendable {
             return .setQuantity(q)
 
         case .using(let at, let count, let misses):
+            if BiomeItemCatalog.items.contains(name) { return nextPotion(s) }   // used once: never a second Use
             // Gone, or another tile slid into its place (more in stock, or another potion's description).
             guard let tile = tiles.first(where: { abs($0.center.x - at.x) < 0.01 && abs($0.center.y - at.y) < 0.01 }),
                   tile.count <= count, learned[name].map({ PotionScreen.similar(s.description, $0) }) ?? false else {
@@ -302,7 +305,6 @@ public struct PotionPopper: Sendable {
             }
             if misses >= 1 { return nextPotion(s) }
             step = .using(at: at, count: count, misses: misses + 1)
-            if BiomeItemCatalog.items.contains(name) { return .wait(1_500) }   // used once: never a second Use
             guard s.quantityIsOne, let use = s.use else { step = .ready(at: at, count: count, tries: 0); return current(s) }
             return .use(use)
         }

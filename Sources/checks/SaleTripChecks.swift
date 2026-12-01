@@ -455,3 +455,34 @@ func shippedRouteChecks(_ t: CheckRunner) {
         t.check("a new user (no own route) follows it", FishSaleConfig().effectiveRoute() == r)
     }
 }
+
+/// Owner 2026-12-01 23:40: in Hell everything is red and the water is bright red — it mustn't be
+/// taken for the portal. hell-spawn.png: the owner's window in Hell, portal in the middle (≈0.42).
+@MainActor
+func portalHellChecks(_ t: CheckRunner) {
+    t.run("Hell: red water isn't the portal") {
+        let img = RGBAImage(cgImage: Fixtures.cgImage("hell-spawn", folder: "sale"))
+        let x = PortalFinder.find(img)
+        t.check("the portal in Hell", x.map { abs($0 - 0.42) < 0.04 } ?? false, "\(String(describing: x))")
+        func water(_ img: RGBAImage, from: Double, to: Double, left: Double = 0, right: Double = 1) -> RGBAImage {
+            var px = img.pixels
+            for y in Int(Double(img.height) * from)..<Int(Double(img.height) * to) {
+                for xx in Int(Double(img.width) * left)..<Int(Double(img.width) * right) {
+                    let i = (y * img.width + xx) * 4
+                    px[i] = 235; px[i + 1] = 45; px[i + 2] = 35
+                }
+            }
+            return RGBAImage(width: img.width, height: img.height, pixels: px)
+        }
+        let wide = PortalFinder.find(water(img, from: 0.62, to: 0.78))
+        t.check("bright red water across the bottom: portal still found", wide.map { abs($0 - 0.42) < 0.04 } ?? false, "\(String(describing: wide))")
+        let side = PortalFinder.find(water(img, from: 0.55, to: 0.84, left: 0.55, right: 0.97))
+        t.check("a big red lake on the right: not taken for the portal", side.map { abs($0 - 0.42) < 0.04 } ?? false, "\(String(describing: side))")
+        let noPortal = RGBAImage(cgImage: Fixtures.cgImage("spawn-no-portal", folder: "sale"))
+        t.check("only red water, no portal: nothing", PortalFinder.find(water(noPortal, from: 0.55, to: 0.84)) == nil)
+        for n in ["portal-left", "portal-right"] {
+            let base = PortalFinder.find(RGBAImage(cgImage: Fixtures.cgImage(n, folder: "sale")))
+            t.check("\(n) unchanged", base != nil)
+        }
+    }
+}

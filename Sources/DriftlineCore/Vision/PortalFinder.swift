@@ -11,28 +11,47 @@ public enum PortalFinder {
 
     /// Horizontal centre of the portal (0–1 of the window), or nil when it isn't in view.
     /// It covers ~1 % of the window when visible; other saturated reds (the player's name in the
-    /// leaderboard, top-right) are excluded or far smaller.
+    /// leaderboard, top-right) are excluded or far smaller. Red patches are grouped by touching
+    /// samples; a patch wider than a fifth of the window is water or sky tinted by a biome (Hell's
+    /// bright red water, owner 23:40), never the portal.
     public static func find(_ img: RGBAImage) -> Double? {
         let w = img.width, h = img.height, step = 3
         guard w > 50, h > 50 else { return nil }
-        var columns = [Int](repeating: 0, count: w / step + 1), sampled = 0
-        for y in stride(from: Int(Double(h) * 0.12), to: Int(Double(h) * 0.85), by: step) {
-            for x in stride(from: Int(Double(w) * 0.03), to: Int(Double(w) * 0.97), by: step) {
-                sampled += 1
+        let x0 = Int(Double(w) * 0.03), x1 = Int(Double(w) * 0.97)
+        let y0 = Int(Double(h) * 0.12), y1 = Int(Double(h) * 0.85)
+        let gw = (x1 - x0 + step - 1) / step, gh = (y1 - y0 + step - 1) / step
+        var red = [Bool](repeating: false, count: gw * gh)
+        for gy in 0..<gh {
+            let y = y0 + gy * step
+            for gx in 0..<gw {
+                let x = x0 + gx * step
                 if Double(x) > Double(w) * 0.75 && Double(y) < Double(h) * 0.16 { continue }   // leaderboard
-                if isPortalRed(img[x, y]) { columns[x / step] += 1 }
+                if isPortalRed(img[x, y]) { red[gy * gw + gx] = true }
             }
         }
-        // The largest group of neighbouring red columns.
-        let gap = max(2, w / step / 50)
-        var best: (sum: Int, weighted: Int) = (0, 0), cur: (sum: Int, weighted: Int) = (0, 0), lastHit = -10_000
-        for (i, n) in columns.enumerated() where n > 0 {
-            if i - lastHit > gap { cur = (0, 0) }
-            cur.sum += n; cur.weighted += n * i; lastHit = i
-            if cur.sum > best.sum { best = cur }
+        let sampled = gw * gh
+        var seen = [Bool](repeating: false, count: red.count)
+        var best: (count: Int, sumX: Int)?
+        var stack: [Int] = []
+        for start in 0..<red.count where red[start] && !seen[start] {
+            seen[start] = true; stack = [start]
+            var count = 0, sumX = 0, minX = Int.max, maxX = Int.min
+            while let i = stack.popLast() {
+                let gx = i % gw, gy = i / gw
+                count += 1; sumX += gx; minX = min(minX, gx); maxX = max(maxX, gx)
+                // Neighbours up to 2 samples away: the portal's glow has small gaps.
+                for dy in -2...2 { for dx in -2...2 where dx != 0 || dy != 0 {
+                    let nx = gx + dx, ny = gy + dy
+                    guard nx >= 0, ny >= 0, nx < gw, ny < gh else { continue }
+                    let j = ny * gw + nx
+                    if red[j] && !seen[j] { seen[j] = true; stack.append(j) }
+                } }
+            }
+            guard Double(maxX - minX + 1) / Double(gw) <= 0.2 else { continue }   // water, not the portal
+            if count > (best?.count ?? 0) { best = (count, sumX) }
         }
-        guard best.sum * 500 >= sampled else { return nil }          // at least 0.2 % of the window
-        return Double(best.weighted) / Double(best.sum) * Double(step) / Double(w)
+        guard let best, best.count * 500 >= sampled else { return nil }          // at least 0.2 % of the window
+        return (Double(x0) + Double(best.sumX) / Double(best.count) * Double(step)) / Double(w)
     }
 }
 
