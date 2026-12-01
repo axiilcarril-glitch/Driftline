@@ -14,15 +14,21 @@ struct MainWindow: View {
                 VStack(spacing: 14) {
                     HeaderCard(model: model)
                     UpdateBanner(updater: model.updater)
-                    TabView {
-                        FishingView(model: model).tabItem { Label("Fishing", systemImage: "fish") }
-                        MerchantsView(model: model).tabItem { Label("Merchants", systemImage: "cart") }
-                        CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
-                        SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
-                        #if DEBUG
-                        StatusView(model: model).tabItem { Label("Debug", systemImage: "ladybug") }
-                        #endif
+                    Picker("", selection: $model.tab) {
+                        ForEach(AppTab.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: 460)
+                    Group {
+                        switch model.tab {
+                        case .fishing: FishingView(model: model)
+                        case .merchants: MerchantsView(model: model)
+                        case .capture: CaptureView(model: model)
+                        case .settings: SettingsView(model: model)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
                 .padding(16)
             }
@@ -71,8 +77,10 @@ struct HeaderCard: View {
                 Metric(title: "Catches", value: "\(model.catches)", symbol: "fish")
                 Metric(title: "Merchant", value: model.lastMerchant ?? "—", symbol: "cart")
             }
-            Text(model.running ? model.phase : model.statusMessage)
-                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            let detail = model.running ? model.phase : model.statusMessage
+            if !["Idle", "Stopped", "Running", "Starting"].contains(detail) {
+                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
         .glassCard(padding: 18)
     }
@@ -134,6 +142,20 @@ struct UpdateBanner: View {
                 Text(msg).foregroundStyle(.red)
                 Link("Open the releases page", destination: URL(string: AppInfo.releasesURL)!)
             }
+        }
+    }
+}
+
+enum AppTab: String, CaseIterable, Identifiable {
+    case fishing, merchants, capture, settings
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .fishing: "fish"
+        case .merchants: "cart"
+        case .capture: "camera"
+        case .settings: "gearshape"
         }
     }
 }

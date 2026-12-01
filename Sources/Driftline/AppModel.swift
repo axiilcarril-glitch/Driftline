@@ -26,6 +26,7 @@ final class AppModel {
     var debugLine = ""
     /// Merchant purchases this session (one Start→Stop); reset at Start.
     var sessionBought: [String: Int] = [:]
+    var tab: AppTab = .fishing
     var lastMerchant: String?
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)

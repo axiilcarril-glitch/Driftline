@@ -18,9 +18,11 @@ struct FishingView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Live", systemImage: "waveform").font(.headline)
-                    LabeledContent("Now", value: model.phase)
-                    LabeledContent("Screen", value: model.lastScreen)
-                    LabeledContent("Last catch", value: model.lastCatch ?? "—")
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                        GridRow { Text("Now").foregroundStyle(.secondary); Text(model.phase) }
+                        GridRow { Text("Screen").foregroundStyle(.secondary); Text(model.lastScreen) }
+                        GridRow { Text("Last catch").foregroundStyle(.secondary); Text(model.lastCatch ?? "—") }
+                    }
                     if !model.debugLine.isEmpty {
                         Text(model.debugLine).font(.caption.monospaced()).foregroundStyle(.secondary)
                     }
