@@ -121,7 +121,8 @@ func routeChecks(_ t: CheckRunner) {
         _ = v.next(.nothing, nowMs: 0)                                  // reset
         _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500) // Respawn
         _ = v.next(.nothing, nowMs: 800)                                // wait for the spawn
-        t.check("follows the recorded route", v.next(.nothing, nowMs: 4000) == .followRoute)
+        t.check("first turns the camera to the red portal", v.next(.nothing, nowMs: 4000) == .alignCamera)
+        t.check("then follows the recorded route", v.next(.nothing, nowMs: 5000) == .followRoute)
         t.check("Talk at the end: E", v.next(.talk, nowMs: 6500) == .press(.e))
 
         // Not there at the end: route again, then search.
@@ -137,5 +138,24 @@ func routeChecks(_ t: CheckRunner) {
         let walks = cmds.filter { if case .walk = $0 { true } else { false } }.count
         t.check("route tried twice, then a search, then give up", routes == 2 && walks > 0 && { if case .giveUp = cmds.last! { true } else { false } }(),
                 "routes \(routes) walks \(walks) last \(cmds.last!)")
+    }
+}
+
+/// Owner (2026-12-01): the camera isn't always facing the same way, so the recorded route broke.
+/// The red portal near the spawn is the landmark: turn the camera until it is centred, then go.
+@MainActor
+func portalChecks(_ t: CheckRunner) {
+    t.run("red portal landmark") {
+        func x(_ n: String) -> Double? { PortalFinder.find(RGBAImage(cgImage: Fixtures.cgImage(n, folder: "sale"))) }
+        let l = x("portal-left"), r = x("portal-right")
+        t.check("portal on the left of the owner's screenshot", l.map { $0 > 0.03 && $0 < 0.16 } ?? false, "\(String(describing: l))")
+        t.check("portal top-right in the recording", r.map { $0 > 0.70 && $0 < 0.82 } ?? false, "\(String(describing: r))")
+        t.check("no portal in view: nothing (the red name in the leaderboard isn't it)", x("spawn-no-portal") == nil && x("flarg-talk") == nil)
+
+        t.check("portal centred: aligned", CameraAim.step(portalX: 0.52) == nil)
+        t.check("portal on the left: turn left", CameraAim.step(portalX: 0.1).map { $0.key == .left && $0.ms > 0 } ?? false)
+        t.check("portal on the right: turn right, shorter when closer",
+                CameraAim.step(portalX: 0.7).map { $0.key == .right } ?? false && (CameraAim.step(portalX: 0.6)?.ms ?? 0) < (CameraAim.step(portalX: 0.8)?.ms ?? 0))
+        t.check("portal not in view: keep turning to find it", CameraAim.step(portalX: nil).map { $0.key == .right && $0.ms >= 100 } ?? false)
     }
 }

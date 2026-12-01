@@ -26,7 +26,7 @@ struct FishSaleView: View {
                 } else {
                     Text("Not recorded: Driftline walks straight from the spawn and searches for Captain Flarg.").foregroundStyle(.secondary)
                 }
-                Text("Press Record: Driftline resets you, then walk to Captain Flarg with W A S D, Space and the ← → arrows (turning the camera with the mouse isn't recorded). Stop in front of him: recording ends by itself when “Talk” appears, no need to press E.")
+                Text("Press Record: Driftline resets you and turns the camera to the red portal, then walk to Captain Flarg with W A S D, Space and the ← → arrows (turning the camera with the mouse isn't recorded). Stop in front of him: recording ends by itself when “Talk” appears, no need to press E.")
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
                     if model.routeRecording {

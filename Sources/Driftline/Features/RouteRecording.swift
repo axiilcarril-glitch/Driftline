@@ -33,14 +33,23 @@ final class RouteRecording {
 
     private func run(model: AppModel) async {
         let runner = MerchantRunner()
+        RunLog.begin()
+        RunLog.log("route recording started")
+        defer { RunLog.log("route recording ended: \(model.routeStatus ?? "-")"); RunLog.end() }
         do {
             model.routeStatus = "Resetting your character…"
             RobloxWindow.activate()
             try await Task.sleep(for: .milliseconds(800))
             InputPoster.shared.arm()
             try await runner.respawn()
-            InputPoster.shared.disarm()
             try await Task.sleep(for: .milliseconds(3500))
+            model.routeStatus = "Turning the camera to the red portal…"
+            let aligned = try await Self.alignToPortal()
+            InputPoster.shared.disarm()
+            guard aligned else {
+                model.routeStatus = "The red portal wasn't found from the spawn: nothing recorded. Try again."
+                return
+            }
 
             recorder = RouteRecorder()
             started = Date()
@@ -81,6 +90,21 @@ final class RouteRecording {
     private func endMonitor() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+
+    /// Turns the camera with ← → until the red portal near the spawn is centred. Returns false if it
+    /// never got centred (the route is then replayed as is).
+    static func alignToPortal() async throws -> Bool {
+        for _ in 0..<40 {
+            try Task.checkCancellation()
+            let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+            let x = await Task.detached(priority: .userInitiated) { PortalFinder.find(RGBAImage(cgImage: image)) }.value
+            guard let step = CameraAim.step(portalX: x) else { RunLog.log("camera: portal centred"); return true }
+            try await InputPoster.shared.press(step.key, holdMs: step.ms)
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        RunLog.log("camera: portal not centred after 40 steps")
+        return false
     }
 
     /// Replays a recorded route (sale trips). Every key is released at the end, whatever happens.

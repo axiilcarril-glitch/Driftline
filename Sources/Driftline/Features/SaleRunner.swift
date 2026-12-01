@@ -28,6 +28,9 @@ final class SaleRunner {
             case .walk(let ms, let turn, let turnMs):
                 if let turn { try await InputPoster.shared.press(turn, holdMs: turnMs) }
                 try await InputPoster.shared.press(.w, holdMs: ms)
+            case .alignCamera:
+                model.phase = "Turning the camera to the red portal"
+                _ = try await RouteRecording.alignToPortal()
             case .followRoute:
                 if let route = model.config.fishSale.route {
                     model.phase = "Following your route to Captain Flarg"
