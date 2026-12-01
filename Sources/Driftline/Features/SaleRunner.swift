@@ -8,6 +8,8 @@ import DriftlineCore
 final class SaleRunner {
     private let merchants: MerchantRunner
     init(merchants: MerchantRunner) { self.merchants = merchants }
+    /// Right side, below the leaderboard: nothing there reacts to the pointer.
+    static let restPoint = CGPoint(x: 0.88, y: 0.62)
 
     /// Returns a summary, or nil if Flarg couldn't be reached.
     func sell(model: AppModel) async throws -> (summary: String, sold: Int)? {
@@ -33,6 +35,9 @@ final class SaleRunner {
                 try await merchants.respawn()
             case .click(let p):
                 try await InputPoster.shared.click(atNormalized: p)
+                // Leave the pointer away from the top-left chat: hovered, it unfolds over the shop's left
+                // panel (selected fish, Sell button) and nothing can be checked (owner 18:54).
+                try? InputPoster.shared.hover(atNormalized: Self.restPoint)
                 try await Task.sleep(for: .milliseconds(700))
             case .walk(let ms, let turn, let turnMs):
                 if let turn { try await InputPoster.shared.press(turn, holdMs: turnMs) }
@@ -50,6 +55,7 @@ final class SaleRunner {
                 try await Task.sleep(for: .milliseconds(1000))
             case .scroll(let at, let lines):
                 try await InputPoster.shared.scroll(atNormalized: at, lines: lines)
+                try? InputPoster.shared.hover(atNormalized: Self.restPoint)
                 try await Task.sleep(for: .milliseconds(600))
             case .wait(let ms):
                 try await Task.sleep(for: .milliseconds(ms))
