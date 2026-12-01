@@ -11,20 +11,70 @@ struct MainWindow: View {
             } else if !model.permissionsOK {
                 PermissionsView()
             } else {
-                TabView {
-                    StatusView(model: model).tabItem { Label("Status", systemImage: "gauge") }
-                    FishingView(model: model).tabItem { Label("Fishing", systemImage: "fish") }
-                    MerchantsView(model: model).tabItem { Label("Merchants", systemImage: "cart") }
-                    CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
-                    SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
+                VStack(spacing: 14) {
+                    HeaderCard(model: model)
+                    UpdateBanner(updater: model.updater)
+                    TabView {
+                        FishingView(model: model).tabItem { Label("Fishing", systemImage: "fish") }
+                        MerchantsView(model: model).tabItem { Label("Merchants", systemImage: "cart") }
+                        CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
+                        SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
+                        #if DEBUG
+                        StatusView(model: model).tabItem { Label("Debug", systemImage: "ladybug") }
+                        #endif
+                    }
                 }
-                .padding(.top, 4)
+                .padding(16)
             }
         }
+        .tint(Theme.tint)
         .safeAreaInset(edge: .bottom) {
-            Text("Driftline \(AppInfo.versionLabel)").font(.caption2).foregroundStyle(.secondary).padding(.bottom, 4)
+            Text("Driftline \(AppInfo.versionLabel)").font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 4)
         }
-        .frame(minWidth: 520, minHeight: 420)
+        .frame(minWidth: 620, minHeight: 560)
+        .translucentWindow()
+    }
+}
+
+/// The glass header: state, key numbers and the main buttons.
+struct HeaderCard: View {
+    @Bindable var model: AppModel
+
+    private var state: (String, Color) {
+        if model.running { return model.phase.hasPrefix("Paused") ? ("Paused", Theme.amber) : ("Running", Theme.calm) }
+        return ("Idle", .secondary)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Driftline").font(.title2.weight(.semibold))
+                HStack(spacing: 6) {
+                    Circle().fill(state.1).frame(width: 8, height: 8)
+                    Text(state.0).font(.callout).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(.thinMaterial, in: Capsule())
+                Spacer()
+                Button { model.start() } label: { Label("Start", systemImage: "play.fill") }
+                    .glassButton(prominent: true)
+                    .disabled(model.running || !model.robloxRunning)
+                    .help("F1")
+                Button { model.stop() } label: { Label("Stop", systemImage: "stop.fill") }
+                    .glassButton()
+                    .disabled(!model.running)
+                    .help("F2")
+            }
+            HStack(spacing: 16) {
+                Metric(title: "Roblox", value: model.robloxRunning ? (model.inMainMenu ? "Menu" : "Open") : "Closed", symbol: "gamecontroller")
+                Metric(title: "Biome", value: model.currentBiome?.capitalized ?? "—", symbol: "cloud.sun")
+                Metric(title: "Catches", value: "\(model.catches)", symbol: "fish")
+                Metric(title: "Merchant", value: model.lastMerchant ?? "—", symbol: "cart")
+            }
+            Text(model.running ? model.phase : model.statusMessage)
+                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .glassCard(padding: 18)
     }
 }
 

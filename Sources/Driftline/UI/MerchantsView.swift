@@ -62,6 +62,7 @@ struct MerchantsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private func add(_ name: String) {

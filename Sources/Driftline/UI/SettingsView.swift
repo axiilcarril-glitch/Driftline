@@ -54,6 +54,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private func resultName(_ r: WebhookResult) -> String {
