@@ -143,7 +143,7 @@ final class RouteRecording {
             }
             try Task.checkCancellation()
             // The user took over: let go and stop the replay (its timing is lost); the trip carries on.
-            if UserActivity.secondsSinceUserInput() < 1 { RunLog.log("route: user input, replay stopped"); return false }
+            if UserInputMonitor.shared.secondsSinceUser < 1 { RunLog.log("route: user input, replay stopped"); return false }
             guard RouteRecorder.allowed.contains(step.key) else { continue }   // review: only movement keys
             if step.down { try InputPoster.shared.down(step.key) } else { InputPoster.shared.up(step.key) }
         }

@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import DriftlineCore
@@ -20,17 +21,43 @@ enum UserActivity {
     /// clicked or typed in the last second, let go of every key and wait until they've been idle for the
     /// usual pause. Stop still works meanwhile (the task is cancelled).
     @MainActor static func yield(to model: AppModel) async throws {
-        guard secondsSinceUserInput() < 1 else { return }
+        UserInputMonitor.shared.start()
+        guard UserInputMonitor.shared.secondsSinceUser < 1 else { return }
         InputPoster.shared.releaseAll()
         let before = model.phase
         RunLog.log("user input: trip paused")
         let pause = model.config.userInputPauseSeconds
-        while secondsSinceUserInput() < pause {
+        while UserInputMonitor.shared.secondsSinceUser < pause {
             model.phase = "Paused: you clicked or typed (resumes after \(Int(pause)) s without input)"
             try await Task.sleep(for: .milliseconds(500))
             try Task.checkCancellation()
         }
         RunLog.log("user input: trip resumed")
         model.phase = before
+    }
+}
+
+
+/// The user's own clicks and keys, told apart from Driftline's by each event's source (owner 18:50: keys
+/// Driftline held down auto-repeat, and those repeats looked like the user, stopping every route replay).
+/// Ignored: events posted by this process, and key auto-repeats.
+@MainActor
+final class UserInputMonitor {
+    static let shared = UserInputMonitor()
+    private var monitor: Any?
+    private var last = Date.distantPast
+
+    var secondsSinceUser: Double { Date().timeIntervalSince(last) }
+
+    func start() {
+        guard monitor == nil else { return }
+        let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]
+        let me = Int64(getpid())
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { e in
+            if e.type == .keyDown && e.isARepeat { return }
+            if let cg = e.cgEvent, cg.getIntegerValueField(.eventSourceUnixProcessID) == me { return }
+            if let cg = e.cgEvent, e.type == .keyDown, cg.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
+            MainActor.assumeIsolated { UserInputMonitor.shared.last = Date() }
+        }
     }
 }

@@ -54,6 +54,7 @@ final class AppModel {
 
     func launch() {
         biomeAlerts.start()
+        UserInputMonitor.shared.start()
         LocalNotifier.requestPermission()
         registerHotkeys()
         refreshStatus()
