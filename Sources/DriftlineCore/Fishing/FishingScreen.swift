@@ -26,8 +26,8 @@ public enum FishingScreenClassifier {
         }
         if readyAlone || has("promising") || has("nromisin") { return .bite }
         if has("Touch Screen") || has("to Reel") { return .reeling }
-        // A bar shape alone could be scenery: also require its progress bar underneath.
-        if let r = reel, r.progress != nil, !has("Fishing") { return .reeling }
+        // A bar shape alone can be scenery (tiled walls and floors): the real minigame always shows
+        // "Click / Touch Screen to Reel" under it, matched above (owner 13:31).
         if let got = texts.first(where: { $0.text.range(of: "You've got", options: .caseInsensitive) != nil
                                         || $0.text.range(of: "You’ve got", options: .caseInsensitive) != nil }) {
             var item = got.text
@@ -102,6 +102,17 @@ extension FishingScreenClassifier {
         texts.contains { box in
             let f = box.text.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter }
             return f.contains("cannatfish") || f.contains("enaughinventary")
+        }
+    }
+}
+
+extension FishingScreen {
+    /// Back at a fishing spot: the Fishing panel itself (Fish button, or waiting for a bite).
+    /// Anything else (a "minigame" or result seen in scenery) doesn't prove it (owner 13:31).
+    public var isFishingPanel: Bool {
+        switch self {
+        case .castPrompt, .waiting: true
+        default: false
         }
     }
 }

@@ -47,6 +47,17 @@ func merchantFlowChecks(_ t: CheckRunner) {
         t.check("checking again after 15 min", !w.isCoolingDown(at: 1011))
     }
 
+    t.run("same announcement text as an old one still in the chat (owner 13:28: Mari ignored)") {
+        let w1 = "[Windy]: A refreshing and cool wind passes through the", w2 = "[Snowy]: White snow and cold begin to cover the"
+        var w = MerchantWatch()
+        t.check("Start: old Mari higher up is ignored", w.newArrivals(in: [mari, w1, w2, tip], at: 0).isEmpty)
+        t.check("nothing new", w.newArrivals(in: [mari, w1, w2, tip], at: 20).isEmpty)
+        t.check("a new Mari with the very same text is seen", w.newArrivals(in: [mari, w1, w2, tip, mari], at: 40) == [.mari])
+        var s = MerchantWatch()
+        _ = s.newArrivals(in: [mari, w1, w2, tip], at: 0)
+        t.check("also when the old one scrolled away meanwhile", s.newArrivals(in: [w1, w2, tip, w1, mari], at: 20) == [.mari])
+    }
+
     t.run("§11.4 forget the starting point after the first merchant") {
         var w = MerchantWatch()
         _ = w.newArrivals(in: [tip], at: 0)

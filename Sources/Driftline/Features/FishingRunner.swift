@@ -97,7 +97,7 @@ final class FishingRunner {
                         model.stop(reason: "Inventory full, and nothing in it is set to sell (Fish Sale tab)"); return
                     }
                     let back = try await merchants.returnToFishing(model: model) { [unowned self] in
-                        try await self.observe(withText: true).screen.isAtFishingSpot
+                        try await self.observe(withText: true).screen.isFishingPanel
                     }
                     guard back else { model.stop(reason: "Couldn't find the fishing spot again after selling"); return }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
@@ -114,7 +114,7 @@ final class FishingRunner {
                         model.phase = "Leaving fishing to visit \(m.rawValue)"
                         try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) }
                         model.phase = "Visiting \(m.rawValue)"
-                        let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isAtFishingSpot }
+                        let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
                         var back = true
                         switch try await merchants.visit(m, model: model) {
                         case .done(let summary):

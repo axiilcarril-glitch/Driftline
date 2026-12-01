@@ -53,8 +53,12 @@ func reviewFix2Checks(_ t: CheckRunner) {
         let s1 = FishingScreenClassifier.classify(texts: [TextBox(text: "Auto roll : ON", rect: .zero)], reel: fake)
         t.check("bar-like scenery without reel text or progress bar is unknown", s1 == .unknown, "\(s1)")
         var real = fake; real.progress = 0.2
+        // Changed 2026-12-01 13:31: a bar with a progress bar was found in a tiled sandy wall, so the
+        // minigame now also needs its "Click / Touch Screen to Reel" text.
         let s2 = FishingScreenClassifier.classify(texts: [], reel: real)
-        t.check("bar with its progress bar is the minigame", s2 == .reeling, "\(s2)")
+        t.check("bar with its progress bar but no reel text is not the minigame", s2 == .unknown, "\(s2)")
+        let s2b = FishingScreenClassifier.classify(texts: [TextBox(text: "Click / Touch Screen to Reel", rect: .zero)], reel: real)
+        t.check("bar with its reel text is the minigame", s2b == .reeling, "\(s2b)")
         // I3: a lone "Ready" from the HUD at the bottom of the window is not a bite.
         let hud = TextBox(text: "Ready", rect: CGRect(x: 0.47, y: 0.93, width: 0.05, height: 0.015))
         let s3 = FishingScreenClassifier.classify(texts: [hud, TextBox(text: "Fishing", rect: .zero), TextBox(text: "Exit", rect: .zero)], reel: nil)

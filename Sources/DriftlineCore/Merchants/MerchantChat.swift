@@ -48,7 +48,8 @@ extension MerchantChat {
 public struct MerchantWatch: Sendable {
     private let suppressSeconds: Double
     private var pauseFrom: Double?
-    private var seenLines = Set<String>()
+    /// The chat as read last time (letters only), to know where new messages begin.
+    private var previous: [String] = []
     private var hasStart = false
     public init(suppressSeconds: Double = 900) { self.suppressSeconds = suppressSeconds }
 
@@ -60,27 +61,47 @@ public struct MerchantWatch: Sendable {
     static func key(_ line: String) -> String { line.lowercased().filter { $0.isLetter } }
     static func isAnnouncement(_ line: String) -> Bool { !MerchantChat.arrivals(in: [line]).isEmpty }
 
+    /// Where the new messages start in `keys`: right after the end of what was read last time.
+    /// Announcements repeat word for word, so this goes by position, not by text (owner 13:28).
+    static func newStart(_ keys: [String], previous: [String]) -> Int {
+        guard let last = previous.last else { return 0 }
+        var best: (index: Int, length: Int)?
+        for i in keys.indices where keys[i] == last {
+            // How many of the previous lines, read backwards, match backwards from here.
+            var n = 0
+            while n < previous.count, i - n >= 0, keys[i - n] == previous[previous.count - 1 - n] { n += 1 }
+            if best == nil || n > best!.length { best = (i, n) }
+        }
+        if let best { return best.index + 1 }
+        // The last line isn't there any more (scrolled away, or misread): lines after the last
+        // line still known are new.
+        let known = Set(previous)
+        return (keys.lastIndex { known.contains($0) }).map { $0 + 1 } ?? 0
+    }
+
     /// Merchants that just arrived, from the chat lines in reading order (oldest first).
     public mutating func newArrivals(in lines: [String], at t: Double) -> [Merchant] {
         guard !isCoolingDown(at: t) else { return [] }
-        let announcements = lines.filter(Self.isAnnouncement)
+        let keys = lines.map(Self.key)
         let fresh: [String]
         if !hasStart {
+            // Start (and again after a visit): the last message is the starting point; if it is an
+            // announcement, the merchant is here now.
             hasStart = true
             fresh = lines.last.map { Self.isAnnouncement($0) ? [$0] : [] } ?? []
         } else {
-            fresh = announcements.filter { !seenLines.contains(Self.key($0)) }
+            fresh = Array(lines[Self.newStart(keys, previous: previous)...]).filter(Self.isAnnouncement)
         }
-        seenLines.formUnion(announcements.map(Self.key))
+        previous = keys
         let found = MerchantChat.arrivals(in: fresh)
         if !found.isEmpty { pauseFrom = t }
         return found
     }
 
-    /// The visit happened: drop the starting point and seen lines (same text will mean a new merchant).
-    public mutating func visitDone() { seenLines = [] }
+    /// The visit happened: after the pause, take a fresh starting point (same text will mean a new merchant).
+    public mutating func visitDone() { hasStart = false; previous = [] }
 
-    /// Teleported but no merchant there: no pause; the lines already read stay ignored.
+    /// Teleported but no merchant there: no pause; the lines already read stay behind the starting point.
     public mutating func noMerchant() { pauseFrom = nil }
 }
 

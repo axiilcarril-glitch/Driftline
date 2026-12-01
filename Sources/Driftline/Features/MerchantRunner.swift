@@ -30,6 +30,8 @@ final class MerchantRunner {
         try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45))
         let t = Date().timeIntervalSince(started)
         RunLog.log("chat: \(texts.count) lines, last: \(texts.last ?? "-")")
+        let announcements = texts.filter { !MerchantChat.arrivals(in: [$0]).isEmpty }
+        if !announcements.isEmpty { RunLog.log("chat: announcements in view: \(announcements.joined(separator: " | "))") }
         for m in watch.newArrivals(in: texts, at: t) {
             RunLog.log("merchant arrived: \(m.rawValue)")
             return m
@@ -176,7 +178,7 @@ final class MerchantRunner {
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
             try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
-            if try await isAtSpot() { return true }
+            if try await isAtSpot() { RunLog.log("return: Fishing panel found"); return true }
             try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)
             let t0 = Date()
             while Date().timeIntervalSince(t0) * 1000 < Double(SearchWalk.attemptMs) {
@@ -184,7 +186,7 @@ final class MerchantRunner {
                 try await InputPoster.shared.press(.space, holdMs: 80)
                 try await Task.sleep(for: .milliseconds(SearchWalk.legMs - 80))
                 InputPoster.shared.up(.w)
-                if try await isAtSpot() { return true }
+                if try await isAtSpot() { RunLog.log("return: Fishing panel found"); return true }
             }
         }
         return false

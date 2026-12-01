@@ -155,3 +155,20 @@ func snowTileChecks(_ t: CheckRunner) {
         t.check("fading window over snow: no reel bar", c == nil, "\(String(describing: c))")
     }
 }
+
+/// Owner (2026-12-01 13:31): walking back after Mari, a tiled sandy wall was taken for the reel bar,
+/// so the walk "found" the spot and Driftline reeled in the void.
+@MainActor
+func walkBackChecks(_ t: CheckRunner) {
+    t.run("walking back: scenery is not the minigame nor the spot") {
+        let img = Fixtures.load("live-sand-walls")
+        let r = ReelBarDetector.read(img)
+        t.check("tiled sandy wall: no reel bar", r == nil, "\(String(describing: r))")
+        let fake = ReelReading(barY: 0.5, barLeft: 0.3, barRight: 0.7, zoneStart: 0.4, zoneEnd: 0.5, marker: 0.6, progress: 0.2)
+        let s = FishingScreenClassifier.classify(texts: [TextBox(text: "Auto roll : ON", rect: .zero)], reel: fake)
+        t.check("a bar without 'Click / Touch Screen to Reel' is not the minigame", s == .unknown, "\(s)")
+        t.check("reeling, results and failures are not 'back at the spot'",
+                ![FishingScreen.reeling, .result(item: "x"), .failed, .bite].contains { $0.isFishingPanel })
+        t.check("the Fishing panel is", FishingScreen.waiting.isFishingPanel && FishingScreen.castPrompt(fishButton: .zero).isFishingPanel)
+    }
+}

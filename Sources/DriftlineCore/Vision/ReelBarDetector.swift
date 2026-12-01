@@ -135,7 +135,7 @@ public enum ReelBarDetector {
             // The reel bar is 40 % of today's panel crop (60 % in the first recording's tighter crop);
             // scenery lines across the picture (snowy floor tiles: 73 %) and small buttons are not it.
             let barW = Double(barRight - barLeft) / Double(w)
-            guard barW > 0.25, barW < 0.66 else { continue }
+            guard barW > 0.33, barW < 0.66 else { continue }   // tiled sandy wall: 26 % (owner 13:31)
             // It always has its progress bar just below: centred, a little narrower.
             let progressRect = rects[(k + 1)...].first { r in
                 let gap = r.top.y - bottom, pw = Double(r.top.x1 - r.top.x0) / Double(barRight - barLeft)
