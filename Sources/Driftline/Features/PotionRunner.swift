@@ -9,8 +9,9 @@ final class PotionRunner {
     private let merchants: MerchantRunner
     init(merchants: MerchantRunner) { self.merchants = merchants }
 
-    func pop(model: AppModel) async throws -> String {
-        var popper = PotionPopper(plan: model.config.potions.plan, known: model.config.potions.descriptions)
+    /// `plan`: what to use; the chosen potions when nil.
+    func pop(model: AppModel, plan: [(String, Int)]? = nil) async throws -> String {
+        var popper = PotionPopper(plan: plan ?? model.config.potions.plan, known: model.config.potions.descriptions)
         defer { if popper.learned != model.config.potions.descriptions { model.config.potions.descriptions = popper.learned } }
         let t0 = Date()
         while model.running || model.potionTest, Date().timeIntervalSince(t0) < 180 {

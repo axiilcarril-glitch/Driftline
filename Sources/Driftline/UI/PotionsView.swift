@@ -11,6 +11,20 @@ struct PotionsView: View {
     var body: some View {
         Form {
             Section {
+                ForEach(BiomeItemCatalog.items, id: \.self) { n in
+                    Picker(n, selection: minutes(n)) {
+                        ForEach(itemChoices(n), id: \.self) { m in
+                            Text(m == 0 ? "Off" : "Every \(m) min").tag(m)
+                        }
+                    }
+                }
+                Text("Used like the potions (search, then Use), only while none of the biomes ticked below is on, to bring one. Never more often than the game allows (Strange Controller 20 min, Biome Randomizer 35 min).")
+                    .font(.callout).foregroundStyle(.secondary)
+            } header: {
+                Text("Biome items")
+            }
+
+            Section {
                 Toggle("Pop potions when one of these biomes starts", isOn: $model.config.potions.enabled)
                 Text("Driftline leaves fishing, opens the inventory, searches each chosen potion and uses it (1 at a time) up to the number you chose — or until it no longer shows. When the biome ends, it fishes again on the same spot.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -63,6 +77,16 @@ struct PotionsView: View {
     private func pops(_ name: String) -> Binding<Int> {
         Binding(get: { model.config.potions.pops[name] ?? 0 },
                 set: { model.config.potions.pops[name] = $0 == 0 ? nil : $0 })
+    }
+
+    private func itemChoices(_ name: String) -> [Int] {
+        let cd = BiomeItemCatalog.cooldownMinutes[name] ?? 20
+        return [0] + [cd, 25, 30, 40, 45, 60, 90, 120].filter { $0 >= cd }.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private func minutes(_ name: String) -> Binding<Int> {
+        Binding(get: { model.config.potions.itemMinutes[name] ?? 0 },
+                set: { model.config.potions.itemMinutes[name] = $0 == 0 ? nil : $0 })
     }
 
     private func biome(_ b: String) -> Binding<Bool> {

@@ -38,6 +38,7 @@ final class FishingRunner {
         let started = Date()
         let merchants = MerchantRunner()
         var potions = PotionTrigger()
+        var items = BiomeItemTimer()
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -121,6 +122,18 @@ final class FishingRunner {
                 if calm, potions.shouldPop(biome: model.currentBiome, config: model.config.potions) {
                     guard try await biomePotions(model: model, merchants: merchants) else {
                         model.stop(reason: "Couldn't fish again after the potions"); return
+                    }
+                    fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+                    lastProgress = Date()
+                    continue
+                }
+
+                // Biome items (owner, 2026-12-01): every X minutes, only outside the chosen biomes.
+                let nowS = Int(Date().timeIntervalSince(started))
+                if calm, case let due = items.due(nowS: nowS, biome: model.currentBiome, config: model.config.potions), !due.isEmpty {
+                    items.used(due, nowS: nowS)
+                    guard try await biomeItems(due, model: model, merchants: merchants) else {
+                        model.stop(reason: "Couldn't fish again after using the biome items"); return
                     }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
@@ -228,12 +241,33 @@ final class FishingRunner {
         return try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)
     }
 
+    /// Exit fishing, use the due biome items once each, then fish again here.
+    private func biomeItems(_ due: [String], model: AppModel, merchants: MerchantRunner) async throws -> Bool {
+        RunLog.log("biome items: using \(due)")
+        model.phase = "Leaving fishing to use \(due.joined(separator: ", "))"
+        try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) }
+        model.phase = "Using \(due.joined(separator: ", "))"
+        let summary = try await PotionRunner(merchants: merchants).pop(model: model, plan: due.map { ($0, 1) })
+        RunLog.log("biome items: \(summary)")
+        model.biomeAlerts.notify(.merchant(name: "Biome items: \(summary)"), model: model)
+        guard model.running else { return true }
+        try await Task.sleep(for: .seconds(2))
+        let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
+        if try await isAtSpot() { return true }
+        try await InputPoster.shared.press(.e, holdMs: 80)
+        try await Task.sleep(for: .milliseconds(1200))
+        if try await isAtSpot() { return true }
+        return try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)
+    }
+
     // MARK: Fishing off
 
     /// Fishing turned off (owner, 2026-12-01): watch the chat for merchants and visit them; stay put after.
     private func merchantsOnly(model: AppModel, policy: SupervisorPolicy, merchants: MerchantRunner) async {
         RunLog.log("fishing off: watching the chat for merchants only")
         var potions = PotionTrigger()
+        var items = BiomeItemTimer()
+        let started = Date()
         do {
             while model.running {
                 try Task.checkCancellation()
@@ -257,6 +291,14 @@ final class FishingRunner {
                     let summary = try await PotionRunner(merchants: merchants).pop(model: model)
                     RunLog.log("potions: \(summary)")
                     model.biomeAlerts.notify(.merchant(name: "Potions (\(model.currentBiome ?? "?")): \(summary)"), model: model)
+                }
+                let nowS = Int(Date().timeIntervalSince(started))
+                if case let due = items.due(nowS: nowS, biome: model.currentBiome, config: model.config.potions), !due.isEmpty {
+                    items.used(due, nowS: nowS)
+                    model.phase = "Using \(due.joined(separator: ", "))"
+                    let summary = try await PotionRunner(merchants: merchants).pop(model: model, plan: due.map { ($0, 1) })
+                    RunLog.log("biome items: \(summary)")
+                    model.biomeAlerts.notify(.merchant(name: "Biome items: \(summary)"), model: model)
                 }
                 model.phase = "Watching the chat for merchants (fishing off)"
                 if merchants.peekDue(), let m = try await merchants.peek() {

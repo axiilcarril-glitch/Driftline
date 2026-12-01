@@ -42,7 +42,7 @@ public enum PotionCatalog {
         "Haste Potion III", "Jewelry Potion", "Zombie Potion", "Diver Potion", "Rage Potion",
     ]
 
-    public static let all = owners + others
+    public static let all = owners + others + BiomeItemCatalog.items
 
     /// What to type in the inventory search: the longest word that isn't "potion" or a roman numeral
     /// (one word: no space, so a missed click on the search bar can't make the character jump).
@@ -77,10 +77,12 @@ public struct PotionConfig: Codable, Equatable, Sendable {
     /// Each potion's description as read once confirmed: lets Driftline recognise it when it is already
     /// selected (kept between runs).
     public var descriptions: [String: String] = [:]
+    /// Biome item → minutes between uses. Absent or 0: not used.
+    public var itemMinutes: [String: Int] = [:]
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case enabled, biomes, pops, descriptions }
+    enum CodingKeys: String, CodingKey { case enabled, biomes, pops, descriptions, itemMinutes }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = PotionConfig()
@@ -88,6 +90,7 @@ public struct PotionConfig: Codable, Equatable, Sendable {
         biomes = c.lenient(.biomes, d.biomes)
         pops = c.lenient(.pops, d.pops)
         descriptions = c.lenient(.descriptions, d.descriptions)
+        itemMinutes = c.lenient(.itemMinutes, d.itemMinutes)
     }
 
     /// Potions to pop, in catalog order.
@@ -115,4 +118,31 @@ public struct PotionTrigger: Sendable {
     }
 
     public func isActive(biome: String?, config: PotionConfig) -> Bool { config.triggers(biome) }
+}
+
+/// Items that change the biome (owner, 2026-12-01), used like the potions: search, select, Use.
+/// Cooldowns per player from the Sol's RNG wiki (Strange Controller 20 min, Biome Randomizer 35 min).
+public enum BiomeItemCatalog {
+    public static let items = ["Strange Controller", "Biome Randomizer"]
+    public static let cooldownMinutes = ["Strange Controller": 20, "Biome Randomizer": 35]
+}
+
+/// When to use the biome items: every X minutes (never under the game's cooldown), and only while none
+/// of the chosen biomes is on (owner, 2026-12-01).
+public struct BiomeItemTimer: Sendable {
+    private var lastUsed: [String: Int] = [:]
+    public init() {}
+
+    public func due(nowS: Int, biome: String?, config: PotionConfig) -> [String] {
+        guard !config.triggers(biome) else { return [] }
+        return BiomeItemCatalog.items.filter { name in
+            guard let m = config.itemMinutes[name], m > 0 else { return false }
+            let every = max(m, BiomeItemCatalog.cooldownMinutes[name] ?? 0) * 60
+            return lastUsed[name].map { nowS - $0 >= every } ?? true
+        }
+    }
+
+    public mutating func used(_ names: [String], nowS: Int) {
+        for n in names { lastUsed[n] = nowS }
+    }
 }

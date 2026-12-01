@@ -187,3 +187,37 @@ func potionChecks(_ t: CheckRunner) {
         t.check("two glyphs: not 1", !eleven.quantityIsOne)
     }
 }
+
+/// Owner 2026-12-01: Strange Controller / Biome Randomizer used like the potions (search, Use), every X
+/// minutes (never below the game's cooldown: 20 / 35 min, wiki) and only outside the chosen biomes.
+@MainActor
+func biomeItemChecks(_ t: CheckRunner) {
+    t.run("biome items: every X minutes, only outside the chosen biomes") {
+        t.check("cooldowns from the wiki", BiomeItemCatalog.cooldownMinutes["Strange Controller"] == 20
+                && BiomeItemCatalog.cooldownMinutes["Biome Randomizer"] == 35)
+        t.check("searched by one word", PotionCatalog.searchWord("Strange Controller") == "controller"
+                && PotionCatalog.searchWord("Biome Randomizer") == "randomizer")
+        t.check("their tiles are recognised", PotionCatalog.canonical("Strange Contraller") == "Strange Controller")
+
+        var c = PotionConfig()
+        var timer = BiomeItemTimer()
+        t.check("off by default: nothing due", timer.due(nowS: 0, biome: "Normal", config: c).isEmpty)
+        c.itemMinutes["Strange Controller"] = 20
+        c.itemMinutes["Biome Randomizer"] = 10            // below its cooldown: 35 counts
+        t.check("first time: both due, in list order",
+                timer.due(nowS: 0, biome: "Normal", config: c) == ["Strange Controller", "Biome Randomizer"])
+        t.check("inside a chosen biome: never", timer.due(nowS: 0, biome: "Glitched", config: c).isEmpty)
+        timer.used(["Strange Controller", "Biome Randomizer"], nowS: 0)
+        t.check("19 min later: not yet", timer.due(nowS: 19 * 60, biome: "Normal", config: c).isEmpty)
+        t.check("20 min: the Controller", timer.due(nowS: 20 * 60, biome: "Normal", config: c) == ["Strange Controller"])
+        t.check("34 min: Randomizer still waits (35 min cooldown)",
+                !timer.due(nowS: 34 * 60, biome: nil, config: c).contains("Biome Randomizer"))
+        t.check("35 min: Randomizer", timer.due(nowS: 35 * 60, biome: nil, config: c).contains("Biome Randomizer"))
+
+        let json = #"{"enabled":true,"itemMinutes":{"Strange Controller":30}}"#.data(using: .utf8)!
+        let back = try? JSONDecoder().decode(PotionConfig.self, from: json)
+        t.check("saved and read back", back?.itemMinutes["Strange Controller"] == 30)
+        let old = try? JSONDecoder().decode(PotionConfig.self, from: #"{"enabled":true}"#.data(using: .utf8)!)
+        t.check("older settings still load", old?.itemMinutes.isEmpty == true)
+    }
+}
