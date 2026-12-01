@@ -17,7 +17,9 @@ final class MerchantRunner {
     private var lastPeek = Date.distantPast
     private let started = Date()
 
-    func peekDue() -> Bool { Date().timeIntervalSince(lastPeek) >= Self.peekEverySeconds }
+    func peekDue() -> Bool {
+        Date().timeIntervalSince(lastPeek) >= Self.peekEverySeconds && !watch.isCoolingDown(at: Date().timeIntervalSince(started))
+    }
 
     /// Unfolds the chat by hovering it, reads it, and returns a merchant that just arrived (once per visit).
     func peek() async throws -> Merchant? {
@@ -71,6 +73,9 @@ final class MerchantRunner {
 
     private func observeVisit() async throws -> VisitObservation {
         let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        if let left = MerchantChat.leavesIn(boxes.map(\.text)) {
+            watch.merchantLeaves(inSeconds: left, at: Date().timeIntervalSince(started))
+        }
         func box(_ f: (String) -> Bool) -> TextBox? { boxes.first { f($0.text.lowercased()) } }
         if let shop = ShopReader.read(boxes) { return .shop(shop, coins: HUD.coins(texts: boxes)) }
         if let open = DialogReader.openButton(boxes) { return .dialog(open: open) }

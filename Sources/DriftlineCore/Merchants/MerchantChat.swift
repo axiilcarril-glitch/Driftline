@@ -23,14 +23,34 @@ public enum MerchantChat {
     }
 }
 
-/// One visit per appearance: after a merchant is handled, ignore it for `suppressSeconds`
-/// (the arrival line stays in the chat while the merchant is there).
+extension MerchantChat {
+    /// Seconds left from the "Leaves in 00m 55s" timer above a merchant (OCR may read "Leoves").
+    public static func leavesIn(_ texts: [String]) -> Int? {
+        for t in texts {
+            let l = t.lowercased()
+            guard l.contains("in"), l.contains("m"), l.contains("s"),
+                  let r = l.range(of: #"([0-9]{1,2})\s*m\s*([0-9]{1,2})\s*s"#, options: .regularExpression) else { continue }
+            let nums = l[r].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            if nums.count == 2 { return nums[0] * 60 + nums[1] }
+        }
+        return nil
+    }
+}
+
+/// One visit per appearance. Merchants come back at least 15 min after the previous one leaves
+/// (wiki: 15, 30 or 45 min; each stays ~3 min), so after any merchant nothing is checked for 15 min.
 public struct MerchantWatch: Sendable {
     private let suppressSeconds: Double
+    private var lastAny: Double?
     private var last: [Merchant: Double] = [:]
     private var seenLines = Set<String>()
     private var hasBaseline = false
-    public init(suppressSeconds: Double = 180) { self.suppressSeconds = suppressSeconds }
+    public init(suppressSeconds: Double = 900) { self.suppressSeconds = suppressSeconds }
+
+    public func isCoolingDown(at t: Double) -> Bool { lastAny.map { t - $0 < suppressSeconds } ?? false }
+
+    /// The merchant's own timer: the next one can't come before 15 min after this one leaves.
+    public mutating func merchantLeaves(inSeconds s: Int, at t: Double) { lastAny = t + Double(s) }
 
     /// Arrivals among chat lines Driftline hasn't seen before. The first read (at Start) only records
     /// what is already in the chat history, so an old announcement never triggers a visit.
@@ -44,8 +64,9 @@ public struct MerchantWatch: Sendable {
     }
 
     public mutating func shouldHandle(_ m: Merchant, at t: Double) -> Bool {
-        if let l = last[m], t - l < suppressSeconds { return false }
+        if isCoolingDown(at: t) { return false }
         last[m] = t
+        lastAny = t
         return true
     }
 }

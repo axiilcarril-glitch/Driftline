@@ -10,8 +10,12 @@ func merchantChecks(_ t: CheckRunner) {
         t.check("Rin ignored", MerchantChat.arrivals(in: ["[Merchant]: Rin has arrived on the island."]).isEmpty)
         t.check("unrelated chat ignored", MerchantChat.arrivals(in: ["[Tip]: Merchants appear periodically on the map."]).isEmpty)
         var w = MerchantWatch()
-        let r = [w.shouldHandle(.mari, at: 0), w.shouldHandle(.mari, at: 60), w.shouldHandle(.jester, at: 60), w.shouldHandle(.mari, at: 181)]
-        t.check("once per visit: suppressed for 180 s", r == [true, false, true, true], "\(r)")
+        let r = [w.shouldHandle(.mari, at: 0), w.shouldHandle(.mari, at: 60), w.shouldHandle(.jester, at: 600), w.shouldHandle(.mari, at: 901)]
+        t.check("after a merchant, nothing for 15 min (next merchant ≥ 15 min later)", r == [true, false, false, true], "\(r)")
+        var w2 = MerchantWatch()
+        _ = w2.shouldHandle(.mari, at: 0)
+        t.check("cooling down right after a merchant", w2.isCoolingDown(at: 100))
+        t.check("not cooling down 15 min later", !w2.isCoolingDown(at: 901))
     }
     t.run("merchant config") {
         let c = MerchantConfig()
@@ -88,5 +92,17 @@ func chatHistoryChecks(_ t: CheckRunner) {
         let fresh = old + ["[Merchant]: Jester has arrived on the island."]
         t.check("a new announcement is reported", w.newArrivals(in: fresh, at: 60) == [.jester])
         t.check("and only once", w.newArrivals(in: fresh, at: 63).isEmpty)
+    }
+}
+
+@MainActor
+func leaveTimerChecks(_ t: CheckRunner) {
+    t.run("merchant leave timer") {
+        t.check("reads 'Leaves in 00m 55s'", MerchantChat.leavesIn(["Leoves in 00m 55s"]) == 55)
+        t.check("reads '02m 15s'", MerchantChat.leavesIn(["Leaves in 02m 15s"]) == 135)
+        var w = MerchantWatch()
+        _ = w.shouldHandle(.mari, at: 0)
+        w.merchantLeaves(inSeconds: 150, at: 30)          // seen at t=30: leaves at t=180
+        t.check("15 min counted from when the merchant leaves", w.isCoolingDown(at: 1000) && !w.isCoolingDown(at: 1081))
     }
 }

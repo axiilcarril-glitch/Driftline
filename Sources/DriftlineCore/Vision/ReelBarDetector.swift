@@ -110,7 +110,9 @@ public enum ReelBarDetector {
             guard let zone = largestCluster(zoneCols, gap: max(3, barH / 3)), zone.1 - zone.0 >= max(3, (barRight - barLeft) / 50) else { continue }
 
             // 4. Marker: the white icon above the bar (skip full-width white lines such as borders).
-            let mTop = max(0, top - Int(Double(barH) * 3.5)), mBottom = max(0, top - 1)
+            // Only a thin strip right above the bar: bright scenery or the character higher up
+            // (e.g. a glowing gadget) must never be taken for the marker.
+            let mTop = max(0, top - Int(Double(barH) * 1.6)), mBottom = max(0, top - 1)
             let x0 = max(0, barLeft - barH), x1 = min(w - 1, barRight + barH)
             var colCount = [Int](repeating: 0, count: w)
             if mBottom > mTop {
@@ -123,7 +125,13 @@ public enum ReelBarDetector {
             }
             var marker: Double
             let markerCols = (x0...x1).filter { colCount[$0] > 0 }
-            if let mc = heaviestCluster(markerCols, weights: colCount, gap: max(2, barH / 4)) {
+            // The teal fill ends at the line, unless the line is inside the box (the overlap turns the
+            // box's colour and the fill stops at the box's start): then use the marker icon.
+            // (gap = bar height: the timer digits written on the fill must not cut it short)
+            if let teal = largestCluster(tealCols, gap: max(3, barH)), teal.0 <= barLeft + max(4, barH / 3), teal.1 - teal.0 >= 3,
+               abs(teal.1 - zone.0) > max(3, barH) {
+                marker = Double(teal.1)      // the teal fill always starts at the left edge and ends at the line
+            } else if let mc = heaviestCluster(markerCols, weights: colCount, gap: max(2, barH / 4)) {
                 var sumX = 0, count = 0
                 for x in mc.0...mc.1 { sumX += x * colCount[x]; count += colCount[x] }
                 guard count >= 4 else { continue }

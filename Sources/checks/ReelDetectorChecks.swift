@@ -74,3 +74,12 @@ func darkFillChecks(_ t: CheckRunner) {
         t.check("line at the end of the fill", r.map { abs($0.marker - 0.5) < 0.02 && !$0.markerInZone } ?? false, "\(String(describing: r))")
     }
 }
+
+@MainActor
+func glowChecks(_ t: CheckRunner) {
+    t.run("bright character above the bar") {
+        let r = ReelBarDetector.read(Fixtures.load("live-teal-glow"))
+        t.check("line at the end of the teal fill (0.37), not the glowing gadget (0.53)", r.map { abs($0.marker - 0.37) < 0.02 } ?? false, "\(String(describing: r))")
+        t.check("green box 0.47–0.53", r.map { abs($0.zoneStart - 0.47) < 0.02 && abs($0.zoneEnd - 0.535) < 0.02 } ?? false, "\(String(describing: r))")
+    }
+}
