@@ -111,6 +111,8 @@ public enum SaleCommand: Equatable, Sendable {
     case click(CGPoint)
     /// Hold W for `ms`, after turning the camera (`turn`) on the first leg of a try.
     case walk(ms: Int, turn: GameKey?, turnMs: Int)
+    /// Replay the owner's recorded route to Captain Flarg.
+    case followRoute
     case press(GameKey)
     case wait(Int)
     case finished(String)
@@ -125,6 +127,7 @@ public struct FishSaleTrip: Sendable {
         case resetting(since: Int)
         case spawning
         case walking(legs: Int)
+        case afterRoute(checks: Int)
         case talking(presses: Int, since: Int)
         case shopping
         case closing
@@ -173,8 +176,17 @@ public struct FishSaleTrip: Sendable {
             return .wait(300)
 
         case .spawning:
-            phase = .walking(legs: 0)
+            // A recorded route is used for the first two tries, then the search walk.
+            if config.route != nil, tryNumber <= 2 { phase = .afterRoute(checks: -1) } else { phase = .walking(legs: 0) }
             return .wait(3_000)
+
+        case .afterRoute(let checks):
+            if checks < 0 { phase = .afterRoute(checks: 0); return .followRoute }
+            if case .talk = obs { phase = .talking(presses: 1, since: nowMs); return .press(.e) }
+            if checks < 4 { phase = .afterRoute(checks: checks + 1); return .wait(500) }
+            guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }
+            phase = .start
+            return .wait(300)
 
         case .walking(let legs):
             if case .talk = obs { phase = .talking(presses: 1, since: nowMs); return .press(.e) }

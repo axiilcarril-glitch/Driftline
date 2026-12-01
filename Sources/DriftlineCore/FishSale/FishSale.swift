@@ -108,6 +108,8 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
     public var sellMutations: Set<String>
     /// Go to Captain Flarg when the inventory is full (selling can't be undone: off by default).
     public var autoSell = false
+    /// The owner's recorded way to Captain Flarg (nil: Driftline walks straight and searches).
+    public var route: FlargRoute?
 
     /// Defaults: Common, Uncommon and junk sold; Rare, Legendary, pearls and every mutated fish kept.
     public init() {
@@ -115,13 +117,14 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
         sellMutations = [Self.noMutation]
     }
 
-    enum CodingKeys: String, CodingKey { case sellFish, sellMutations, autoSell }
+    enum CodingKeys: String, CodingKey { case sellFish, sellMutations, autoSell, route }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = FishSaleConfig()
         sellFish = c.lenient(.sellFish, d.sellFish)
         sellMutations = c.lenient(.sellMutations, d.sellMutations)
         autoSell = c.lenient(.autoSell, d.autoSell)
+        route = (try? c.decodeIfPresent(FlargRoute.self, forKey: .route)) ?? nil
     }
 
     /// The game font makes OCR read "a" as "o": compare letters only, with o and a folded together.

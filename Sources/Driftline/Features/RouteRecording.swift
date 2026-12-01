@@ -1,0 +1,97 @@
+import AppKit
+import CoreGraphics
+import DriftlineCore
+
+/// Records the owner's way from the spawn to Captain Flarg: reset + Respawn, then the movement keys
+/// they press, until "Captain Flarg · Talk" shows (owner, 2026-12-01). Replayed by sale trips.
+@MainActor
+final class RouteRecording {
+    static let shared = RouteRecording()
+    private var task: Task<Void, Never>?
+    private var monitor: Any?
+    private var recorder = RouteRecorder()
+    private var started = Date()
+    var isActive: Bool { task != nil }
+
+    func start(model: AppModel) {
+        guard task == nil else { return }
+        guard !model.running else { model.routeStatus = "Stop fishing first, then record the route."; return }
+        guard model.robloxRunning else { model.routeStatus = "Open Roblox first."; return }
+        model.routeRecording = true
+        task = Task { await run(model: model); task = nil; model.routeRecording = false }
+    }
+
+    /// Stop button: discard what was recorded.
+    func cancel(model: AppModel) {
+        task?.cancel()
+        task = nil
+        model.routeRecording = false
+        endMonitor()
+        InputPoster.shared.disarm()
+        model.routeStatus = "Recording cancelled: nothing saved."
+    }
+
+    private func run(model: AppModel) async {
+        let runner = MerchantRunner()
+        do {
+            model.routeStatus = "Resetting your character…"
+            RobloxWindow.activate()
+            try await Task.sleep(for: .milliseconds(800))
+            InputPoster.shared.arm()
+            try await runner.respawn()
+            InputPoster.shared.disarm()
+            try await Task.sleep(for: .milliseconds(3500))
+
+            recorder = RouteRecorder()
+            started = Date()
+            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { e in
+                MainActor.assumeIsolated {
+                    let ms = Int(Date().timeIntervalSince(RouteRecording.shared.started) * 1000)
+                    RouteRecording.shared.recorder.key(code: e.keyCode, down: e.type == .keyDown, isRepeat: e.isARepeat, atMs: ms)
+                }
+            }
+            model.routeStatus = "Recording — walk to Captain Flarg with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when “Talk” appears."
+            while Date().timeIntervalSince(started) < 180 {
+                try Task.checkCancellation()
+                try await Task.sleep(for: .milliseconds(400))
+                if case .talk = SaleScreenReader.read(try await runner.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))) {
+                    let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
+                    endMonitor()
+                    guard route.presses > 0 else {
+                        model.routeStatus = "Captain Flarg reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again."
+                        return
+                    }
+                    model.config.fishSale.route = route
+                    RunLog.log("route recorded: \(route.presses) presses, \(route.durationMs) ms")
+                    model.routeStatus = "Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses."
+                    return
+                }
+            }
+            endMonitor()
+            model.routeStatus = "Captain Flarg wasn't reached within 3 minutes: nothing saved."
+        } catch is CancellationError {
+            endMonitor()
+        } catch {
+            endMonitor()
+            InputPoster.shared.disarm()
+            model.routeStatus = "Recording failed: \(error)"
+        }
+    }
+
+    private func endMonitor() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    /// Replays a recorded route (sale trips). Every key is released at the end, whatever happens.
+    static func play(_ route: FlargRoute) async throws {
+        let t0 = Date()
+        defer { InputPoster.shared.releaseAll() }
+        for step in route.steps {
+            let wait = Double(step.atMs) / 1000 - Date().timeIntervalSince(t0)
+            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+            try Task.checkCancellation()
+            if step.down { try InputPoster.shared.down(step.key) } else { InputPoster.shared.up(step.key) }
+        }
+    }
+}

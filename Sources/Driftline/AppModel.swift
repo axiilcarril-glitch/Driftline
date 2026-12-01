@@ -28,6 +28,9 @@ final class AppModel {
     var sessionBought: [String: Int] = [:]
     var tab: AppTab = .fishing
     var lastMerchant: String?
+    /// Route recording status shown in the Fish Sale tab.
+    var routeStatus: String?
+    var routeRecording = false
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()

@@ -87,3 +87,55 @@ func saleTripChecks(_ t: CheckRunner) {
         t.check("Flarg never found: give up after 3 tries", { if case .giveUp = cmd { true } else { false } }(), "\(cmd) after \(steps)")
     }
 }
+
+/// Owner (2026-12-01): record the route to Captain Flarg once — Driftline resets, the owner walks
+/// with the keyboard, recording stops when "Captain Flarg · Talk" shows; sales replay it.
+@MainActor
+func routeChecks(_ t: CheckRunner) {
+    t.run("route to Captain Flarg") {
+        var r = RouteRecorder()
+        r.key(code: GameKey.w.keyCode, down: true, isRepeat: false, atMs: 0)
+        r.key(code: GameKey.w.keyCode, down: true, isRepeat: true, atMs: 30)        // key repeat: ignored
+        r.key(code: GameKey.left.keyCode, down: true, isRepeat: false, atMs: 500)
+        r.key(code: GameKey.left.keyCode, down: false, isRepeat: false, atMs: 650)
+        r.key(code: 12, down: true, isRepeat: false, atMs: 700)                    // Q: never recorded
+        r.key(code: GameKey.e.keyCode, down: true, isRepeat: false, atMs: 800)     // E: not a movement key
+        r.key(code: GameKey.space.keyCode, down: true, isRepeat: false, atMs: 900)
+        let route = r.finish(atMs: 2000)                                            // W and Space still held → released at the end
+        t.check("movement keys only, repeats ignored",
+                route.steps == [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .left, down: true, atMs: 500),
+                                RouteStep(key: .left, down: false, atMs: 650), RouteStep(key: .space, down: true, atMs: 900),
+                                RouteStep(key: .w, down: false, atMs: 2000), RouteStep(key: .space, down: false, atMs: 2000)], "\(route.steps)")
+        t.check("length and presses", route.durationMs == 2000 && route.presses == 3)
+        var empty = RouteRecorder()
+        t.check("nothing pressed: no route", empty.finish(atMs: 5000).steps.isEmpty)
+
+        var cfg = FishSaleConfig()
+        t.check("no route recorded by default", cfg.route == nil)
+        cfg.route = route
+        let back = try JSONDecoder().decode(FishSaleConfig.self, from: try JSONEncoder().encode(cfg))
+        t.check("route saved with the settings", back.route == route)
+
+        // The trip replays the route instead of searching.
+        var v = FishSaleTrip(config: cfg)
+        _ = v.next(.nothing, nowMs: 0)                                  // reset
+        _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500) // Respawn
+        _ = v.next(.nothing, nowMs: 800)                                // wait for the spawn
+        t.check("follows the recorded route", v.next(.nothing, nowMs: 4000) == .followRoute)
+        t.check("Talk at the end: E", v.next(.talk, nowMs: 6500) == .press(.e))
+
+        // Not there at the end: route again, then search.
+        var m = FishSaleTrip(config: cfg)
+        var cmds: [SaleCommand] = []
+        var now = 0
+        while cmds.count < 80 {
+            let c = m.next(.nothing, nowMs: now); now += 600
+            cmds.append(c)
+            if case .giveUp = c { break }
+        }
+        let routes = cmds.filter { $0 == .followRoute }.count
+        let walks = cmds.filter { if case .walk = $0 { true } else { false } }.count
+        t.check("route tried twice, then a search, then give up", routes == 2 && walks > 0 && { if case .giveUp = cmds.last! { true } else { false } }(),
+                "routes \(routes) walks \(walks) last \(cmds.last!)")
+    }
+}

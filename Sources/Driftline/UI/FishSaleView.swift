@@ -20,6 +20,28 @@ struct FishSaleView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
 
+            Section("Route to Captain Flarg") {
+                if let r = model.config.fishSale.route {
+                    Text("Recorded: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s, \(r.presses) key presses. Sale trips replay it.")
+                } else {
+                    Text("Not recorded: Driftline walks straight from the spawn and searches for Captain Flarg.").foregroundStyle(.secondary)
+                }
+                Text("Press Record: Driftline resets you, then walk to Captain Flarg with W A S D, Space and the ← → arrows (turning the camera with the mouse isn't recorded). Stop in front of him: recording ends by itself when “Talk” appears, no need to press E.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    if model.routeRecording {
+                        Button("Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
+                    } else {
+                        Button(model.config.fishSale.route == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model) }
+                            .disabled(model.running)
+                    }
+                    if model.config.fishSale.route != nil, !model.routeRecording {
+                        Button("Delete route", role: .destructive) { model.config.fishSale.route = nil }
+                    }
+                }
+                if let s = model.routeStatus { Text(s).font(.callout) }
+            }
+
             Section {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                     Toggle("No mutation", isOn: mutation(FishSaleConfig.noMutation)).toggleStyle(.checkbox)
