@@ -4,18 +4,20 @@ Not a design yet: the owner's answers so far, the open questions, and the potion
 
 ## Owner's answers
 - **Trigger biomes:** Glitched, Dreamspace, Radiant Forest, Cyberspace (one checkbox each).
-- **Potions the owner uses:** Oblivion, Heavenly, Godlike, Bound, "Rose" (unknown, see below), Warp, Transcendent.
+- **Potions the owner uses:** Oblivion, Heavenly, Godlike, Bound, "Rose" = Miracle rose, Warp, Transcendent.
 - **Flow (owner):** open the inventory, look which of those potions are there, use the ones chosen. The user
   chooses which potions are used and a limit.
 - **Fishing stops** when one of these biomes arrives (Exit the fishing panel, use the potions).
 
-## Open questions (ask before building)
-1. When the biome ends: resume fishing on its own, or stay stopped until the user presses Start?
-2. The limit: proposed "X per biome, never below Y in stock" (per-biome amount + reserve). Owner hasn't confirmed.
-3. "Rose": no potion with "Rose" in its name in the sources below. Ask the owner which potion they meant
-   (maybe a Red Moon Potion?).
-4. Screenshot needed: inventory → Items → Potion section, to get the names exactly as the game writes them,
-   and the Use screen with its quantity field.
+## Owner's answers, second round (2026-12-01, after the usage reset)
+- **Biome ends:** resume fishing on its own (walk back to the spot, like after a merchant).
+- **Limit:** reserve only: use every ticked potion, but always keep Y of each in stock.
+- **"Rose":** the owner means **"Miracle rose"** (not in the bloxodes potion list; check its exact in-game name
+  and whether it sits in the Potion section).
+
+## Still needed
+- Screenshot: inventory → Items → Potion section (exact names, incl. Miracle rose) and the Use screen with its
+  quantity field.
 
 ## Already in Driftline
 - Biome detection from the Roblox log (BiomeAlerts / BloxstrapParser → `model.currentBiome`), never checked
