@@ -48,7 +48,7 @@ final class MerchantRunner {
     func leaveFishing(observe: () async throws -> ScreenLook) async throws {
         for _ in 0..<2 {
             let look = try await observe()
-            guard case .waiting = look.screen, let exit = FishingScreenClassifier.exitButton(texts: look.boxes) else { return }
+            guard look.screen.isFishingPanel, let exit = FishingScreenClassifier.exitButton(texts: look.boxes) else { return }
             RunLog.log("merchant: leaving fishing (Exit)")
             try await InputPoster.shared.click(atNormalized: exit)
             try await Task.sleep(for: .milliseconds(1200))
@@ -100,7 +100,7 @@ final class MerchantRunner {
     }
 
     /// Closes the inventory and checks it is gone: its X twice, then the inventory icon (it toggles).
-    private func closeInventory() async throws {
+    func closeInventory() async throws {
         for attempt in 1...3 {
             let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
             guard InventoryReader.isOpen(boxes) else { RunLog.log("inventory closed"); return }

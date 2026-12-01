@@ -1,0 +1,89 @@
+import Foundation
+
+/// Every potion name, as the game writes it (bloxodes list read 2026-12-01, plus the owner's Miracle rose).
+/// The three Godly Potions (Zeus, Poseidon, Hades) all show as "Godly Potion" in game (owner's screenshot).
+public enum PotionCatalog {
+    public static let owners = ["Oblivion Potion", "Heavenly Potion", "Godly Potion", "Potion of Bound",
+                                "Miracle Rose", "Warp Potion", "Transcendent Potion"]
+
+    public static let others = [
+        "Heavenly Potion I", "Popping Potion", "Potion of the Dune", "Red Moon Potion I", "Red Moon Potion II",
+        "Tutorial Potion", "Tear of the Goddess", "Void Heart", "Tidal Shifter Potion",
+        "Huge Fortune Potion I", "Fortune Spoid I", "Fortune Spoid II", "Fortune Spoid III", "Gladiator Potion",
+        "Lucky Potion", "Lucky Potion L", "Lucky Potion XL", "Mixed Potion", "Sizemax Potion", "Sizemin Potion",
+        "Speed Potion", "Speed Potion L", "Speed Potion XL", "Strange Potion I", "Strange Potion II",
+        "Universe Potion I", "Raid Potion", "Forbidden Potion I", "Forbidden Potion II", "Forbidden Potion III",
+        "Fortune Potion I", "Fortune Potion II", "Fortune Potion III", "Haste Potion I", "Haste Potion II",
+        "Haste Potion III", "Jewelry Potion", "Zombie Potion", "Diver Potion", "Rage Potion",
+    ]
+
+    public static let all = owners + others
+
+    /// What to type in the inventory search: the longest word that isn't "potion" or a roman numeral
+    /// (one word: no space, so a missed click on the search bar can't make the character jump).
+    public static func searchWord(_ name: String) -> String {
+        let skip: Set<String> = ["potion", "of", "the", "i", "ii", "iii", "l", "xl"]
+        let words = name.lowercased().split(separator: " ").map(String.init).filter { !skip.contains($0) }
+        return words.max { $0.count < $1.count }?.filter { $0.isLetter } ?? name.lowercased().filter { $0.isLetter }
+    }
+
+    /// Letters only, the game font's o/a folded (OCR reads "a" as "o").
+    public static func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
+
+    /// The catalog name for a name read on a tile, if it is one.
+    public static func canonical(_ read: String) -> String? {
+        let f = fold(read)
+        return all.first { fold($0) == f }
+    }
+}
+
+/// Potions popped when a chosen biome arrives (owner, 2026-12-01).
+public struct PotionConfig: Codable, Equatable, Sendable {
+    /// "Max": pop until the potion no longer shows in the inventory.
+    public static let max = 999
+    public static let ownersBiomes: Set<String> = ["Glitched", "Dreamspace", "Radiant Forest", "Cyberspace"]
+    public static let allBiomes = ["Glitched", "Dreamspace", "Radiant Forest", "Cyberspace", "Starfall", "Null",
+                                   "Corruption", "Hell", "Heaven", "Sandstorm", "Rainy", "Snowy", "Windy"]
+
+    public var enabled = false
+    public var biomes: Set<String> = Self.ownersBiomes
+    /// Potion name → pops per biome (1…, or `max`). Absent or 0: not used.
+    public var pops: [String: Int] = [:]
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey { case enabled, biomes, pops }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PotionConfig()
+        enabled = c.lenient(.enabled, d.enabled)
+        biomes = c.lenient(.biomes, d.biomes)
+        pops = c.lenient(.pops, d.pops)
+    }
+
+    /// Potions to pop, in catalog order.
+    public var plan: [(String, Int)] {
+        PotionCatalog.all.compactMap { n in pops[n].flatMap { $0 > 0 ? (n, $0) : nil } }
+    }
+
+    func triggers(_ biome: String?) -> Bool {
+        guard let biome else { return false }
+        let f = PotionCatalog.fold(biome)
+        return biomes.contains { PotionCatalog.fold($0) == f }
+    }
+}
+
+/// Decides when to pop: once each time a chosen biome starts.
+public struct PotionTrigger: Sendable {
+    private var poppedFor: String?
+    public init() {}
+
+    public mutating func shouldPop(biome: String?, config: PotionConfig) -> Bool {
+        guard config.enabled, !config.plan.isEmpty, config.triggers(biome), let biome else { poppedFor = nil; return false }
+        if poppedFor == biome { return false }
+        poppedFor = biome
+        return true
+    }
+
+    public func isActive(biome: String?, config: PotionConfig) -> Bool { config.triggers(biome) }
+}

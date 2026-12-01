@@ -31,6 +31,10 @@ final class AppModel {
     /// Route recording status shown in the Fish Sale tab.
     var routeStatus: String?
     var routeRecording = false
+    /// Potions tab: "Pop now" test running, and its last result.
+    var potionTest = false
+    var potionStatus: String?
+    @ObservationIgnored private var potionTask: Task<Void, Never>?
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()
@@ -94,7 +98,32 @@ final class AppModel {
         runTask = Task { await FishingRunner.shared.run(model: self) }
     }
 
+    /// Potions tab button: pop the chosen potions once now, without a biome (to try it out).
+    func testPotions() {
+        guard !running, !potionTest else { return }
+        guard permissionsOK else { potionStatus = "Grant permissions first"; return }
+        guard robloxRunning else { potionStatus = "Open Roblox first"; return }
+        guard !config.potions.plan.isEmpty else { potionStatus = "Choose at least one potion first"; return }
+        potionTest = true
+        potionStatus = "Popping…"
+        potionTask = Task {
+            RunLog.begin()
+            RobloxWindow.activate()
+            try? await Task.sleep(for: .milliseconds(700))
+            InputPoster.shared.arm()
+            do { potionStatus = try await PotionRunner(merchants: MerchantRunner()).pop(model: self) }
+            catch { potionStatus = "Stopped: \(error)" }
+            InputPoster.shared.disarm()
+            InputPoster.shared.releaseAll()
+            RunLog.log("potion test: \(potionStatus ?? "-")")
+            RunLog.end()
+            potionTest = false
+            potionTask = nil
+        }
+    }
+
     func stop(reason: String = "Stopped") {
+        potionTask?.cancel()
         InputPoster.shared.disarm()
         runTask?.cancel()
         runTask = nil

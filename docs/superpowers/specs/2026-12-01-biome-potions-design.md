@@ -10,7 +10,8 @@ When a rare biome arrives, use ("pop") the owner's luck potions automatically, t
 - Potions: every potion of the catalog is listed in the biome section (plus Miracle rose), each with
   a number of pops per biome: 1, 2, 3… or **Max**.
 - Driftline stops popping a potion when it no longer appears in the inventory search.
-- Fishing stops while popping (Exit), and resumes on its own after the biome ends (walk back to the spot).
+- Fishing stops while popping (Exit), and resumes on its own after the biome ends, **on the same spot**
+  (owner: no need to change spot). If the Fishing panel isn't back: press E once, then walk back as a last resort.
 
 ## How (one sensible way: reuse the Merchant Teleporter flow)
 - Biome: the Roblox log (`BiomeAlerts`, existing); the biome name shown bottom-left is a later OCR backup.
@@ -18,7 +19,7 @@ When a rare biome arrives, use ("pop") the owner's luck potions automatically, t
   wait for the result tile (name as OCR reads it, "Godly Potion x1") → click the tile → check the left panel
   changed → quantity field "1" → Use → read the tile again. Repeat until the pops are done or the tile is gone.
 - Nothing found for a name → skip it (logged).
-- Close the inventory (existing X logic), then wait in place until the biome ends, then `returnToFishing`.
+- Close the inventory (existing X logic), then wait in place until the biome ends, then fish again here.
 - Potions come before merchants when both happen.
 
 ## Screens (owner's screenshots, Fixtures/potions)
@@ -30,3 +31,8 @@ When a rare biome arrives, use ("pop") the owner's luck potions automatically, t
 - Each pop is quantity 1 + Use, then a re-read, so a vanished tile stops it at once.
 - "Godlike" (owner's word) vs "Godly Potion" (game): the list uses the game's names.
 - New tab "Potions"; off by default.
+- Search word = the longest distinctive word of the name ("bound", "godly"): no space typed. Q is never sent.
+- Tile names are read on the tile cut out alone (full-frame OCR misses the small cyan text).
+- The selection is confirmed by the left-panel description changing to one about luck/rolls; otherwise no Use.
+- "Pop now" button in the tab, to try it without a biome. Fishing-off mode pops too.
+- Biome comes from the Roblox log only for now (never checked live).

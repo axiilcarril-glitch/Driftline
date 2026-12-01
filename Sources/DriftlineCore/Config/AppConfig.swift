@@ -83,12 +83,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var fishSale: FishSaleConfig = FishSaleConfig()
     /// Off: Start only watches the chat for merchants (and visits them); no fishing.
     public var fishingEnabled = true
+    /// Biome potions (owner, 2026-12-01).
+    public var potions = PotionConfig()
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, potions
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -109,5 +111,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         merchants = c.lenient(.merchants, d.merchants)
         fishSale = c.lenient(.fishSale, d.fishSale)
         fishingEnabled = c.lenient(.fishingEnabled, d.fishingEnabled)
+        potions = c.lenient(.potions, d.potions)
     }
 }

@@ -1,7 +1,9 @@
 /// The only keys Driftline can ever press. Q and every modifier are deliberately absent.
 public enum GameKey: String, CaseIterable, Codable, Sendable {
     case w, a, s, d, space, e, r, escape, enter, slash, f, m, left, right, delete,
-         d0, d1, d2, d3, d4, d5, d6, d7, d8, d9
+         d0, d1, d2, d3, d4, d5, d6, d7, d8, d9,
+         // Letters to type in the inventory search (Q left out on purpose: it's never sent).
+         b, c, g, h, i, j, k, l, n, o, p, t, u, v, x, y, z
 
     /// macOS virtual key codes (ANSI layout).
     public var keyCode: UInt16 {
@@ -31,6 +33,23 @@ public enum GameKey: String, CaseIterable, Codable, Sendable {
         case .d7: 26
         case .d8: 28
         case .d9: 25
+        case .b: 11
+        case .c: 8
+        case .g: 5
+        case .h: 4
+        case .i: 34
+        case .j: 38
+        case .k: 40
+        case .l: 37
+        case .n: 45
+        case .o: 31
+        case .p: 35
+        case .t: 17
+        case .u: 32
+        case .v: 9
+        case .x: 7
+        case .y: 16
+        case .z: 6
         }
     }
 
@@ -38,5 +57,15 @@ public enum GameKey: String, CaseIterable, Codable, Sendable {
     public static func digits(_ n: Int) -> [GameKey] {
         let all: [GameKey] = [.d0, .d1, .d2, .d3, .d4, .d5, .d6, .d7, .d8, .d9]
         return String(max(0, n)).compactMap { $0.wholeNumberValue.map { all[$0] } }
+    }
+
+    /// The keys to type a lowercase word (nil if a letter can't be typed, like q).
+    public static func letters(_ word: String) -> [GameKey]? {
+        var keys: [GameKey] = []
+        for ch in word.lowercased() {
+            guard ch != "q", let k = GameKey(rawValue: String(ch)) else { return nil }
+            keys.append(k)
+        }
+        return keys
     }
 }

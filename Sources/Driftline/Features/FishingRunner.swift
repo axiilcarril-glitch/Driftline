@@ -37,6 +37,7 @@ final class FishingRunner {
         var previousScreen: FishingScreen?
         let started = Date()
         let merchants = MerchantRunner()
+        var potions = PotionTrigger()
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -114,6 +115,18 @@ final class FishingRunner {
                     continue
                 }
 
+                // Biome potions (owner, 2026-12-01): a chosen biome starts → leave fishing, pop the potions,
+                // wait here until it ends, then fish again on the same spot. Before merchants.
+                let calm: Bool = { switch obs.screen { case .waiting, .castPrompt: true; default: false } }()
+                if calm, potions.shouldPop(biome: model.currentBiome, config: model.config.potions) {
+                    guard try await biomePotions(model: model, merchants: merchants) else {
+                        model.stop(reason: "Couldn't fish again after the potions"); return
+                    }
+                    fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+                    lastProgress = Date()
+                    continue
+                }
+
                 // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).
                 let idle: Bool = { switch obs.screen { case .waiting: true; default: false } }()
                 if idle, model.config.merchants.alerts, merchants.peekDue(), let m = try await merchants.peek() {
@@ -185,11 +198,39 @@ final class FishingRunner {
         }
     }
 
+    // MARK: Biome potions
+
+    /// Exit fishing, pop, wait for the biome to end, then fish again here (owner: no need to change spot).
+    private func biomePotions(model: AppModel, merchants: MerchantRunner) async throws -> Bool {
+        let biome = model.currentBiome ?? "?"
+        RunLog.log("potions: \(biome) started")
+        model.phase = "\(biome): leaving fishing to pop potions"
+        try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) }
+        model.phase = "\(biome): popping potions"
+        let summary = try await PotionRunner(merchants: merchants).pop(model: model)
+        RunLog.log("potions: \(summary)")
+        model.biomeAlerts.notify(.merchant(name: "Potions (\(biome)): \(summary)"), model: model)
+        while model.running, PotionTrigger().isActive(biome: model.currentBiome, config: model.config.potions) {
+            model.phase = "\(biome): \(summary). Fishing again when it ends"
+            try await Task.sleep(for: .seconds(2))
+        }
+        guard model.running else { return true }
+        RunLog.log("potions: \(biome) ended (now \(model.currentBiome ?? "?")), fishing again")
+        let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
+        if try await isAtSpot() { return true }
+        // Same spot: the panel usually comes back with the interact key.
+        try await InputPoster.shared.press(.e, holdMs: 80)
+        try await Task.sleep(for: .milliseconds(1200))
+        if try await isAtSpot() { return true }
+        return try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)
+    }
+
     // MARK: Fishing off
 
     /// Fishing turned off (owner, 2026-12-01): watch the chat for merchants and visit them; stay put after.
     private func merchantsOnly(model: AppModel, policy: SupervisorPolicy, merchants: MerchantRunner) async {
         RunLog.log("fishing off: watching the chat for merchants only")
+        var potions = PotionTrigger()
         do {
             while model.running {
                 try Task.checkCancellation()
@@ -207,6 +248,12 @@ final class FishingRunner {
                     RobloxWindow.activate()
                     try await Task.sleep(for: .milliseconds(700)); continue
                 case .recover, .proceed: break
+                }
+                if potions.shouldPop(biome: model.currentBiome, config: model.config.potions) {
+                    model.phase = "\(model.currentBiome ?? "?"): popping potions"
+                    let summary = try await PotionRunner(merchants: merchants).pop(model: model)
+                    RunLog.log("potions: \(summary)")
+                    model.biomeAlerts.notify(.merchant(name: "Potions (\(model.currentBiome ?? "?")): \(summary)"), model: model)
                 }
                 model.phase = "Watching the chat for merchants (fishing off)"
                 if merchants.peekDue(), let m = try await merchants.peek() {
