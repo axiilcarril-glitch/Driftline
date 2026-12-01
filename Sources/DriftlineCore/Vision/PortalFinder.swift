@@ -47,3 +47,42 @@ public enum CameraAim {
         return (dx < 0 ? .left : .right, min(200, max(40, Int(abs(dx) * 600))))
     }
 }
+
+/// Centres the portal with ← → presses that adapt (owner 2026-12-01 14:24: fixed-length presses
+/// bounced from one side to the other forever). Each press is sized from the turn speed measured on
+/// the previous one, aiming a little short; every time the portal switches sides, presses get at
+/// most half as long.
+public struct CameraAimer: Sendable {
+    public enum Step: Equatable, Sendable { case turn(GameKey, Int), done(centred: Bool) }
+    public static let tolerance = 0.04
+
+    private var lastX: Double?
+    private var lastMs = 0
+    private var lastSign = 0
+    /// Measured turn speed: screen fraction per millisecond.
+    private var rate: Double?
+    private var maxMs = 200
+    private var flips = 0
+    private var searching = 0
+    public init() {}
+
+    public mutating func next(portalX x: Double?) -> Step {
+        guard let x else {
+            // Not in view: turn steadily to find it.
+            searching += 1
+            lastX = nil; lastMs = 0
+            return searching > 30 ? .done(centred: false) : .turn(.right, 150)
+        }
+        let dx = x - 0.5
+        if let lx = lastX, lastMs > 0, abs(x - lx) > 0.003 { rate = abs(x - lx) / Double(lastMs) }
+        if abs(dx) <= Self.tolerance { return .done(centred: true) }
+        let sign = dx < 0 ? -1 : 1
+        if lastSign != 0, sign != lastSign { flips += 1; maxMs = max(10, lastMs / 2) }
+        if flips >= 8 { return .done(centred: abs(dx) <= 0.08) }
+        var ms = rate.map { Int(abs(dx) / $0 * 0.7) } ?? Int(abs(dx) * 300)
+        ms = min(maxMs, max(10, ms))
+        lastX = x; lastMs = ms; lastSign = sign
+        // Portal left of centre: turn the camera left (the portal moves right on screen).
+        return .turn(sign < 0 ? .left : .right, ms)
+    }
+}

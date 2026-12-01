@@ -95,15 +95,22 @@ final class RouteRecording {
     /// Turns the camera with ← → until the red portal near the spawn is centred. Returns false if it
     /// never got centred (the route is then replayed as is).
     static func alignToPortal() async throws -> Bool {
-        for _ in 0..<40 {
+        var aimer = CameraAimer()
+        for _ in 0..<45 {
             try Task.checkCancellation()
             let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
             let x = await Task.detached(priority: .userInitiated) { PortalFinder.find(RGBAImage(cgImage: image)) }.value
-            guard let step = CameraAim.step(portalX: x) else { RunLog.log("camera: portal centred"); return true }
-            try await InputPoster.shared.press(step.key, holdMs: step.ms)
-            try await Task.sleep(for: .milliseconds(250))
+            switch aimer.next(portalX: x) {
+            case .done(let centred):
+                RunLog.log("camera: \(centred ? "portal centred" : "portal not centred") at \(x.map { String(format: "%.3f", $0) } ?? "—")")
+                return centred
+            case .turn(let key, let ms):
+                RunLog.log("camera: portal at \(x.map { String(format: "%.3f", $0) } ?? "not in view") → \(key) \(ms) ms")
+                try await InputPoster.shared.press(key, holdMs: ms)
+                try await Task.sleep(for: .milliseconds(350))     // let the camera settle before looking again
+            }
         }
-        RunLog.log("camera: portal not centred after 40 steps")
+        RunLog.log("camera: portal not centred after 45 steps")
         return false
     }
 

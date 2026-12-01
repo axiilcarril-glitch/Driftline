@@ -185,3 +185,33 @@ func builtInRouteChecks(_ t: CheckRunner) {
         t.check("Talk appears: E", v.next(.talk, nowMs: 10_200) == .press(.e))
     }
 }
+
+/// Owner (2026-12-01 14:24): the camera bounced left/right around the portal, same distance each
+/// time, never centred (40 steps). The aimer must shorten its presses and learn the turn speed.
+@MainActor
+func cameraAimerChecks(_ t: CheckRunner) {
+    t.run("camera aimer converges") {
+        /// A camera where holding → for `ms` moves the portal left by `perMs × ms` (screen fraction).
+        func simulate(start: Double, perMs: Double, hiddenSteps: Int = 0) -> (centred: Bool, steps: Int, final: Double) {
+            var x = start, aimer = CameraAimer(), steps = 0
+            while steps < 40 {
+                let seen: Double? = steps < hiddenSteps ? nil : x
+                switch aimer.next(portalX: seen) {
+                case .done(let ok): return (ok, steps, x)
+                case .turn(let key, let ms): x += (key == .right ? -1 : 1) * perMs * Double(ms)
+                }
+                steps += 1
+            }
+            return (false, steps, x)
+        }
+        let fast = simulate(start: 0.1, perMs: 0.0045)        // 200 ms would swing 0.9 of the screen
+        t.check("fast camera: centred, no endless ping-pong", fast.centred && abs(fast.final - 0.5) <= CameraAimer.tolerance && fast.steps < 20, "\(fast)")
+        let slow = simulate(start: 0.92, perMs: 0.0008)
+        t.check("slow camera: centred", slow.centred && abs(slow.final - 0.5) <= CameraAimer.tolerance && slow.steps < 25, "\(slow)")
+        let hidden = simulate(start: 0.2, perMs: 0.002, hiddenSteps: 3)
+        t.check("portal out of view first: found, then centred", hidden.centred && abs(hidden.final - 0.5) <= CameraAimer.tolerance, "\(hidden)")
+        var never = CameraAimer(), r: CameraAimer.Step = .turn(.right, 0)
+        for _ in 0..<40 { r = never.next(portalX: nil); if case .done = r { break } }
+        t.check("portal never seen: gives up", r == .done(centred: false), "\(r)")
+    }
+}
