@@ -124,3 +124,10 @@ Per attempt:
    and ignore everything before it — **except** if that last message *is* a merchant announcement:
    then the merchant is here now → go (teleport).
 Later: biome-based automatic potion use.
+4. **Reset the starting point after the first merchant:** identical announcement lines can appear
+   again later (same text), so once the first merchant has been handled, drop the stored starting
+   point/seen lines and rely on the 15 min + Leaves-in timer instead.
+5. **No merchant → error message:** using the Merchant Controller when no merchant is present shows an
+   error message in game. Read it (OCR), close/ignore the visit, and **resume the previous task**
+   (fishing) instead of turning the camera or retrying. Record the exact text from the owner's next
+   recording/screenshot.
