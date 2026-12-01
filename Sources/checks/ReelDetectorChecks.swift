@@ -54,3 +54,23 @@ func bgraChecks(_ t: CheckRunner) {
         t.check("padding dropped", img.pixels.count == 8)
     }
 }
+
+@MainActor
+func darkFillChecks(_ t: CheckRunner) {
+    t.run("dark teal line fill") {
+        // Synthetic bar: grey frame, DARK teal fill from the left to the line, a red box further right.
+        let w = 400, h = 400
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        func set(_ x: Int, _ y: Int, _ c: (UInt8, UInt8, UInt8)) { let i = (y * w + x) * 4; px[i] = c.0; px[i+1] = c.1; px[i+2] = c.2; px[i+3] = 255 }
+        for y in 0..<h { for x in 0..<w { set(x, y, (5, 5, 8)) } }
+        for x in 100...300 { set(x, 100, (130, 131, 130)); set(x, 140, (130, 131, 130)) }
+        for y in 101..<140 {
+            for x in 101...199 { set(x, y, (30, 118, 128)) }      // dark teal fill (the player's line)
+            for x in 220...250 { set(x, y, (131, 30, 36)) }       // the red box
+        }
+        for y in 70...92 { for x in 196...204 { set(x, y, (255, 255, 255)) } }   // marker icon above the bar
+        let r = ReelBarDetector.read(RGBAImage(width: w, height: h, pixels: px))
+        t.check("the box is the red part, not the teal fill", r.map { abs($0.zoneStart - 0.55) < 0.02 && abs($0.zoneEnd - 0.63) < 0.02 } ?? false, "\(String(describing: r))")
+        t.check("line at the end of the fill", r.map { abs($0.marker - 0.5) < 0.02 && !$0.markerInZone } ?? false, "\(String(describing: r))")
+    }
+}

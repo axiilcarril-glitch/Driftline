@@ -11,7 +11,7 @@ struct ScreenLook: @unchecked Sendable {
     var texts: [String] { boxes.map(\.text) }
 }
 
-/// Runs the macro: supervisor first, then navigation to the spot, then the fishing loop.
+/// Runs the macro: supervisor first, then fishing in place (plus merchants between fishing steps).
 @MainActor
 final class FishingRunner {
     static let shared = FishingRunner()

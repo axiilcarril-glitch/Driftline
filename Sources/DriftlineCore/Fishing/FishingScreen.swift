@@ -36,6 +36,12 @@ public enum FishingScreenClassifier {
             return .result(item: item)
         }
         if has("Fish Caught") || has("Fish Cought") { return .result(item: "") }
+        // The panel title can be misread ("Fismng"): the exact "Fish" button plus the
+        // "… Island" location line is enough to know it's the cast prompt.
+        if (has("Island") || has("Islond")), let fish = texts.first(where: {
+            $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Fish") == .orderedSame }) {
+            return .castPrompt(fishButton: fish.center)
+        }
         if has("Fishing Failed") || has("Fishing Foiled") || has("fish is gone") { return .failed }
         if has("Fishing") {
             if let fish = texts.first(where: { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Fish") == .orderedSame }) {

@@ -75,7 +75,7 @@ final class AppModel {
         if running && !robloxRunning { stop(reason: "Roblox closed") }
     }
 
-    /// Foundation build: arms the run (awake, focus). The fishing loop plugs in here in plan 2.
+    /// Arms the run (awake, focus) and starts the fishing runner.
     func start() {
         guard !running else { return }
         guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }

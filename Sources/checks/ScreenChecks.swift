@@ -68,3 +68,13 @@ func reviewFix2Checks(_ t: CheckRunner) {
         t.check("symbolic link is refused", !SignatureCheck.isRealBundle(link, within: dir))
     }
 }
+
+@MainActor
+func misreadTitleChecks(_ t: CheckRunner) {
+    t.run("misread Fishing title") {
+        let texts = ["Ado'a", "TAKEOVER", "Fismng", "ation • Sol's World - Moin Island", "Fish", "Auto roll : ON"]
+            .map { TextBox(text: $0, rect: CGRect(x: 0.4, y: 0.75, width: 0.05, height: 0.02)) }
+        let s = FishingScreenClassifier.classify(texts: texts, reel: nil)
+        t.check("'Fismng' + Island + Fish button is the cast prompt", { if case .castPrompt = s { true } else { false } }(), "\(s)")
+    }
+}

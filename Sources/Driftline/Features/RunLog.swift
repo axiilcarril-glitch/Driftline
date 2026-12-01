@@ -21,6 +21,12 @@ enum RunLog {
         let old = ((try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.lastPathComponent.hasPrefix("run-") }.sorted { $0.lastPathComponent > $1.lastPathComponent }
         for f in old.dropFirst(10) { try? fm.removeItem(at: f) }
+        for prefix in ["reel-trace-", "reel-unreadable-"] {
+            let files = ((try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+                .filter { $0.lastPathComponent.hasPrefix(prefix) }
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+            for f in files.dropFirst(20) { try? fm.removeItem(at: f) }
+        }
         log("Driftline \(AppInfo.versionLabel) — run started")
     }
 

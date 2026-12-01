@@ -20,8 +20,12 @@ public struct ReelReading: Equatable, Sendable {
 /// Finds the reel bar by colour: a teal timer bar, a green zone on it, a white marker above it,
 /// and a white progress bar below it. No fixed pixel positions, so any window size works.
 public enum ReelBarDetector {
+    /// The player's line fill: cyan hue at any brightness (it gets darker with the game's lighting).
     @inline(__always) static func isTeal(_ p: (r: Int, g: Int, b: Int)) -> Bool {
-        p.g > 140 && p.b > 140 && p.r < 100 && abs(p.g - p.b) < 50
+        let hi = max(p.r, p.g, p.b), lo = min(p.r, p.g, p.b)
+        guard hi > 60, hi - lo > 35, p.r == lo else { return false }        // red is the smallest channel
+        // Hue between green-cyan and blue-cyan: g and b both well above r and close to each other.
+        return Double(min(p.g, p.b)) >= Double(max(p.g, p.b)) * 0.72
     }
     @inline(__always) static func isGreen(_ p: (r: Int, g: Int, b: Int)) -> Bool {
         let dark = p.g > 90 && p.g > p.r + 30 && p.g > p.b + 40
@@ -153,28 +157,6 @@ public enum ReelBarDetector {
             }
         }
         return min(1, Double(best) / Double(x1 - x0 + 1))
-    }
-
-    /// Fill fraction of the white progress bar below the reel bar, if visible.
-    static func progress(_ img: RGBAImage, barLeft: Int, barRight: Int, bottom: Int, barH: Int) -> Double? {
-        let y0 = min(img.height - 1, bottom + max(3, barH / 3)), y1 = min(img.height - 1, bottom + barH * 2)
-        guard y1 > y0 else { return nil }
-        // The progress bar's top frame: first row below the reel bar with a long light run.
-        var frame: (Int, Int)?, frameRow = y0
-        for y in y0...y1 {
-            if let r = longestRun(img, y: y, x0: barLeft, x1: barRight, gap: 3, isLight), r.1 - r.0 > (barRight - barLeft) / 2 {
-                frame = r; frameRow = y; break
-            }
-        }
-        guard let f = frame else { return nil }
-        // The fill: white run from the frame's left edge (small gaps allowed for the red tick).
-        var fill = 0
-        for y in (frameRow + 2)...min(img.height - 1, frameRow + max(3, barH / 2)) {
-            if let r = longestRun(img, y: y, x0: f.0, x1: f.1, gap: max(3, barH / 6), isWhite), r.0 <= f.0 + max(6, barH / 4) {
-                fill = max(fill, r.1 - f.0 + 1)
-            }
-        }
-        return min(1, Double(fill) / Double(f.1 - f.0 + 1))
     }
 
     static func heaviestCluster(_ xs: [Int], weights: [Int], gap: Int) -> (Int, Int)? {
