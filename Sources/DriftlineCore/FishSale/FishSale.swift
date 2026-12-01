@@ -128,7 +128,12 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
     }
 
     /// The game font makes OCR read "a" as "o": compare letters only, with o and a folded together.
-    static func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
+    /// Also i/l and c/g, which OCR mixes up in the shop ("Turtio", "Cwrosse", owner 18:45). Both sides are
+    /// folded the same way, so names stay distinct; anything unrecognised is still kept.
+    static func fold(_ s: String) -> String {
+        s.lowercased().replacingOccurrences(of: "o", with: "a").replacingOccurrences(of: "i", with: "l")
+            .replacingOccurrences(of: "c", with: "g").filter { $0.isLetter }
+    }
 
     /// Splits a name read in the shop ("Tainted Rosefin") into its mutation and species.
     public static func parse(_ name: String) -> (mutation: FishMutation?, fish: FishInfo)? {

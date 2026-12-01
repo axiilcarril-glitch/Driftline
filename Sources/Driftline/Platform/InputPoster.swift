@@ -134,6 +134,22 @@ final class InputPoster {
         postMouse(.mouseMoved, at: try screenPoint(p))
     }
 
+    /// Scroll down `lines` wheel lines over a point of the Roblox window (shop grid, owner 18:45).
+    func scroll(atNormalized p: CGPoint, lines: Int) async throws {
+        try checkMayPress()
+        let pt = try screenPoint(p)
+        postMouse(.mouseMoved, at: pt)
+        try await Task.sleep(for: .milliseconds(80))
+        for _ in 0..<max(1, lines) {
+            guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0) else { return }
+            ev.location = pt
+            ev.flags = []
+            SyntheticInputClock.shared.mark()
+            ev.post(tap: .cghidEventTap)
+            try await Task.sleep(for: .milliseconds(60))
+        }
+    }
+
     func click(atNormalized p: CGPoint, holdMs: Int = 40) async throws {
         try mouseDown(atNormalized: p)
         defer { mouseUp() }

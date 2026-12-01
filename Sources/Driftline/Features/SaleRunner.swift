@@ -48,6 +48,9 @@ final class SaleRunner {
             case .press(let k):
                 try await InputPoster.shared.press(k, holdMs: 80)
                 try await Task.sleep(for: .milliseconds(1000))
+            case .scroll(let at, let lines):
+                try await InputPoster.shared.scroll(atNormalized: at, lines: lines)
+                try await Task.sleep(for: .milliseconds(600))
             case .wait(let ms):
                 try await Task.sleep(for: .milliseconds(ms))
             case .finished(let s):

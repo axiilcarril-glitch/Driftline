@@ -63,7 +63,9 @@ func saleTripChecks(_ t: CheckRunner) {
         t.check("selected: click Sell", v.next(.shop(shop2), nowMs: 7500) == .click(sellBtn))
         t.check("confirm for that fish: Sell", v.next(.confirm(name: "Rosefin", sell: p, cancel: close), nowMs: 8000) == .click(p))
         let shop3 = FishShopScreen(tiles: [star, tainted], selected: nil, sellButton: sellBtn, close: close)
-        t.check("nothing left to sell: close the shop", v.next(.shop(shop3), nowMs: 9000) == .click(close))
+        let look = v.next(.shop(shop3), nowMs: 9000)
+        t.check("nothing to sell in view: scroll to check below first", { if case .scroll = look { true } else { false } }(), "\(look)")
+        t.check("nothing new below: close the shop", v.next(.shop(shop3), nowMs: 9200) == .click(close))
         let done = v.next(.nothing, nowMs: 9500)
         t.check("finished: 1 sold", { if case .finished(let s) = done { s.contains("1") } else { false } }(), "\(done)")
 
@@ -326,5 +328,43 @@ func sellAllChecks(_ t: CheckRunner) {
         t.check("its confirm: Sell", a.next(.confirm(name: "", sell: CGPoint(x: 0.42, y: 0.59), cancel: CGPoint(x: 0.58, y: 0.59)), nowMs: 800) == .click(CGPoint(x: 0.42, y: 0.59)))
         var notAll = FishSaleTrip(config: cfg, builtIn: nil)
         t.check("not everything ticked: never Sell All", notAll.next(.shop(withAll), nowMs: 0) == .click(tile.center))
+    }
+}
+
+/// Owner 18:45: mutated fish weren't sold — the grid shows 3 rows, the rest (mutated ones at the bottom)
+/// needs scrolling. And OCR misreads like "Turtio", "Cwrosse".
+@MainActor
+func shopScrollChecks(_ t: CheckRunner) {
+    t.run("scroll the shop grid to reach fish below; tolerant names") {
+        func tile(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.06, height: 0.02)) }
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Rosefin"]; cfg.sellMutations = ["Charred"]
+        let top = [tile("Spinepuff", 0.40, 0.43), tile("Marlin", 0.48, 0.43), tile("Moonfish", 0.55, 0.55)]
+        let close = CGPoint(x: 0.76, y: 0.27)
+        func shop(_ t: [TextBox]) -> SaleObservation { .shop(FishShopScreen(tiles: t, selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: close)) }
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        let first = v.next(shop(top), nowMs: 0)
+        if case .scroll(let at, let lines) = first { t.check("nothing to sell in view: scroll the grid down", lines > 0 && abs(at.y - 0.47) < 0.1, "\(first)") }
+        else { t.check("nothing to sell in view: scroll the grid down", false, "\(first)") }
+        let charred = TextBox(text: "Charred Rosefin", rect: CGRect(x: 0.40, y: 0.68, width: 0.06, height: 0.04))
+        t.check("a Charred Rosefin appears below: click it", v.next(shop([tile("Moonfish", 0.55, 0.43), charred]), nowMs: 800) == .click(charred.center))
+
+        var bottom = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = bottom.next(shop(top), nowMs: 0)
+        t.check("scrolling changed nothing: bottom reached, close", bottom.next(shop(top), nowMs: 800) == .click(close))
+
+        t.check("'Turtio' is Turtlo", FishSaleConfig.parse("Turtio")?.fish.name == "Turtlo")
+        t.check("'Cwrosse' is Gwrasse", FishSaleConfig.parse("Cwrosse")?.fish.name == "Gwrasse")
+        t.check("'Skull Seohorse' is Skull Seahorse", FishSaleConfig.parse("Skull Seohorse")?.fish.name == "Skull Seahorse")
+    }
+}
+
+@MainActor
+func foldCollisionChecks(_ t: CheckRunner) {
+    t.run("tolerant name folding keeps every fish and mutation distinct") {
+        let fish = FishCatalog.all.map { FishSaleConfig.parse($0.name)?.fish.name }
+        t.check("every fish parses to itself", zip(fish, FishCatalog.all).allSatisfy { $0 == $1.name })
+        for m in FishMutation.allCases {
+            t.check("\(m.rawValue) Rosefin", FishSaleConfig.parse("\(m.rawValue) Rosefin").map { $0.mutation == m && $0.fish.name == "Rosefin" } ?? false)
+        }
     }
 }

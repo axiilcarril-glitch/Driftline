@@ -142,6 +142,8 @@ public enum SaleCommand: Equatable, Sendable {
     /// Replay the owner's recorded route to Captain Flarg.
     case followRoute
     case press(GameKey)
+    /// Scroll the shop grid down by `lines` (the mouse over `at`).
+    case scroll(at: CGPoint, lines: Int)
     case wait(Int)
     case finished(String)
     case giveUp(String)
@@ -170,6 +172,8 @@ public struct FishSaleTrip: Sendable {
     private var tryNumber = 0
     private var pending: String?
     private var shopMisses = 0
+    private var scrolls = 0
+    private var lastScrolled: [String] = []
     private var usedSellAll = false
     private var openFrames = 0
     private var confirmingAll = false
@@ -323,6 +327,16 @@ public struct FishSaleTrip: Sendable {
             return .click(tile.center)
         }
         if let p = pending, let tile = shop.tiles.first(where: { Self.key($0.text) == Self.key(p) }) { return .click(tile.center) }
+        // Nothing to sell in view: the grid shows 3 rows, the rest (mutated fish often) is below
+        // (owner 18:45). Scroll down until the view stops changing.
+        let view = shop.tiles.map(\.text)
+        if pending == nil, !shop.tiles.isEmpty, scrolls < 12, view != lastScrolled {
+            scrolls += 1
+            lastScrolled = view
+            let xs = shop.tiles.map(\.center.x), ys = shop.tiles.map(\.center.y)
+            let mid = CGPoint(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2)
+            return .scroll(at: mid, lines: 3)
+        }
         pending = nil
         phase = .closing
         if let c = shop.close { return .click(c) }
