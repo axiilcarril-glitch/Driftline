@@ -83,7 +83,7 @@ final class FishingRunner {
                 model.lastScreen = describe(obs.screen)
 
                 // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).
-                let idle: Bool = { switch obs.screen { case .waiting, .castPrompt, .result, .failed: true; default: false } }()
+                let idle: Bool = { switch obs.screen { case .waiting: true; default: false } }()
                 if idle, model.config.merchants.alerts, merchants.peekDue(), let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
@@ -199,6 +199,14 @@ final class FishingRunner {
         RunLog.log("reel bar not found — saved \(url.lastPathComponent)")
     }
 
+    /// One readable frame per minigame (2 s in), with what was read, to check the detector live.
+    private func saveReelFrame(_ image: CGImage, reading r: ReelReading) {
+        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+        let name = String(format: "reel-unreadable-%@-read-line%.2f-box%.2f-%.2f.png", stamp, r.marker, r.zoneStart, r.zoneEnd)
+        try? CaptureSession.writePNG(image, to: RunLog.directory.appendingPathComponent(name))
+        RunLog.log("saved reading frame \(name)")
+    }
+
     // MARK: Acting
 
     /// Fast loop while the reel bar is visible: a video stream of the panel area (up to 60 fps),
@@ -210,7 +218,7 @@ final class FishingRunner {
         let stream = FrameStream()
         try await stream.start(region: Self.panelRegion)
         let trace = ReelTrace()
-        var lastSeen = Date(), seq = 0, frames = 0, read = 0, inZone = 0
+        var lastSeen = Date(), seq = 0, frames = 0, read = 0, inZone = 0, savedReadable = false
         let t0 = Date()
         do {
             while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
@@ -233,6 +241,7 @@ final class FishingRunner {
                 }
                 lastSeen = Date()
                 read += 1
+                if !savedReadable, t > 2 { savedReadable = true; saveReelFrame(img.cgImage(), reading: r) }
                 if r.markerInZone { inZone += 1 }
                 let action = controller.decide(r, at: t)
                 switch action {

@@ -77,3 +77,16 @@ func itemNameChecks(_ t: CheckRunner) {
         t.check("separator dropped", name("Mixed Potion Uncommon") == "Mixed Potion", name("Mixed Potion Uncommon"))
     }
 }
+
+@MainActor
+func chatHistoryChecks(_ t: CheckRunner) {
+    t.run("old chat announcements") {
+        var w = MerchantWatch()
+        let old = ["[Merchant]: Mari has arrived on the island.", "[Tip]: Thank you so much for playing our game!"]
+        t.check("announcement already in the chat at Start is ignored", w.newArrivals(in: old, at: 0).isEmpty)
+        t.check("same old line later is still ignored", w.newArrivals(in: old, at: 30).isEmpty)
+        let fresh = old + ["[Merchant]: Jester has arrived on the island."]
+        t.check("a new announcement is reported", w.newArrivals(in: fresh, at: 60) == [.jester])
+        t.check("and only once", w.newArrivals(in: fresh, at: 63).isEmpty)
+    }
+}

@@ -113,3 +113,4 @@ Per attempt:
   chat unfolds by itself when a message arrives; Driftline reads the chat area every 3 s between
   fishing steps (and right after each reel).
 - **Rin:** shown in the Merchants tab as *Work in progress*.
+- **Chat hover restored (owner, supersedes the no-hover rule):** hover the chat every 20 s while waiting for a bite.

@@ -28,7 +28,20 @@ public enum MerchantChat {
 public struct MerchantWatch: Sendable {
     private let suppressSeconds: Double
     private var last: [Merchant: Double] = [:]
+    private var seenLines = Set<String>()
+    private var hasBaseline = false
     public init(suppressSeconds: Double = 180) { self.suppressSeconds = suppressSeconds }
+
+    /// Arrivals among chat lines Driftline hasn't seen before. The first read (at Start) only records
+    /// what is already in the chat history, so an old announcement never triggers a visit.
+    public mutating func newArrivals(in lines: [String], at t: Double) -> [Merchant] {
+        let announcements = lines.filter { !MerchantChat.arrivals(in: [$0]).isEmpty }
+        let keys = announcements.map { $0.lowercased().filter { $0.isLetter } }
+        defer { seenLines.formUnion(keys); hasBaseline = true }
+        guard hasBaseline else { return [] }
+        let fresh = zip(announcements, keys).filter { !seenLines.contains($0.1) }.map(\.0)
+        return MerchantChat.arrivals(in: fresh).filter { shouldHandle($0, at: t) }
+    }
 
     public mutating func shouldHandle(_ m: Merchant, at t: Double) -> Bool {
         if let l = last[m], t - l < suppressSeconds { return false }
