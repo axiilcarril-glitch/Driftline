@@ -416,3 +416,27 @@ func sellAllNoConfirmChecks(_ t: CheckRunner) {
         t.check("chosen fish vanished from the grid: move on", p.next(shop([marlin]), nowMs: 800) == .click(marlin.center))
     }
 }
+
+/// Owner 2026-12-01 23:20: in Sandstorm the portal wasn't found any more — the sand haze turns its pure
+/// red orange-ish. Simulated here: the owner's screenshots under an orange haze.
+@MainActor
+func portalSandstormChecks(_ t: CheckRunner) {
+    t.run("red portal under a sandstorm haze") {
+        func hazed(_ n: String, _ a: Double) -> RGBAImage {
+            let img = RGBAImage(cgImage: Fixtures.cgImage(n, folder: "sale"))
+            let haze: [Double] = [215, 170, 110]
+            var px = img.pixels
+            for i in stride(from: 0, to: px.count, by: 4) {
+                for c in 0..<3 { px[i + c] = UInt8(Double(px[i + c]) * (1 - a) + haze[c] * a) }
+            }
+            return RGBAImage(width: img.width, height: img.height, pixels: px)
+        }
+        for a in [0.3, 0.45] {
+            let l = PortalFinder.find(hazed("portal-left", a)), r = PortalFinder.find(hazed("portal-right", a))
+            t.check("haze \(a): portal on the left", l.map { $0 > 0.03 && $0 < 0.16 } ?? false, "\(String(describing: l))")
+            t.check("haze \(a): portal top-right", r.map { $0 > 0.70 && $0 < 0.82 } ?? false, "\(String(describing: r))")
+            t.check("haze \(a): no portal stays no portal",
+                    PortalFinder.find(hazed("spawn-no-portal", a)) == nil && PortalFinder.find(hazed("flarg-talk", a)) == nil)
+        }
+    }
+}

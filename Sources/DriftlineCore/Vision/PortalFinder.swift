@@ -3,8 +3,10 @@ import Foundation
 /// The big red portal near the spawn: the landmark that fixes the camera's direction before the
 /// route to Captain Flarg (owner, 2026-12-01: the camera isn't always facing the same way).
 public enum PortalFinder {
+    /// Red well above green and blue, not a fixed pure red: a biome's haze (Sandstorm's orange dust,
+    /// owner 23:20) lifts green and blue together, the gap stays (sand itself is far closer).
     @inline(__always) static func isPortalRed(_ p: (r: Int, g: Int, b: Int)) -> Bool {
-        p.r > 150 && p.g < 70 && p.b < 80 && p.r - max(p.g, p.b) > 110
+        p.r > 130 && p.r - p.g > 85 && p.r - p.b > 85
     }
 
     /// Horizontal centre of the portal (0–1 of the window), or nil when it isn't in view.
