@@ -83,7 +83,7 @@ final class FishingRunner {
                 model.lastScreen = describe(obs.screen)
 
                 // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).
-                let idle: Bool = { switch obs.screen { case .waiting, .castPrompt: true; default: false } }()
+                let idle: Bool = { switch obs.screen { case .waiting, .castPrompt, .result, .failed: true; default: false } }()
                 if idle, model.config.merchants.alerts, merchants.peekDue(), let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)

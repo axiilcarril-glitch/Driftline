@@ -5,9 +5,10 @@ import DriftlineCore
 /// Merchants during a fishing run: peek at the chat every 20 s, visit Mari, walk back to fishing.
 @MainActor
 final class MerchantRunner {
-    static let peekEverySeconds = 20.0
+    /// The chat unfolds by itself for a few seconds when a message arrives, so a quick look every
+    /// 3 s catches merchant announcements without ever moving the pointer over it (owner).
+    static let peekEverySeconds = 3.0
     /// Where the chat sits (normalized to the Roblox window): top-left.
-    static let chatHover = CGPoint(x: 0.12, y: 0.18)
     static let chatRegion = CGRect(x: 0.0, y: 0.05, width: 0.45, height: 0.32)
     /// The inventory button: 3rd icon of the left column (owner's recording).
     static let inventoryIcon = CGPoint(x: 0.017, y: 0.493)
@@ -18,13 +19,10 @@ final class MerchantRunner {
 
     func peekDue() -> Bool { Date().timeIntervalSince(lastPeek) >= Self.peekEverySeconds }
 
-    /// Unfolds the chat by hovering it, reads it, and returns a merchant that just arrived (once per visit).
+    /// Reads the chat area (no pointer movement) and returns a merchant that just arrived (once per visit).
     func peek() async throws -> Merchant? {
         lastPeek = Date()
-        try InputPoster.shared.hover(atNormalized: Self.chatHover)
-        try await Task.sleep(for: .milliseconds(450))
         let texts = try await readText(in: Self.chatRegion).map(\.text)
-        try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45))
         let t = Date().timeIntervalSince(started)
         for m in MerchantChat.arrivals(in: texts) where watch.shouldHandle(m, at: t) {
             RunLog.log("merchant arrived: \(m.rawValue)")

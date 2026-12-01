@@ -108,3 +108,8 @@ Per attempt:
   If "Talk" isn't visible after teleporting, turn the camera in small steps (→, ~150 ms each),
   checking for "Talk" after each step, up to one full turn; then press E. No "Talk" after a full
   turn → teleport again (counts toward the 3 tries).
+
+- **Chat without hover (owner, supersedes the 20 s hover):** never move the pointer over the chat. The
+  chat unfolds by itself when a message arrives; Driftline reads the chat area every 3 s between
+  fishing steps (and right after each reel).
+- **Rin:** shown in the Merchants tab as *Work in progress*.

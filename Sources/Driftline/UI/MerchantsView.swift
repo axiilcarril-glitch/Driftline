@@ -14,7 +14,7 @@ struct MerchantsView: View {
     var body: some View {
         Form {
             Section("Alerts") {
-                Toggle("Alert me when Mari or Jester arrives (reads the chat every 20 s)", isOn: $model.config.merchants.alerts)
+                Toggle("Alert me when Mari or Jester arrives (watches the chat, never touches it)", isOn: $model.config.merchants.alerts)
                 if let m = model.lastMerchant { Text("Last seen: \(m)").font(.callout).foregroundStyle(.secondary) }
             }
             Section("Go to merchants") {
@@ -52,6 +52,12 @@ struct MerchantsView: View {
                     TextField("0", value: $model.config.merchants.minDarkPoints, format: .number).frame(width: 120)
                 }
                 Text("Buying from and selling to Jester come once his shop and Exchange screens are recorded. Arrival alerts already work; this limit is saved now.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Rin") {
+                Label("Work in progress", systemImage: "hammer")
+                    .foregroundStyle(.orange)
+                Text("Rin works through a questline, so she needs her own system. Coming in a later version.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
