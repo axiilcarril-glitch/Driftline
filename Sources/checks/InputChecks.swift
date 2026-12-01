@@ -27,3 +27,14 @@ func inputChecks(_ t: CheckRunner) {
         t.check("reset sequence is Esc then R (Enter would open the chat)", ResetSequence.steps.map(\.key) == [.escape, .r])
     }
 }
+
+@MainActor
+func merchantKeyChecks(_ t: CheckRunner) {
+    t.run("merchant keys") {
+        t.check("arrows", GameKey.left.keyCode == 123 && GameKey.right.keyCode == 124)
+        t.check("M and delete", GameKey.m.keyCode == 46 && GameKey.delete.keyCode == 51)
+        t.check("digit codes", [GameKey.d0, .d1, .d2, .d3, .d4, .d5, .d6, .d7, .d8, .d9].map(\.keyCode) == [29, 18, 19, 20, 21, 23, 22, 26, 28, 25])
+        t.check("digits(205)", GameKey.digits(205) == [.d2, .d0, .d5])
+        t.check("still no modifier or Q", !GameKey.allCases.contains { [12, 55, 54, 58, 61, 59, 62, 63, 56, 60, 57].contains($0.keyCode) })
+    }
+}
