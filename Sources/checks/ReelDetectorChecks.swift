@@ -83,3 +83,19 @@ func glowChecks(_ t: CheckRunner) {
         t.check("green box 0.47–0.53", r.map { abs($0.zoneStart - 0.47) < 0.02 && abs($0.zoneEnd - 0.535) < 0.02 } ?? false, "\(String(describing: r))")
     }
 }
+
+/// Owner (2026-12-01): "the fishing tends to overreel by a very little bit". Where the teal line
+/// covers the green box the colour turns mint; that part was taken for line only, so the box looked
+/// like a thin strip just past the line and Driftline kept clicking.
+@MainActor
+func overlapChecks(_ t: CheckRunner) {
+    t.run("line over the green box (mint overlap)") {
+        let r = ReelBarDetector.read(Fixtures.load("live-green-overlap"))
+        t.check("box starts where the mint overlap starts (~0.51)", r.map { $0.zoneStart > 0.495 && $0.zoneStart < 0.52 } ?? false, "\(String(describing: r))")
+        t.check("box ends after the line (~0.565)", r.map { $0.zoneEnd > 0.555 && $0.zoneEnd < 0.575 } ?? false, "\(String(describing: r))")
+        t.check("line ~0.553 and inside the box", r.map { $0.marker > 0.545 && $0.marker < 0.56 && $0.markerInZone } ?? false, "\(String(describing: r))")
+        var c = ReelController(ReelTuning())
+        let a = r.map { c.decide($0, at: 0) }
+        t.check("line near the end of the box: no click", a == ReelAction.none, "\(String(describing: a))")
+    }
+}

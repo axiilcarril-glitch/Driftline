@@ -37,36 +37,55 @@ extension MerchantChat {
     }
 }
 
-/// One visit per appearance. Merchants come back at least 15 min after the previous one leaves
-/// (wiki: 15, 30 or 45 min; each stays ~3 min), so after any merchant nothing is checked for 15 min.
+/// When to look for merchants and which announcements are new (owner notes, design §11):
+/// - At Start the last chat message is the starting point; everything before it is old — unless that
+///   last message is itself an announcement: the merchant is here now, so go.
+/// - Check every 20 s until a merchant appears, then pause 15 min counted from when it leaves
+///   (its "Leaves in" timer; without it, from when it was seen).
+/// - After a visit, forget the lines seen so far: the same text comes back with the next merchant.
+/// - Teleported but nobody there: no pause, and that line never sends us again.
 public struct MerchantWatch: Sendable {
     private let suppressSeconds: Double
-    private var lastAny: Double?
-    private var last: [Merchant: Double] = [:]
+    private var pauseFrom: Double?
     private var seenLines = Set<String>()
-    private var hasBaseline = false
+    private var hasStart = false
     public init(suppressSeconds: Double = 900) { self.suppressSeconds = suppressSeconds }
 
-    public func isCoolingDown(at t: Double) -> Bool { lastAny.map { t - $0 < suppressSeconds } ?? false }
+    public func isCoolingDown(at t: Double) -> Bool { pauseFrom.map { t - $0 < suppressSeconds } ?? false }
 
     /// The merchant's own timer: the next one can't come before 15 min after this one leaves.
-    public mutating func merchantLeaves(inSeconds s: Int, at t: Double) { lastAny = t + Double(s) }
+    public mutating func merchantLeaves(inSeconds s: Int, at t: Double) { pauseFrom = t + Double(s) }
 
-    /// Arrivals among chat lines Driftline hasn't seen before. The first read (at Start) only records
-    /// what is already in the chat history, so an old announcement never triggers a visit.
+    static func key(_ line: String) -> String { line.lowercased().filter { $0.isLetter } }
+    static func isAnnouncement(_ line: String) -> Bool { !MerchantChat.arrivals(in: [line]).isEmpty }
+
+    /// Merchants that just arrived, from the chat lines in reading order (oldest first).
     public mutating func newArrivals(in lines: [String], at t: Double) -> [Merchant] {
-        let announcements = lines.filter { !MerchantChat.arrivals(in: [$0]).isEmpty }
-        let keys = announcements.map { $0.lowercased().filter { $0.isLetter } }
-        defer { seenLines.formUnion(keys); hasBaseline = true }
-        guard hasBaseline else { return [] }
-        let fresh = zip(announcements, keys).filter { !seenLines.contains($0.1) }.map(\.0)
-        return MerchantChat.arrivals(in: fresh).filter { shouldHandle($0, at: t) }
+        guard !isCoolingDown(at: t) else { return [] }
+        let announcements = lines.filter(Self.isAnnouncement)
+        let fresh: [String]
+        if !hasStart {
+            hasStart = true
+            fresh = lines.last.map { Self.isAnnouncement($0) ? [$0] : [] } ?? []
+        } else {
+            fresh = announcements.filter { !seenLines.contains(Self.key($0)) }
+        }
+        seenLines.formUnion(announcements.map(Self.key))
+        let found = MerchantChat.arrivals(in: fresh)
+        if !found.isEmpty { pauseFrom = t }
+        return found
     }
 
-    public mutating func shouldHandle(_ m: Merchant, at t: Double) -> Bool {
-        if isCoolingDown(at: t) { return false }
-        last[m] = t
-        lastAny = t
-        return true
+    /// The visit happened: drop the starting point and seen lines (same text will mean a new merchant).
+    public mutating func visitDone() { seenLines = [] }
+
+    /// Teleported but no merchant there: no pause; the lines already read stay ignored.
+    public mutating func noMerchant() { pauseFrom = nil }
+}
+
+extension MerchantChat {
+    /// Chat text in reading order: top to bottom (the newest message is the last one).
+    public static func lines(_ boxes: [TextBox]) -> [String] {
+        boxes.sorted { abs($0.rect.midY - $1.rect.midY) > 0.004 ? $0.rect.midY < $1.rect.midY : $0.rect.minX < $1.rect.minX }.map(\.text)
     }
 }

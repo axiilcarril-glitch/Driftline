@@ -27,6 +27,11 @@ public enum ReelBarDetector {
         // Hue between green-cyan and blue-cyan: g and b both well above r and close to each other.
         return Double(min(p.g, p.b)) >= Double(max(p.g, p.b)) * 0.72
     }
+    /// Where the teal line covers a green box the two blend into mint (~110,199,162): green above
+    /// blue. It is both line and box (owner's frame 2026-12-01: missing it caused over-reeling).
+    @inline(__always) static func isOverlap(_ p: (r: Int, g: Int, b: Int)) -> Bool {
+        isTeal(p) && p.g > p.b + 20 && p.g > 120
+    }
     @inline(__always) static func isGreen(_ p: (r: Int, g: Int, b: Int)) -> Bool {
         let dark = p.g > 90 && p.g > p.r + 30 && p.g > p.b + 40
         let bright = p.g > 170 && p.r < 150 && p.g > p.b + 50
@@ -101,7 +106,7 @@ public enum ReelBarDetector {
                 var z = 0, t = 0
                 for y in bandTop...bandBottom {
                     let p = img[x, y]
-                    if isZone(p) { z += 1 } else if isTeal(p) { t += 1 }
+                    if isOverlap(p) { z += 1; t += 1 } else if isZone(p) { z += 1 } else if isTeal(p) { t += 1 }
                 }
                 let n = bandBottom - bandTop + 1
                 if z * 2 > n { zoneCols.append(x) }

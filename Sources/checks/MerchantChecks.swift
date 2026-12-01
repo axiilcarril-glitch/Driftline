@@ -9,13 +9,13 @@ func merchantChecks(_ t: CheckRunner) {
         t.check("OCR typos", MerchantChat.arrivals(in: ["[Merchont]: Jester hos orrived on the islond."]) == [.jester])
         t.check("Rin ignored", MerchantChat.arrivals(in: ["[Merchant]: Rin has arrived on the island."]).isEmpty)
         t.check("unrelated chat ignored", MerchantChat.arrivals(in: ["[Tip]: Merchants appear periodically on the map."]).isEmpty)
+        let mari = "[Merchant]: Mari has arrived on the island.", jester = "[Merchant]: Jester has arrived on the island."
         var w = MerchantWatch()
-        let r = [w.shouldHandle(.mari, at: 0), w.shouldHandle(.mari, at: 60), w.shouldHandle(.jester, at: 600), w.shouldHandle(.mari, at: 901)]
-        t.check("after a merchant, nothing for 15 min (next merchant ≥ 15 min later)", r == [true, false, false, true], "\(r)")
-        var w2 = MerchantWatch()
-        _ = w2.shouldHandle(.mari, at: 0)
-        t.check("cooling down right after a merchant", w2.isCoolingDown(at: 100))
-        t.check("not cooling down 15 min later", !w2.isCoolingDown(at: 901))
+        _ = w.newArrivals(in: ["hi"], at: 0)
+        let r = [w.newArrivals(in: ["hi", mari], at: 20), w.newArrivals(in: ["hi", mari, jester], at: 600)]
+        t.check("after a merchant, nothing for 15 min (next merchant ≥ 15 min later)", r == [[.mari], []], "\(r)")
+        t.check("cooling down right after a merchant", w.isCoolingDown(at: 100))
+        t.check("not cooling down 15 min later", !w.isCoolingDown(at: 921))
     }
     t.run("merchant config") {
         let c = MerchantConfig()
@@ -101,7 +101,7 @@ func leaveTimerChecks(_ t: CheckRunner) {
         t.check("reads 'Leaves in 00m 55s'", MerchantChat.leavesIn(["Leoves in 00m 55s"]) == 55)
         t.check("reads '02m 15s'", MerchantChat.leavesIn(["Leaves in 02m 15s"]) == 135)
         var w = MerchantWatch()
-        _ = w.shouldHandle(.mari, at: 0)
+        _ = w.newArrivals(in: ["[Merchant]: Mari has arrived on the island."], at: 0)
         w.merchantLeaves(inSeconds: 150, at: 30)          // seen at t=30: leaves at t=180
         t.check("15 min counted from when the merchant leaves", w.isCoolingDown(at: 1000) && !w.isCoolingDown(at: 1081))
     }

@@ -7,6 +7,7 @@ public enum VisitObservation: Equatable, Sendable {
     case talkPrompt
     case dialog(open: CGPoint)
     case shop(ShopScreen, coins: Int?)
+    case noMerchant
 }
 
 public enum VisitCommand: Equatable, Sendable {
@@ -19,6 +20,7 @@ public enum VisitCommand: Equatable, Sendable {
     case wait(Int)
     case finished(String)
     case giveUp(String)
+    case noMerchant
 }
 
 /// One trip to a merchant: inventory → Items tab → search "mer" → Merchant Teleporter → Use →
@@ -66,6 +68,8 @@ public struct MerchantVisit: Sendable {
     }
 
     public mutating func next(_ obs: VisitObservation, nowMs: Int) -> VisitCommand {
+        // The game says no merchant is around: stop here and go back to fishing (owner, design §11.5).
+        if case .noMerchant = obs { return .noMerchant }
         if case .shop(let shop, let coins) = obs { return shopping(shop, coins: coins) }
         if case .dialog(let open) = obs { phase = .talking(waits: 0); return .click(open) }
         if case .talkPrompt = obs { phase = .talking(waits: 0); return .press(.e) }

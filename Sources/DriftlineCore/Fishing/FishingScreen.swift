@@ -70,3 +70,15 @@ extension FishingScreen {
     /// True when the fishing panel (in any state) is on screen, i.e. the character is at the spot.
     public var isAtFishingSpot: Bool { self != .unknown }
 }
+
+extension FishingScreenClassifier {
+    /// The "Exit" button of the waiting panel. The Merchant Controller doesn't work while fishing
+    /// (owner), so Driftline clicks it before teleporting. Only a short word counts ("Exit", or an
+    /// OCR misread such as "Еxi"), never a chat line that merely contains "exit".
+    public static func exitButton(texts: [TextBox]) -> CGPoint? {
+        texts.first { box in
+            let w = box.text.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "е", with: "e")
+            return w.count <= 5 && (w.hasPrefix("exi") || w == "exit")
+        }?.center
+    }
+}

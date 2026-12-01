@@ -88,12 +88,20 @@ final class FishingRunner {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
                     if model.config.merchants.goToMerchants, m == .mari {
+                        model.phase = "Leaving fishing to visit \(m.rawValue)"
+                        try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) }
                         model.phase = "Visiting \(m.rawValue)"
-                        let summary = try await merchants.visit(m, model: model)
-                        RunLog.log("visit: \(summary)")
-                        model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
-                        let back = try await merchants.returnToFishing(model: model) { [unowned self] in
-                            try await self.observe(withText: true).screen.isAtFishingSpot
+                        let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isAtFishingSpot }
+                        var back = true
+                        switch try await merchants.visit(m, model: model) {
+                        case .done(let summary):
+                            RunLog.log("visit: \(summary)")
+                            model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
+                            back = try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)
+                        case .noMerchant:
+                            // Nobody there: we haven't moved, so just fish again (walk back only if needed).
+                            RunLog.log("visit: no merchant there, back to fishing")
+                            if try await !isAtSpot() { back = try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) }
                         }
                         guard back else { model.stop(reason: "Couldn't find the fishing spot again after the merchant"); return }
                         fishing = FishingLoop(bitePoint: Self.reelClickPoint)

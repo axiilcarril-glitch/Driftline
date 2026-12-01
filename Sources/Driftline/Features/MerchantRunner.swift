@@ -26,7 +26,7 @@ final class MerchantRunner {
         lastPeek = Date()
         try InputPoster.shared.hover(atNormalized: Self.chatHover)
         try await Task.sleep(for: .milliseconds(450))
-        let texts = try await readText(in: Self.chatRegion).map(\.text)
+        let texts = MerchantChat.lines(try await readText(in: Self.chatRegion))
         try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45))
         let t = Date().timeIntervalSince(started)
         for m in watch.newArrivals(in: texts, at: t) {
@@ -38,8 +38,28 @@ final class MerchantRunner {
 
     // MARK: Visit
 
-    /// Teleports to the merchant, buys the wishlist and closes the shop. Returns a summary.
-    func visit(_ m: Merchant, model: AppModel) async throws -> String {
+    enum VisitResult { case done(String), noMerchant }
+
+    /// The Merchant Controller doesn't work while fishing (owner): click the panel's Exit first.
+    /// Returns once the waiting panel is gone (or after two tries).
+    func leaveFishing(observe: () async throws -> ScreenLook) async throws {
+        for _ in 0..<2 {
+            let look = try await observe()
+            guard case .waiting = look.screen, let exit = FishingScreenClassifier.exitButton(texts: look.boxes) else { return }
+            RunLog.log("merchant: leaving fishing (Exit)")
+            try await InputPoster.shared.click(atNormalized: exit)
+            try await Task.sleep(for: .milliseconds(1200))
+        }
+    }
+
+    /// Teleports to the merchant, buys the wishlist and closes the shop.
+    func visit(_ m: Merchant, model: AppModel) async throws -> VisitResult {
+        let r = try await runVisit(m, model: model)
+        if case .noMerchant = r { watch.noMerchant() } else { watch.visitDone() }
+        return r
+    }
+
+    private func runVisit(_ m: Merchant, model: AppModel) async throws -> VisitResult {
         let cfg = model.config.merchants
         var v = MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
         let t0 = Date()
@@ -63,12 +83,13 @@ final class MerchantRunner {
                 try await InputPoster.shared.click(atNormalized: purchase)
                 try await Task.sleep(for: .milliseconds(800))
             case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
-            case .finished(let s): model.sessionBought = v.bought; return s
-            case .giveUp(let r): model.sessionBought = v.bought; return r
+            case .finished(let s): model.sessionBought = v.bought; return .done(s)
+            case .giveUp(let r): model.sessionBought = v.bought; return .done(r)
+            case .noMerchant: model.sessionBought = v.bought; return .noMerchant
             }
         }
         model.sessionBought = v.bought
-        return "Visit took too long"
+        return .done("Visit took too long")
     }
 
     private func observeVisit() async throws -> VisitObservation {
