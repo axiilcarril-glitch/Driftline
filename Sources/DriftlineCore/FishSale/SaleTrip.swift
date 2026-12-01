@@ -148,7 +148,12 @@ public struct FishSaleTrip: Sendable {
     private var actions = 0
     public private(set) var sold: [String: Int] = [:]
 
-    public init(config: FishSaleConfig) { self.config = config }
+    private let route: FlargRoute?
+
+    public init(config: FishSaleConfig, builtIn: FlargRoute? = FlargRoute.builtIn) {
+        self.config = config
+        route = config.effectiveRoute(builtIn: builtIn)
+    }
 
     private var summary: String {
         let n = sold.values.reduce(0, +)
@@ -179,14 +184,17 @@ public struct FishSaleTrip: Sendable {
 
         case .spawning:
             // A recorded route is used for the first two tries, then the search walk.
-            if config.route != nil, tryNumber <= 2 { phase = .afterRoute(checks: -2) } else { phase = .walking(legs: 0) }
+            if route != nil, tryNumber <= 2 { phase = .afterRoute(checks: -2) } else { phase = .walking(legs: 0) }
             return .wait(3_000)
 
         case .afterRoute(let checks):
             if checks == -2 { phase = .afterRoute(checks: -1); return .alignCamera }
             if checks == -1 { phase = .afterRoute(checks: 0); return .followRoute }
             if case .talk = obs { phase = .talking(presses: 1, since: nowMs); return .press(.e) }
-            if checks < 4 { phase = .afterRoute(checks: checks + 1); return .wait(500) }
+            // Route over and no Talk yet: look once, then a few short steps forward (a slower walker
+            // than the one who recorded the route stops a little short).
+            if checks == 0 { phase = .afterRoute(checks: 1); return .wait(500) }
+            if checks <= 4 { phase = .afterRoute(checks: checks + 1); return .walk(ms: 500, turn: nil, turnMs: 0) }
             guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }
             phase = .start
             return .wait(300)

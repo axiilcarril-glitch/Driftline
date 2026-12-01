@@ -107,15 +107,31 @@ final class RouteRecording {
         return false
     }
 
-    /// Replays a recorded route (sale trips). Every key is released at the end, whatever happens.
-    static func play(_ route: FlargRoute) async throws {
+    /// Replays a recorded route (sale trips). A watcher reads the screen meanwhile and the replay stops
+    /// as soon as "Captain Flarg · Talk" shows (a faster walker arrives early). Every key is released
+    /// at the end, whatever happens. Returns true if Talk was seen.
+    static func play(_ route: FlargRoute, reader: MerchantRunner) async throws -> Bool {
+        final class Flag { var talk = false }
+        let flag = Flag()
+        let watcher = Task { @MainActor in
+            while !Task.isCancelled && !flag.talk {
+                if let boxes = try? await reader.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)),
+                   case .talk = SaleScreenReader.read(boxes) { flag.talk = true }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
         let t0 = Date()
-        defer { InputPoster.shared.releaseAll() }
+        defer { watcher.cancel(); InputPoster.shared.releaseAll() }
         for step in route.steps {
-            let wait = Double(step.atMs) / 1000 - Date().timeIntervalSince(t0)
-            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+            while true {
+                if flag.talk { RunLog.log("route: Talk seen, stopping early"); return true }
+                let wait = Double(step.atMs) / 1000 - Date().timeIntervalSince(t0)
+                if wait <= 0 { break }
+                try await Task.sleep(for: .milliseconds(Int(min(0.05, wait) * 1000) + 1))
+            }
             try Task.checkCancellation()
             if step.down { try InputPoster.shared.down(step.key) } else { InputPoster.shared.up(step.key) }
         }
+        return flag.talk
     }
 }

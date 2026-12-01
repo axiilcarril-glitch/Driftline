@@ -159,3 +159,29 @@ func portalChecks(_ t: CheckRunner) {
         t.check("portal not in view: keep turning to find it", CameraAim.step(portalX: nil).map { $0.key == .right && $0.ms >= 100 } ?? false)
     }
 }
+
+/// Owner (2026-12-01): one route recorded by the owner, shipped to every user. Walk speeds differ
+/// (speed potions, gears): faster players stop as soon as "Talk" shows (app side); slower ones
+/// get a few short steps forward after the route.
+@MainActor
+func builtInRouteChecks(_ t: CheckRunner) {
+    t.run("built-in route") {
+        let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 8000)], durationMs: 8000)
+        var cfg = FishSaleConfig()
+        cfg.route = nil
+        t.check("no own route: the built-in one is used", cfg.effectiveRoute(builtIn: shipped) == shipped)
+        let own = FlargRoute(steps: [RouteStep(key: .d, down: true, atMs: 0), RouteStep(key: .d, down: false, atMs: 100)], durationMs: 100)
+        cfg.route = own
+        t.check("an own route wins over the built-in one", cfg.effectiveRoute(builtIn: shipped) == own)
+        cfg.route = nil
+        t.check("neither: search walk", cfg.effectiveRoute(builtIn: nil) == nil)
+
+        var v = FishSaleTrip(config: cfg, builtIn: shipped)
+        _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = v.next(.nothing, nowMs: 800)
+        t.check("built-in route: align, then follow", v.next(.nothing, nowMs: 4000) == .alignCamera && v.next(.nothing, nowMs: 5000) == .followRoute)
+        t.check("route over, no Talk yet: look once", v.next(.nothing, nowMs: 9000) == .wait(500))
+        let step = v.next(.nothing, nowMs: 9500)
+        t.check("then short steps forward (slower walkers)", step == .walk(ms: 500, turn: nil, turnMs: 0), "\(step)")
+        t.check("Talk appears: E", v.next(.talk, nowMs: 10_200) == .press(.e))
+    }
+}

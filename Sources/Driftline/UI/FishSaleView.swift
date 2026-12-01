@@ -23,6 +23,8 @@ struct FishSaleView: View {
             Section("Route to Captain Flarg") {
                 if let r = model.config.fishSale.route {
                     Text("Recorded: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s, \(r.presses) key presses. Sale trips replay it.")
+                } else if FlargRoute.builtIn != nil {
+                    Text("Using Driftline's built-in route. Record your own only if it doesn't work for you.").foregroundStyle(.secondary)
                 } else {
                     Text("Not recorded: Driftline walks straight from the spawn and searches for Captain Flarg.").foregroundStyle(.secondary)
                 }
