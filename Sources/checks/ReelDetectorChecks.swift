@@ -99,3 +99,26 @@ func overlapChecks(_ t: CheckRunner) {
         t.check("line near the end of the box: no click", a == ReelAction.none, "\(String(describing: a))")
     }
 }
+
+/// Owner (2026-12-01): "the colour of the ground/sky depending on the biome is influencing the
+/// fishing". Lost fish today: the line over a red box turns mauve (neither box nor line), and a
+/// darker green box was taken for the line itself.
+@MainActor
+func boxColourChecks(_ t: CheckRunner) {
+    t.run("box colours (red overlap, dark green box)") {
+        let a = ReelBarDetector.read(Fixtures.load("live-red-overlap"))
+        t.check("red: box ~0.405–0.468 (mauve overlap counts as box)", a.map { abs($0.zoneStart - 0.405) < 0.01 && abs($0.zoneEnd - 0.468) < 0.01 } ?? false, "\(String(describing: a))")
+        t.check("red: line ~0.46, inside the box", a.map { abs($0.marker - 0.46) < 0.01 && $0.markerInZone } ?? false, "\(String(describing: a))")
+        let b = ReelBarDetector.read(Fixtures.load("live-dark-green"))
+        t.check("dark green: box ~0.53–0.595", b.map { abs($0.zoneStart - 0.53) < 0.01 && abs($0.zoneEnd - 0.595) < 0.01 } ?? false, "\(String(describing: b))")
+        t.check("dark green: line ~0.424, behind the box", b.map { abs($0.marker - 0.424) < 0.01 && !$0.markerInZone } ?? false, "\(String(describing: b))")
+        // Dark starry sky: the line looks bluer than usual, the box is navy blue (half hidden by the digits).
+        let c = ReelBarDetector.read(Fixtures.load("live-night-navy"))
+        t.check("night: box ends ~0.548", c.map { abs($0.zoneEnd - 0.548) < 0.01 && $0.zoneStart > 0.475 && $0.zoneStart < 0.515 } ?? false, "\(String(describing: c))")
+        t.check("night: line ~0.395, behind the box", c.map { abs($0.marker - 0.395) < 0.01 && !$0.markerInZone } ?? false, "\(String(describing: c))")
+        // Line over a blue box: only a slightly different blue (98,181,191 → 97,175,214).
+        let d = ReelBarDetector.read(Fixtures.load("live-blue-overlap"))
+        t.check("blue: box ~0.429–0.486", d.map { abs($0.zoneStart - 0.429) < 0.01 && abs($0.zoneEnd - 0.486) < 0.01 } ?? false, "\(String(describing: d))")
+        t.check("blue: line ~0.482, inside the box", d.map { abs($0.marker - 0.482) < 0.01 && $0.markerInZone } ?? false, "\(String(describing: d))")
+    }
+}

@@ -25,12 +25,9 @@ public enum ReelBarDetector {
         let hi = max(p.r, p.g, p.b), lo = min(p.r, p.g, p.b)
         guard hi > 60, hi - lo > 35, p.r == lo else { return false }        // red is the smallest channel
         // Hue between green-cyan and blue-cyan: g and b both well above r and close to each other.
-        return Double(min(p.g, p.b)) >= Double(max(p.g, p.b)) * 0.72
-    }
-    /// Where the teal line covers a green box the two blend into mint (~110,199,162): green above
-    /// blue. It is both line and box (owner's frame 2026-12-01: missing it caused over-reeling).
-    @inline(__always) static func isOverlap(_ p: (r: Int, g: Int, b: Int)) -> Bool {
-        isTeal(p) && p.g > p.b + 20 && p.g > 120
+        // Blue at least about as strong as green: a green box (even a dark one) or the mint where the
+        // line covers a green box is box, not line (owner's frames 2026-12-01).
+        return Double(min(p.g, p.b)) >= Double(max(p.g, p.b)) * 0.72 && p.b >= p.g - 8
     }
     @inline(__always) static func isGreen(_ p: (r: Int, g: Int, b: Int)) -> Bool {
         let dark = p.g > 90 && p.g > p.r + 30 && p.g > p.b + 40
@@ -64,7 +61,37 @@ public enum ReelBarDetector {
     /// any clearly coloured pixel that isn't the teal line fill.
     @inline(__always) static func isZone(_ p: (r: Int, g: Int, b: Int)) -> Bool {
         let hi = max(p.r, p.g, p.b), lo = min(p.r, p.g, p.b)
-        return hi > 80 && hi - lo > 45 && !isTeal(p)
+        // Also the faded mix where the line covers the box (mauve over red, mint over green): less
+        // saturated, but still tinted and not white like the timer digits.
+        return hi > 80 && !isTeal(p) && (hi - lo > 45 || (hi - lo >= 15 && hi < 200))
+    }
+
+    /// Hue of a clearly coloured pixel: channels minus the smallest, over the spread. Lighter or darker
+    /// shading (biome lighting, white digits blended in) keeps the hue; nil for black, grey and white.
+    @inline(__always) static func hue(_ p: (r: Int, g: Int, b: Int)) -> (Double, Double, Double)? {
+        let hi = max(p.r, p.g, p.b), lo = min(p.r, p.g, p.b), c = Double(hi - lo)
+        guard hi > 60, hi - lo > 25 else { return nil }
+        return (Double(p.r - lo) / c, Double(p.g - lo) / c, Double(p.b - lo) / c)
+    }
+    @inline(__always) static func hueDistance(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Double {
+        max(abs(a.0 - b.0), abs(a.1 - b.1), abs(a.2 - b.2))
+    }
+
+    /// The line's own colour in this frame, from the bar's left edge (the fill always starts there).
+    /// The biome's lighting tints it (bluer at night), so it is measured each time. nil when the
+    /// fill is too short to see or the left edge isn't line-coloured.
+    static func lineHue(_ img: RGBAImage, barLeft: Int, rows: ClosedRange<Int>, width: Int) -> (Double, Double, Double)? {
+        var sum = (0.0, 0.0, 0.0), n = 0, total = 0
+        for x in (barLeft + 2)...(barLeft + 2 + width) {
+            for y in rows {
+                total += 1
+                let p = img[x, y]
+                guard p.r == min(p.r, p.g, p.b), let h = hue(p) else { continue }   // cyan family: red is the smallest
+                sum.0 += h.0; sum.1 += h.1; sum.2 += h.2; n += 1
+            }
+        }
+        guard n * 3 > total * 2 else { return nil }
+        return (sum.0 / Double(n), sum.1 / Double(n), sum.2 / Double(n))
     }
 
     /// A horizontal light-grey line (bar frames): row y, from x0 to x1.
@@ -102,11 +129,17 @@ public enum ReelBarDetector {
             let bandTop = max(top + 2, midY - barH / 4), bandBottom = min(bottom - 2, midY + barH / 4)
             guard bandBottom >= bandTop else { continue }
             var zoneCols: [Int] = [], tealCols: [Int] = []
+            // Line = the hue found at the left edge; box = any other clear hue, including the mix where
+            // the line covers the box (mint, mauve, a slightly different blue: owner's frames 2026-12-01).
+            let base = lineHue(img, barLeft: barLeft, rows: bandTop...bandBottom, width: max(3, barH / 2))
             for x in barLeft...barRight {
                 var z = 0, t = 0
                 for y in bandTop...bandBottom {
                     let p = img[x, y]
-                    if isOverlap(p) { z += 1; t += 1 } else if isZone(p) { z += 1 } else if isTeal(p) { t += 1 }
+                    if let base {
+                        guard let h = hue(p) else { continue }
+                        if hueDistance(h, base) <= 0.1 { t += 1 } else { z += 1 }
+                    } else if isZone(p) { z += 1 } else if isTeal(p) { t += 1 }
                 }
                 let n = bandBottom - bandTop + 1
                 if z * 2 > n { zoneCols.append(x) }
