@@ -85,7 +85,15 @@ final class MerchantRunner {
             case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
             case .finished(let s): model.sessionBought = v.bought; return .done(s)
             case .giveUp(let r): model.sessionBought = v.bought; return .done(r)
-            case .noMerchant: model.sessionBought = v.bought; return .noMerchant
+            case .noMerchant:
+                model.sessionBought = v.bought
+                // The inventory stays open behind the warning: close it before fishing again.
+                let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                if let x = InventoryReader.closeButton(boxes) {
+                    try await InputPoster.shared.click(atNormalized: x)
+                    try await Task.sleep(for: .milliseconds(600))
+                }
+                return .noMerchant
             }
         }
         model.sessionBought = v.bought
@@ -98,6 +106,7 @@ final class MerchantRunner {
             watch.merchantLeaves(inSeconds: left, at: Date().timeIntervalSince(started))
         }
         func box(_ f: (String) -> Bool) -> TextBox? { boxes.first { f($0.text.lowercased()) } }
+        if MerchantChat.isNoMerchantWarning(boxes) { return .noMerchant }
         if let shop = ShopReader.read(boxes) { return .shop(shop, coins: HUD.coins(texts: boxes)) }
         if let open = DialogReader.openButton(boxes) { return .dialog(open: open) }
         if box({ $0 == "talk" }) != nil { return .talkPrompt }

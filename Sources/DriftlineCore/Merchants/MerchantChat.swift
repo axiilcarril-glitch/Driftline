@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum Merchant: String, Codable, CaseIterable, Sendable {
@@ -87,5 +88,27 @@ extension MerchantChat {
     /// Chat text in reading order: top to bottom (the newest message is the last one).
     public static func lines(_ boxes: [TextBox]) -> [String] {
         boxes.sorted { abs($0.rect.midY - $1.rect.midY) > 0.004 ? $0.rect.midY < $1.rect.midY : $0.rect.minX < $1.rect.minX }.map(\.text)
+    }
+}
+
+extension MerchantChat {
+    /// The game's warning after using the Merchant Teleporter with nobody around (owner's screenshot):
+    /// "There's no merchant spawned. (Event merchant is not counted)". OCR reads "a" as "o" and
+    /// mangles "spawned" ("soowned"), so look for "no merchant" with letters only, o and a folded.
+    public static func isNoMerchantWarning(_ boxes: [TextBox]) -> Bool {
+        boxes.contains { $0.text.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter }.contains("namerchant") }
+    }
+}
+
+public enum InventoryReader {
+    /// The inventory's close cross. OCR often misses the lone "X", so it is placed from the
+    /// "Inventory" title: same row, ~3 title-widths to the right (measured on the owner's screenshot).
+    public static func closeButton(_ boxes: [TextBox]) -> CGPoint? {
+        guard let title = boxes.first(where: { $0.text.trimmingCharacters(in: .whitespaces).lowercased() == "inventory" }) else { return nil }
+        if let x = boxes.first(where: { $0.text.trimmingCharacters(in: .whitespaces).lowercased() == "x"
+                                        && abs($0.rect.midY - title.rect.midY) < title.rect.height && $0.rect.midX > title.rect.maxX }) {
+            return x.center
+        }
+        return CGPoint(x: title.rect.midX + title.rect.width * 3.04, y: title.rect.midY)
     }
 }
