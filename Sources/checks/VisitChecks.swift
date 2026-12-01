@@ -1,0 +1,59 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+@MainActor
+func visitChecks(_ t: CheckRunner) {
+    t.run("merchant visit") {
+        let p = CGPoint(x: 0.5, y: 0.5)
+        let wish = [WishItem(name: "Lucky Potion", max: false, amount: 3)]
+        var v = MerchantVisit(wishlist: wish, bought: [:], minCoins: 0)
+        t.check("starts by opening the inventory", v.next(.nothing, nowMs: 0) == .openInventory)
+        let gears = VisitObservation.inventory(itemsTab: CGPoint(x: 0.6, y: 0.2), searchField: nil, teleporter: nil, useButton: nil, itemsActive: false)
+        t.check("opens on Gears: click Items first", v.next(gears, nowMs: 500) == .click(CGPoint(x: 0.6, y: 0.2)))
+        let items = VisitObservation.inventory(itemsTab: nil, searchField: CGPoint(x: 0.7, y: 0.25), teleporter: nil, useButton: nil, itemsActive: true)
+        t.check("then click the search field", v.next(items, nowMs: 1000) == .click(CGPoint(x: 0.7, y: 0.25)))
+        t.check("and type 'mer'", v.next(items, nowMs: 1300) == .type([.m, .e, .r]))
+        let tile = VisitObservation.inventory(itemsTab: nil, searchField: nil, teleporter: CGPoint(x: 0.66, y: 0.35), useButton: nil, itemsActive: true)
+        t.check("click the teleporter tile", v.next(tile, nowMs: 1800) == .click(CGPoint(x: 0.66, y: 0.35)))
+        let use = VisitObservation.inventory(itemsTab: nil, searchField: nil, teleporter: nil, useButton: CGPoint(x: 0.52, y: 0.4), itemsActive: true)
+        t.check("click Use", v.next(use, nowMs: 2200) == .click(CGPoint(x: 0.52, y: 0.4)))
+        t.check("wait for the teleport", v.next(.nothing, nowMs: 2300) == .wait(2500))
+        // Camera facing away: turn until "Talk" shows (owner).
+        t.check("no Talk: turn the camera", v.next(.nothing, nowMs: 5000) == .turnCamera(.right, ms: 150))
+        t.check("Talk seen: press E", v.next(.talkPrompt, nowMs: 5300) == .press(.e))
+        t.check("dialog: click Open", v.next(.dialog(open: p), nowMs: 6000) == .click(p))
+
+        // Shop: Lucky Potion selected, stock 25, 1,000 coins, coins plenty → buy 3.
+        let slots = ["Lucky Potion", "Fortune Spoid I", "Mixed Potion", "Speed Potion", "Lucky Potion"].enumerated().map {
+            TextBox(text: $1, rect: CGRect(x: 0.3 + Double($0) * 0.1, y: 0.8, width: 0.08, height: 0.03)) }
+        let shop = ShopScreen(merchant: .mari, selected: "Lucky Potion", stockLeft: 25, unitPrice: 1000, slots: slots,
+                              purchase: CGPoint(x: 0.4, y: 0.75), quantityField: CGPoint(x: 0.35, y: 0.7), close: CGPoint(x: 0.9, y: 0.2))
+        let a = v.next(.shop(shop, coins: 100_000), nowMs: 7000)
+        t.check("selects the first wanted slot", a == .click(slots[0].center), "\(a)")
+        let b = v.next(.shop(shop, coins: 100_000), nowMs: 7400)
+        t.check("buys 3 (the wish)", b == .buy(quantityField: CGPoint(x: 0.35, y: 0.7), quantity: 3, purchase: CGPoint(x: 0.4, y: 0.75)), "\(b)")
+        var c = v.next(.shop(shop, coins: 97_000), nowMs: 8000)
+        if case .click(let q) = c, q == slots[4].center { c = v.next(.shop(shop, coins: 97_000), nowMs: 8400) }
+        t.check("second Lucky Potion slot: wish already met → close", c == .click(CGPoint(x: 0.9, y: 0.2)), "\(c)")
+        let d = v.next(.nothing, nowMs: 9000)
+        t.check("finished with a summary", { if case .finished(let s) = d { s.contains("3") && s.contains("Lucky Potion") } else { false } }(), "\(d)")
+        t.check("session counts updated", v.bought["Lucky Potion"] == 3)
+
+        // Never finds Talk: one full turn then teleport again; after 3 tries give up.
+        var g = MerchantVisit(wishlist: wish, bought: [:], minCoins: 0)
+        var last = VisitCommand.wait(0), steps = 0
+        while steps < 500 {
+            let obs: VisitObservation
+            switch last {
+            case .openInventory: obs = tile
+            case .click(let q) where q == CGPoint(x: 0.66, y: 0.35): obs = use
+            default: obs = .nothing
+            }
+            last = g.next(obs, nowMs: steps * 400)
+            if case .giveUp = last { break }
+            steps += 1
+        }
+        t.check("no Talk after 3 teleports: give up", { if case .giveUp = last { true } else { false } }(), "\(last) after \(steps)")
+    }
+}

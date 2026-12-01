@@ -31,6 +31,12 @@ public struct ShopScreen: Equatable, Sendable {
     public var purchase: CGPoint?
     public var quantityField: CGPoint?
     public var close: CGPoint?
+
+    public init(merchant: Merchant, selected: String, stockLeft: Int?, unitPrice: Int?, slots: [TextBox],
+                purchase: CGPoint?, quantityField: CGPoint?, close: CGPoint?) {
+        self.merchant = merchant; self.selected = selected; self.stockLeft = stockLeft; self.unitPrice = unitPrice
+        self.slots = slots; self.purchase = purchase; self.quantityField = quantityField; self.close = close
+    }
 }
 
 /// Reads "<Name>'s Shop" from OCR boxes (normalized, top-left origin).
