@@ -368,3 +368,18 @@ func foldCollisionChecks(_ t: CheckRunner) {
         }
     }
 }
+
+/// Owner 19:01: "Sell AlI" (capital i) wasn't taken for Sell All, the shop looked unreadable, the sale stopped.
+@MainActor
+func sellAllSpellingChecks(_ t: CheckRunner) {
+    t.run("Sell All read in its OCR spellings") {
+        for s in ["Sell All", "Sell AlI", "Sell Al", "SellAll", "Sel All", "Sell Ali", "Sell AIl"] {
+            let boxes = [TextBox(text: s, rect: CGRect(x: 0.31, y: 0.74, width: 0.07, height: 0.03)),
+                         TextBox(text: "Rosefin", rect: CGRect(x: 0.40, y: 0.43, width: 0.06, height: 0.02))]
+            if case .shop = SaleScreenReader.read(boxes) { t.check("'\(s)'", true) } else { t.check("'\(s)'", false) }
+        }
+        for s in ["Sell", "Sell Fish", "Sells for 10"] {
+            t.check("'\(s)' is not Sell All", !SaleScreenReader.isSellAll(s))
+        }
+    }
+}

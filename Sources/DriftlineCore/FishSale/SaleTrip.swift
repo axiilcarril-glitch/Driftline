@@ -40,6 +40,14 @@ public enum SaleScreenReader {
     static func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
     static func word(_ b: TextBox) -> String { fold(b.text) }
 
+    /// "Sell All" and how OCR writes it: "Sell AlI", "Sell Al", "Sel All", "Sell AIl" (owner 19:01).
+    public static func isSellAll(_ text: String) -> Bool {
+        let w = fold(text)
+        guard w.hasPrefix("sel") else { return false }
+        let rest = w.dropFirst(3).filter { $0 != "l" && $0 != "i" }
+        return rest == "a"
+    }
+
     public static func read(_ boxes: [TextBox]) -> SaleObservation {
         if boxes.contains(where: { word($0).contains("respawnyaurcharacter") }),
            let b = boxes.first(where: { word($0) == "respawn" }) { return .respawnPrompt(b.center) }
@@ -58,7 +66,7 @@ public enum SaleScreenReader {
             }
         }
 
-        if let sellAll = boxes.first(where: { ["sellall", "sellal", "seliall", "selall"].contains(word($0)) }) { return .shop(shop(boxes, sellAll: sellAll)) }
+        if let sellAll = boxes.first(where: { isSellAll($0.text) }) { return .shop(shop(boxes, sellAll: sellAll)) }
 
         if boxes.contains(where: { word($0).contains("fishingshap") }) { return .shopOpen }
 
@@ -103,7 +111,7 @@ public enum SaleScreenReader {
         let gridMinY = (sellTab?.rect.maxY ?? sellAll.rect.minY - 0.42) + 0.01
         let gridMaxY = sellAll.rect.maxY + 0.08
         // UI words, and Flarg's own "Captain Flarg · Talk" label showing through behind an emptied grid.
-        let ui = ["sell", "buy", "sellall", "sellal", "talk", "captainflarg", "captainflargtalk"]
+        let ui = ["sell", "buy", "sellall", "sellal", "sellali", "talk", "captainflarg", "captainflargtalk"]
         let inGrid = boxes.filter { b in
             b.rect.minX >= gridMinX && b.rect.maxX <= gridMaxX && b.rect.midY > gridMinY && b.rect.midY < gridMaxY
                 && !ui.contains(word(b)) && word(b).count >= 3
