@@ -60,6 +60,18 @@ extension FishingScreenClassifier {
         let titles = ["Fish Caught", "Fish Cought", "Fishing Failed", "Fishing Foiled"]
         guard let t = texts.first(where: { box in titles.contains { box.text.range(of: $0, options: .caseInsensitive) != nil } })
         else { return nil }
+        // The cross read on its own, on the title's row and just right of it: click it directly.
+        if let x = texts.first(where: { b in ["x", "×", "✕"].contains(b.text.trimmingCharacters(in: .whitespaces).lowercased())
+                                         && b.rect.minX >= t.rect.maxX - 0.005 && b.rect.minX - t.rect.maxX < t.rect.width * 0.5
+                                         && abs(b.rect.midY - t.rect.midY) < t.rect.height * 1.5 }) {
+            return x.center
+        }
+        // OCR may read the title together with its cross ("Fish Cought...? x"): the cross is then the
+        // top-right corner of that box (owner's screenshot 2026-12-01 12:29).
+        let raw = t.text.trimmingCharacters(in: .whitespaces).lowercased()
+        if raw.hasSuffix("x") || raw.hasSuffix("×") {
+            return CGPoint(x: t.rect.maxX - t.rect.height * 0.17, y: t.rect.minY + t.rect.height * 0.24)
+        }
         // The cross sits at the window's top-right corner: ~0.6 title-widths right of the title's
         // centre, slightly above it (measured on both the "caught" and the "failed" windows).
         return CGPoint(x: t.rect.midX + t.rect.width * 0.6, y: t.rect.midY - t.rect.height * 0.55)

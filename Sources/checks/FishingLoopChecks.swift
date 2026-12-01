@@ -89,3 +89,20 @@ func failedResultChecks(_ t: CheckRunner) {
         t.check("failed: close it, no catch counted, then cast again", a == .click(close) && b == .wait(300) && c == .click(CGPoint(x: 0.43, y: 0.78)), "\(a) \(b) \(c)")
     }
 }
+
+/// Owner (2026-12-01 12:29): stuck on "Fish Caught...?" — OCR read the title together with its cross
+/// ("Fish Cought...? x"), so the cross was placed a title-width too far right (6 clicks in the void).
+@MainActor
+func mergedCrossChecks(_ t: CheckRunner) {
+    t.run("result title read together with its cross") {
+        let title = TextBox(text: "Fish Caught...?", rect: CGRect(x: 0.42, y: 0.30, width: 0.16, height: 0.03))
+        let cross = TextBox(text: "×", rect: CGRect(x: 0.585, y: 0.295, width: 0.012, height: 0.02))
+        let c = FishingScreenClassifier.closeButton(texts: [title, cross])
+        t.check("a cross read on its own next to the title is clicked directly", c == cross.center, "\(String(describing: c))")
+        let live = try TextReader.read(Fixtures.cgImage("result-title-with-x"))
+        let q = FishingScreenClassifier.closeButton(texts: live)
+        // The cross on the owner's screenshot: (1185, 355) of 2000 × 1157.
+        t.check("owner's screenshot: click lands on the cross", q.map { abs($0.x - 0.5925) < 0.012 && abs($0.y - 0.307) < 0.015 } ?? false,
+                "\(String(describing: q)) \(live.map { "\($0.text)@\(String(format: "%.3f,%.3f %.3fx%.3f", $0.rect.minX, $0.rect.minY, $0.rect.width, $0.rect.height))" })")
+    }
+}
