@@ -114,3 +114,13 @@ Per attempt:
   fishing steps (and right after each reel).
 - **Rin:** shown in the Merchants tab as *Work in progress*.
 - **Chat hover restored (owner, supersedes the no-hover rule):** hover the chat every 20 s while waiting for a bite.
+
+## 11. To do next session (owner notes, 2026-12-01 night)
+1. **The Merchant Controller can't be used while actively fishing.** Before teleporting, leave the
+   fishing state (e.g. click **Exit** on the waiting panel, or only go when the cast prompt shows).
+2. **Checking rhythm:** from Start, check the chat every **20 s until a merchant appears**; then pause
+   **15 min counted from the merchant's departure** (Leaves-in timer), then resume 20 s checks.
+3. **Starting point in the chat:** at Start, remember the **last chat message** as the starting point
+   and ignore everything before it — **except** if that last message *is* a merchant announcement:
+   then the merchant is here now → go (teleport).
+Later: biome-based automatic potion use.
