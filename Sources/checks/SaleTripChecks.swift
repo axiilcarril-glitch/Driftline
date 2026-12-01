@@ -195,21 +195,34 @@ func cameraAimerChecks(_ t: CheckRunner) {
         func simulate(start: Double, perMs: Double, hiddenSteps: Int = 0) -> (centred: Bool, steps: Int, final: Double) {
             var x = start, aimer = CameraAimer(), steps = 0
             while steps < 40 {
-                let seen: Double? = steps < hiddenSteps ? nil : x
+                // The character stands in the middle of the screen and hides the portal there (owner 14:30),
+                // and the portal is out of view beyond the edges.
+                let hiddenByCharacter = x > 0.40 && x < 0.60
+                let seen: Double? = steps < hiddenSteps || hiddenByCharacter || x < 0 || x > 1 ? nil : x
                 switch aimer.next(portalX: seen) {
                 case .done(let ok): return (ok, steps, x)
-                case .turn(let key, let ms): x += (key == .right ? -1 : 1) * perMs * Double(ms)
+                case .turn(let key, let ms):
+                    x += (key == .right ? -1 : 1) * perMs * Double(ms)
+                    // A full camera turn is about 5 screen widths: keep turning and the portal comes back.
+                    x = (x.truncatingRemainder(dividingBy: 5) + 5).truncatingRemainder(dividingBy: 5)
+                    if x > 4.5 { x -= 5 }
                 }
                 steps += 1
             }
             return (false, steps, x)
         }
         let fast = simulate(start: 0.1, perMs: 0.0045)        // 200 ms would swing 0.9 of the screen
-        t.check("fast camera: centred, no endless ping-pong", fast.centred && abs(fast.final - 0.5) <= CameraAimer.tolerance && fast.steps < 20, "\(fast)")
+        t.check("fast camera: centred, no endless ping-pong", fast.centred && abs(fast.final - CameraAimer.target) <= CameraAimer.tolerance && fast.steps < 20, "\(fast)")
         let slow = simulate(start: 0.92, perMs: 0.0008)
-        t.check("slow camera: centred", slow.centred && abs(slow.final - 0.5) <= CameraAimer.tolerance && slow.steps < 25, "\(slow)")
+        t.check("slow camera: centred", slow.centred && abs(slow.final - CameraAimer.target) <= CameraAimer.tolerance && slow.steps < 25, "\(slow)")
         let hidden = simulate(start: 0.2, perMs: 0.002, hiddenSteps: 3)
-        t.check("portal out of view first: found, then centred", hidden.centred && abs(hidden.final - 0.5) <= CameraAimer.tolerance, "\(hidden)")
+        t.check("portal out of view first: found, then centred", hidden.centred && abs(hidden.final - CameraAimer.target) <= CameraAimer.tolerance, "\(hidden)")
+        t.check("the target is clear of the character (left quarter)", CameraAimer.target < 0.35)
+        // Owner's log 14:30: the portal at 0.33 vanished behind the character after a turn left.
+        let behind = simulate(start: 0.26, perMs: 0.0015)
+        t.check("portal passing behind the character: comes back, then settles on the target", behind.centred && abs(behind.final - CameraAimer.target) <= CameraAimer.tolerance, "\(behind)")
+        let fromRight = simulate(start: 0.85, perMs: 0.003)
+        t.check("from the right, across the character: settles on the target", fromRight.centred && abs(fromRight.final - CameraAimer.target) <= CameraAimer.tolerance, "\(fromRight)")
         var never = CameraAimer(), r: CameraAimer.Step = .turn(.right, 0)
         for _ in 0..<40 { r = never.next(portalX: nil); if case .done = r { break } }
         t.check("portal never seen: gives up", r == .done(centred: false), "\(r)")
