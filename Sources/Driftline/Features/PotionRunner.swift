@@ -31,12 +31,12 @@ final class PotionRunner {
                 try await InputPoster.shared.click(atNormalized: p)
                 try await Task.sleep(for: .milliseconds(250))
                 for _ in 0..<25 { try await InputPoster.shared.press(.delete, holdMs: 25) }
-                for k in GameKey.letters(word) ?? [] { try await InputPoster.shared.press(k, holdMs: 40); try await Task.sleep(for: .milliseconds(50)) }
+                try await InputPoster.shared.typeText(word)
                 try await Task.sleep(for: .milliseconds(900))
             case .use(let quantity, let use):
                 try await InputPoster.shared.click(atNormalized: quantity)
                 for _ in 0..<6 { try await InputPoster.shared.press(.delete, holdMs: 30) }
-                try await InputPoster.shared.press(.d1, holdMs: 40)
+                try await InputPoster.shared.typeText("1")
                 try await Task.sleep(for: .milliseconds(200))
                 try await InputPoster.shared.click(atNormalized: use)
                 try await Task.sleep(for: .milliseconds(1200))

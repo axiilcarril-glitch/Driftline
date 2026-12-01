@@ -1,10 +1,29 @@
 import Foundation
 
 /// Every potion name, as the game writes it (bloxodes list read 2026-12-01, plus the owner's Miracle rose).
-/// The three Godly Potions (Zeus, Poseidon, Hades) all show as "Godly Potion" in game (owner's screenshot).
+/// Godlike Potion and the three Godly Potions are different potions (owner, 2026-12-01; wiki names).
+/// The Godly versions all show as "Godly Potion" on their tile (owner's screenshot): their description tells
+/// them apart ([Lord of the Sky] Zeus, [Lord of the Sea] Poseidon, [Lord of the Hell] Hades).
 public enum PotionCatalog {
-    public static let owners = ["Oblivion Potion", "Heavenly Potion", "Godly Potion", "Potion of Bound",
-                                "Miracle Rose", "Warp Potion", "Transcendent Potion"]
+    public static let owners = ["Oblivion Potion", "Heavenly Potion", "Godlike Potion",
+                                "Godly Potion (Zeus)", "Godly Potion (Poseidon)", "Godly Potion (Hades)",
+                                "Potion of Bound", "Miracle Rose", "Warp Potion", "Transcendent Potion"]
+
+    /// Words the selected item's description must contain, for potions that share a tile name.
+    static let versionText = ["Godly Potion (Zeus)": "lordofthesky", "Godly Potion (Poseidon)": "lordofthesea",
+                              "Godly Potion (Hades)": "lordofthehell"]
+
+    /// The name written on the tile: "Godly Potion (Zeus)" → "Godly Potion".
+    public static func tileName(_ name: String) -> String {
+        guard let i = name.firstIndex(of: "(") else { return name }
+        return name[..<i].trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Whether the selected item's description is this potion's version (always true without versions).
+    public static func isVersion(_ name: String, description: String) -> Bool {
+        guard let key = versionText[name] else { return true }
+        return description.lowercased().filter { $0.isLetter }.contains(key)
+    }
 
     public static let others = [
         "Heavenly Potion I", "Popping Potion", "Potion of the Dune", "Red Moon Potion I", "Red Moon Potion II",
@@ -23,7 +42,7 @@ public enum PotionCatalog {
     /// (one word: no space, so a missed click on the search bar can't make the character jump).
     public static func searchWord(_ name: String) -> String {
         let skip: Set<String> = ["potion", "of", "the", "i", "ii", "iii", "l", "xl"]
-        let words = name.lowercased().split(separator: " ").map(String.init).filter { !skip.contains($0) }
+        let words = tileName(name).lowercased().split(separator: " ").map(String.init).filter { !skip.contains($0) }
         return words.max { $0.count < $1.count }?.filter { $0.isLetter } ?? name.lowercased().filter { $0.isLetter }
     }
 

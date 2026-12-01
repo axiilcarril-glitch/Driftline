@@ -138,8 +138,8 @@ public enum PotionCommand: Equatable, Sendable {
 public struct PotionPopper: Sendable {
     enum Step: Sendable {
         case searching(misses: Int)
-        case selecting(clicks: Int, before: String)
-        case using(count: Int, misses: Int)
+        case selecting(tile: Int, clicks: Int, before: String)
+        case using(at: CGPoint, count: Int, misses: Int)
     }
 
     private let plan: [(String, Int)]
@@ -178,7 +178,8 @@ public struct PotionPopper: Sendable {
     private mutating func current(_ s: PotionScreen) -> PotionCommand {
         guard index < plan.count else { closing = true; return .close }
         let (name, wanted) = plan[index]
-        let tile = s.tiles.first { $0.name == name }
+        // Tiles carrying this potion's name (the three Godly versions share one).
+        let tiles = s.tiles.filter { $0.name == PotionCatalog.tileName(name) || $0.name == name }
         switch step {
         case .searching(let misses):
             if misses < 0 {
@@ -186,39 +187,49 @@ public struct PotionPopper: Sendable {
                 step = .searching(misses: 0)
                 return .search(search, PotionCatalog.searchWord(name))
             }
-            guard let tile else {
+            guard let tile = tiles.first else {
                 if misses >= 3 { return nextPotion(s) }
                 step = .searching(misses: misses + 1)
                 return .wait(500)
             }
-            step = .selecting(clicks: 1, before: s.description)
+            step = .selecting(tile: 0, clicks: 1, before: s.description)
             return .click(tile.center)
 
-        case .selecting(let clicks, let before):
-            guard let tile else { return nextPotion(s) }
+        case .selecting(let index, let clicks, let before):
+            guard index < tiles.count else { return nextPotion(s) }
+            let tile = tiles[index]
             let changed = s.description != before
+            // Selected, but another version (Poseidon's when Zeus' is wanted): try the next tile, never Use.
+            if changed, !s.description.isEmpty, !PotionCatalog.isVersion(name, description: s.description) {
+                guard index + 1 < tiles.count else { return nextPotion(s) }
+                step = .selecting(tile: index + 1, clicks: 1, before: s.description)
+                return .click(tiles[index + 1].center)
+            }
             // Changed after clicking our tile, or already a potion's text after a second click (it was
             // selected before). Some potions (Miracle Rose?) may not mention luck: a change is enough.
-            if (changed && !s.description.isEmpty) || (clicks >= 2 && s.selectedLooksLikePotion), let q = s.quantity, let use = s.use {
-                step = .using(count: tile.count, misses: 0)
+            if (changed && !s.description.isEmpty) || (clicks >= 2 && s.selectedLooksLikePotion && PotionCatalog.isVersion(name, description: s.description)),
+               let q = s.quantity, let use = s.use {
+                step = .using(at: tile.center, count: tile.count, misses: 0)
                 return .use(quantity: q, use: use)
             }
             if clicks >= 2 { return nextPotion(s) }      // still not selected: never Use on something else
-            step = .selecting(clicks: clicks + 1, before: before)
+            step = .selecting(tile: index, clicks: clicks + 1, before: before)
             return .click(tile.center)
 
-        case .using(let count, let misses):
-            guard let tile else {                          // the last one was used
+        case .using(let at, let count, let misses):
+            // Gone, or another tile slid into its place (more in stock, or another version's description).
+            guard let tile = tiles.first(where: { abs($0.center.x - at.x) < 0.01 && abs($0.center.y - at.y) < 0.01 }),
+                  tile.count <= count, PotionCatalog.isVersion(name, description: s.description) else {                          // the last one was used
                 popped[name, default: 0] += 1
                 return nextPotion(s)
             }
             if tile.count < count {
                 popped[name, default: 0] += count - tile.count
                 if popped[name, default: 0] >= wanted { return nextPotion(s) }
-                step = .using(count: tile.count, misses: 0)
+                step = .using(at: at, count: tile.count, misses: 0)
             } else {
                 if misses >= 1 { return nextPotion(s) }
-                step = .using(count: count, misses: misses + 1)
+                step = .using(at: at, count: count, misses: misses + 1)
             }
             guard let q = s.quantity, let use = s.use else { return .wait(400) }
             return .use(quantity: q, use: use)

@@ -59,10 +59,11 @@ public enum GameKey: String, CaseIterable, Codable, Sendable {
         return String(max(0, n)).compactMap { $0.wholeNumberValue.map { all[$0] } }
     }
 
-    /// The keys to type a lowercase word (nil if a letter can't be typed, like q).
+    /// The keys to type a lowercase word or a number (nil if a character can't be typed, like q).
     public static func letters(_ word: String) -> [GameKey]? {
         var keys: [GameKey] = []
         for ch in word.lowercased() {
+            if let n = ch.wholeNumberValue, ch.isASCII { keys.append(digits(n)[0]); continue }
             guard ch != "q", let k = GameKey(rawValue: String(ch)) else { return nil }
             keys.append(k)
         }

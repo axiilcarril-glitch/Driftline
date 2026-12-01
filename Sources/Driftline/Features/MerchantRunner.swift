@@ -74,14 +74,14 @@ final class MerchantRunner {
             switch cmd {
             case .openInventory: try await InputPoster.shared.click(atNormalized: Self.inventoryIcon); try await Task.sleep(for: .milliseconds(700))
             case .click(let p): try await InputPoster.shared.click(atNormalized: p); try await Task.sleep(for: .milliseconds(500))
-            case .type(let keys): for k in keys { try await InputPoster.shared.press(k, holdMs: 50); try await Task.sleep(for: .milliseconds(60)) }
+            case .type(let keys): try await InputPoster.shared.typeText(keys.map(\.rawValue).joined())
                 try await Task.sleep(for: .milliseconds(600))
             case .press(let k): try await InputPoster.shared.press(k, holdMs: 80); try await Task.sleep(for: .milliseconds(1200))
             case .turnCamera(let k, let ms): try await InputPoster.shared.press(k, holdMs: ms); try await Task.sleep(for: .milliseconds(250))
             case .buy(let field, let qty, let purchase):
                 try await InputPoster.shared.click(atNormalized: field)
                 for _ in 0..<6 { try await InputPoster.shared.press(.delete, holdMs: 30) }
-                for k in GameKey.digits(qty) { try await InputPoster.shared.press(k, holdMs: 40) }
+                try await InputPoster.shared.typeText(String(qty))
                 try await Task.sleep(for: .milliseconds(200))
                 try await InputPoster.shared.click(atNormalized: purchase)
                 try await Task.sleep(for: .milliseconds(800))

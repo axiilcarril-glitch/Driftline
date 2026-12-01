@@ -147,7 +147,22 @@ final class InputPoster {
         }
     }
 
-    private func post(_ spec: KeyEventSpec, requireFront: Bool = true) throws {
+    /// Types a word in a text field. Each letter is sent on its QWERTY key AND carries the letter itself,
+    /// so the field gets the right letter whatever the keyboard layout (owner's AZERTY Mac typed
+    /// "heveqnly" and "zarp", 2026-12-01). The key codes stay the sanitized ones (never Q).
+    func typeText(_ word: String) async throws {
+        guard let keys = GameKey.letters(word) else { return }
+        for (k, ch) in zip(keys, word.lowercased()) {
+            guard gate.mayPress else { throw InputError.disarmed }
+            try Task.checkCancellation()
+            try post(KeySanitizer.event(k, down: true), text: String(ch))
+            try await Task.sleep(for: .milliseconds(40))
+            try? post(KeySanitizer.event(k, down: false), requireFront: false, text: String(ch))
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    private func post(_ spec: KeyEventSpec, requireFront: Bool = true, text: String? = nil) throws {
         guard KeySanitizer.validate(spec) else { throw InputError.rejectedBySanitizer(spec.keyCode) }
         if requireFront && spec.down && !RobloxWindow.isFrontmost() { throw InputError.robloxNotFrontmost }
         if spec.down && !KeySanitizer.mayPostKeyDown(physicalFlags: CGEventSource.flagsState(.hidSystemState).rawValue) {
@@ -155,6 +170,10 @@ final class InputPoster {
         }
         guard let ev = CGEvent(keyboardEventSource: source, virtualKey: spec.keyCode, keyDown: spec.down) else { return }
         ev.flags = []
+        if let text {
+            let units = Array(text.utf16)
+            ev.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+        }
         SyntheticInputClock.shared.mark()
         ev.post(tap: .cghidEventTap)
     }
