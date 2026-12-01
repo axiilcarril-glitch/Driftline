@@ -299,3 +299,32 @@ func shopBlinkChecks(_ t: CheckRunner) {
         if case .shop = SaleScreenReader.read(sellAllMisread) { t.check("'Sell Al' still the shop", true) } else { t.check("'Sell Al' still the shop", false) }
     }
 }
+
+/// Owner 18:32: the shop stayed open but "Sell All" wasn't read for 3 s, so the sale ended after 2 fish.
+/// And: everything set to sell → press Sell All.
+@MainActor
+func sellAllChecks(_ t: CheckRunner) {
+    t.run("shop recognised by its title; Sell All when everything is set to sell") {
+        func box(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.08, height: 0.025)) }
+        let open = [box("Fishing Shop", 0.23, 0.26), box("Buy", 0.47, 0.30), box("Sell", 0.66, 0.30), box("Spinepuff", 0.40, 0.43)]
+        t.check("title but no Sell All read: still the shop (wait, don't leave)", SaleScreenReader.read(open) == .shopOpen)
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Spinepuff"]
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        let tile = TextBox(text: "Spinepuff", rect: CGRect(x: 0.40, y: 0.42, width: 0.06, height: 0.02))
+        let shop = FishShopScreen(tiles: [tile], selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: CGPoint(x: 0.76, y: 0.27))
+        _ = v.next(.shop(shop), nowMs: 0)
+        var left = false
+        for i in 1...20 { if case .finished = v.next(.shopOpen, nowMs: i * 500) { left = true } }
+        t.check("shop title still there: never leaves", !left)
+
+        var all = FishSaleConfig()
+        all.sellFish = Set(FishCatalog.all.map(\.name)); all.sellMutations = Set([FishSaleConfig.noMutation] + FishMutation.allCases.map(\.rawValue))
+        t.check("everything ticked = sell all", all.sellsEverything && !FishSaleConfig().sellsEverything)
+        var a = FishSaleTrip(config: all, builtIn: nil)
+        var withAll = shop; withAll.sellAllButton = CGPoint(x: 0.35, y: 0.75)
+        t.check("everything ticked: Sell All", a.next(.shop(withAll), nowMs: 0) == .click(CGPoint(x: 0.35, y: 0.75)))
+        t.check("its confirm: Sell", a.next(.confirm(name: "", sell: CGPoint(x: 0.42, y: 0.59), cancel: CGPoint(x: 0.58, y: 0.59)), nowMs: 800) == .click(CGPoint(x: 0.42, y: 0.59)))
+        var notAll = FishSaleTrip(config: cfg, builtIn: nil)
+        t.check("not everything ticked: never Sell All", notAll.next(.shop(withAll), nowMs: 0) == .click(tile.center))
+    }
+}

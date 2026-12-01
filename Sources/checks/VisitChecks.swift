@@ -57,3 +57,30 @@ func visitChecks(_ t: CheckRunner) {
         t.check("no Talk after 3 teleports: give up", { if case .giveUp = last { true } else { false } }(), "\(last) after \(steps)")
     }
 }
+
+/// Review 2026-12-01: never buy what isn't on the wishlist, never without checking the selection or the price.
+@MainActor
+func shopSafetyChecks(_ t: CheckRunner) {
+    t.run("merchant shop: exact names, selected item checked, unreadable price buys nothing") {
+        func slot(_ s: String, _ x: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: 0.5, width: 0.08, height: 0.02)) }
+        let field = CGPoint(x: 0.3, y: 0.7), purchase = CGPoint(x: 0.35, y: 0.75)
+        func shop(_ slots: [TextBox], selected: String, price: Int?) -> VisitObservation {
+            .shop(ShopScreen(merchant: .mari, selected: selected, stockLeft: 5, unitPrice: price, slots: slots, purchase: purchase,
+                             quantityField: field, close: CGPoint(x: 0.8, y: 0.2)), coins: 100_000)
+        }
+        let xl = slot("Lucky Potion XL", 0.4)
+        var v = MerchantVisit(wishlist: [WishItem(name: "Lucky Potion", amount: 2)], bought: [:], minCoins: 0)
+        t.check("'Lucky Potion XL' isn't 'Lucky Potion': closes", v.next(shop([xl], selected: "Lucky Potion XL", price: 1000), nowMs: 0) == .click(CGPoint(x: 0.8, y: 0.2)))
+
+        let lucky = slot("Lucky Potion", 0.4), mixed = slot("Mixed Potion", 0.5)
+        var w = MerchantVisit(wishlist: [WishItem(name: "Lucky Potion", amount: 2)], bought: [:], minCoins: 0)
+        t.check("clicks Lucky Potion", w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 0) == .click(lucky.center))
+        t.check("the shop still shows Mixed Potion selected: click again, no purchase",
+                w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 500) == .click(lucky.center))
+        t.check("Lucky Potion selected: buy 2",
+                w.next(shop([mixed, lucky], selected: "Lucky Potion", price: 1000), nowMs: 1000) == .buy(quantityField: field, quantity: 2, purchase: purchase))
+
+        t.check("unreadable price: buy nothing",
+                PurchasePlanner.quantity(wish: WishItem(name: "Lucky Potion", max: true), boughtThisSession: 0, stock: 25, unitPrice: 0, coins: 50_000, minCoins: 40_000) == 0)
+    }
+}

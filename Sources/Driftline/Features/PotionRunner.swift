@@ -15,6 +15,7 @@ final class PotionRunner {
         let t0 = Date()
         while model.running || model.potionTest, Date().timeIntervalSince(t0) < 180 {
             try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
             let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
             let screen = try await Task.detached(priority: .userInitiated) { try PotionInventoryReader.read(image) }.value
             let cmd = popper.next(screen.isOpen ? .inventory(screen) : .closed)

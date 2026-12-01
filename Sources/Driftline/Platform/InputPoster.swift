@@ -156,8 +156,12 @@ final class InputPoster {
             guard gate.mayPress else { throw InputError.disarmed }
             try Task.checkCancellation()
             try post(KeySanitizer.event(k, down: true), text: String(ch))
-            try await Task.sleep(for: .milliseconds(40))
+            held.pressed(k)
+            // The key-up always goes out, even when Stop cancels the sleep (review 2026-12-01).
+            let slept: Void? = try? await Task.sleep(for: .milliseconds(40))
             try? post(KeySanitizer.event(k, down: false), requireFront: false, text: String(ch))
+            held.released(k)
+            if slept == nil { throw CancellationError() }
             try await Task.sleep(for: .milliseconds(50))
         }
     }

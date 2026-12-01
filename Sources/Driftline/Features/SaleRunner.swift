@@ -16,6 +16,7 @@ final class SaleRunner {
         var lastSeen = ""
         while model.running, Date().timeIntervalSince(t0) < 300 {
             try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
             let boxes = try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
             let obs = SaleScreenReader.read(boxes)
             // What was seen, each time it changes (owner 18:10: 27 s of silence, cause unknown).

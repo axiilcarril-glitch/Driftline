@@ -46,6 +46,7 @@ public struct MerchantVisit: Sendable {
     private var tries = 0
     private var processed = Set<Int>()
     private var pendingSlot: Int?
+    private var pendingClicks = 0
     private var log: [String: Int] = [:]
     /// Items bought this session (updated as purchases are made).
     public private(set) var bought: [String: Int]
@@ -60,7 +61,10 @@ public struct MerchantVisit: Sendable {
 
     private func wish(for slot: String) -> WishItem? {
         let f = Self.fold(slot)
-        return wishlist.first { Self.fold($0.name) == f } ?? wishlist.first { f.hasPrefix(Self.fold($0.name)) }
+        // Exact name; OCR may add a count or price after it, never more letters ("Lucky Potion XL" is
+        // another item, review 2026-12-01).
+        return wishlist.first { Self.fold($0.name) == f }
+            ?? wishlist.first { f.hasPrefix(Self.fold($0.name)) && !f.dropFirst(Self.fold($0.name).count).contains { $0.isLetter } }
     }
 
     private var summary: String {
@@ -121,7 +125,15 @@ public struct MerchantVisit: Sendable {
     private mutating func shopping(_ shop: ShopScreen, coins: Int?) -> VisitCommand {
         phase = .shopping
         if let i = pendingSlot, i < shop.slots.count {
-            pendingSlot = nil
+            // The shop must show the clicked item as selected before buying (a missed click would buy
+            // whatever was selected before, review 2026-12-01).
+            if wish(for: shop.selected)?.name != wish(for: shop.slots[i].text)?.name {
+                pendingClicks += 1
+                if pendingClicks <= 2 { return .click(shop.slots[i].center) }
+                pendingSlot = nil; pendingClicks = 0; processed.insert(i)
+                return shopping(shop, coins: coins)
+            }
+            pendingSlot = nil; pendingClicks = 0
             processed.insert(i)
             let name = wish(for: shop.slots[i].text)?.name ?? shop.slots[i].text
             if let w = wish(for: shop.slots[i].text), let field = shop.quantityField, let purchase = shop.purchase, let coins {
@@ -138,6 +150,7 @@ public struct MerchantVisit: Sendable {
             guard let w = wish(for: slot.text) else { processed.insert(i); continue }
             if !w.max && bought[w.name, default: 0] >= w.amount { processed.insert(i); continue }
             pendingSlot = i
+            pendingClicks = 0
             return .click(slot.center)
         }
         phase = .closing

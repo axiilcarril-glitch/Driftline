@@ -10,8 +10,11 @@ public struct FishShopScreen: Equatable, Sendable {
     /// The left panel's "Sell" button (one fish, asks to confirm).
     public var sellButton: CGPoint?
     public var close: CGPoint?
-    public init(tiles: [TextBox], selected: String?, sellButton: CGPoint?, close: CGPoint?) {
+    /// "Sell All": used only when every fish and every mutation is set to sell (owner 18:32).
+    public var sellAllButton: CGPoint?
+    public init(tiles: [TextBox], selected: String?, sellButton: CGPoint?, close: CGPoint?, sellAllButton: CGPoint? = nil) {
         self.tiles = tiles; self.selected = selected; self.sellButton = sellButton; self.close = close
+        self.sellAllButton = sellAllButton
     }
 }
 
@@ -28,6 +31,8 @@ public enum SaleObservation: Equatable, Sendable {
     /// "Sell Confirm — Do you really want to sell "<fish> weighing <w>?""
     case confirm(name: String, sell: CGPoint, cancel: CGPoint?)
     case shop(FishShopScreen)
+    /// The "Fishing Shop" title is there but its Sell All wasn't read this frame: still open.
+    case shopOpen
 }
 
 /// Turns OCR boxes (normalized to the Roblox window, top-left origin) into what the trip sees.
@@ -54,6 +59,8 @@ public enum SaleScreenReader {
         }
 
         if let sellAll = boxes.first(where: { ["sellall", "sellal", "seliall", "selall"].contains(word($0)) }) { return .shop(shop(boxes, sellAll: sellAll)) }
+
+        if boxes.contains(where: { word($0).contains("fishingshap") }) { return .shopOpen }
 
         if let b = boxes.first(where: { word($0).contains("sellfish") }) { return .dialog(sellFish: b.center) }
         // OCR may split the button ("Sell" | "Fishy") or garble it (owner 18:10: never clicked).
@@ -120,7 +127,8 @@ public enum SaleScreenReader {
             boxes.filter { $0.rect.maxX < gridMinX && $0.rect.maxY <= w.rect.minY + 0.005 && w.rect.minY - $0.rect.maxY < 0.06 }
                 .sorted { $0.rect.minY < $1.rect.minY }.map(\.text).joined(separator: " ")
         }
-        return FishShopScreen(tiles: tiles, selected: selected?.isEmpty == false ? selected : nil, sellButton: sell?.center, close: close)
+        return FishShopScreen(tiles: tiles, selected: selected?.isEmpty == false ? selected : nil, sellButton: sell?.center, close: close,
+                              sellAllButton: sellAll.center)
     }
 }
 
@@ -162,6 +170,9 @@ public struct FishSaleTrip: Sendable {
     private var tryNumber = 0
     private var pending: String?
     private var shopMisses = 0
+    private var usedSellAll = false
+    private var openFrames = 0
+    private var confirmingAll = false
     private var pendingClicks = 0
     private var skipped = Set<String>()
     private var actions = 0
@@ -189,7 +200,13 @@ public struct FishSaleTrip: Sendable {
 
         if case .respawnPrompt(let b) = obs { phase = .spawning; return .click(b) }
         if case .confirm(let name, let sell, let cancel) = obs { return confirm(name, sell: sell, cancel: cancel) }
-        if case .shop(let shop) = obs { shopMisses = 0; return shopping(shop) }
+        if case .shop(let shop) = obs { shopMisses = 0; openFrames = 0; return shopping(shop) }
+        if case .shopOpen = obs {
+            // Something unreadable over the shop (a dialog we don't know yet): don't wait more than ~20 s.
+            openFrames += 1
+            if openFrames > 40 { return .finished(summary + " (stopped: the shop showed something unreadable)") }
+            return .wait(400)
+        }
         if case .dialog(let sellFish) = obs { phase = .talking(presses: 0, since: nowMs); openingSince = nil; return .click(sellFish) }
         if case .dialogOpening(let skip) = obs {
             // His text first, buttons after: wait, never press E again (that restarts it, owner 14:37).
@@ -266,8 +283,11 @@ public struct FishSaleTrip: Sendable {
     }
 
     private mutating func confirm(_ name: String, sell: CGPoint, cancel: CGPoint?) -> SaleCommand {
+        if confirmingAll { confirmingAll = false; return .click(sell) }    // Sell All's confirm
         // The confirm must be for the fish we chose (same species).
-        let ok = pending.flatMap { FishSaleConfig.parse($0)?.fish.name } == FishSaleConfig.parse(name)?.fish.name && pending != nil
+        // Same mutation and species, and still allowed (a mutation word only the confirm shows wins,
+        // review 2026-12-01).
+        let ok = pending.map { Self.key($0) == Self.key(name) } == true && config.decision(for: name) == .sell
         if ok, let p = pending {
             let n = FishSaleConfig.parse(p).map { ($0.mutation.map { "\($0.rawValue) " } ?? "") + $0.fish.name } ?? p
             sold[n, default: 0] += 1
@@ -282,6 +302,12 @@ public struct FishSaleTrip: Sendable {
     private mutating func shopping(_ shop: FishShopScreen) -> SaleCommand {
         if case .closing = phase { return .finished(summary) }
         phase = .shopping
+        // Everything set to sell: one click on Sell All (owner 18:32).
+        if config.sellsEverything, !usedSellAll, let all = shop.sellAllButton {
+            usedSellAll = true; confirmingAll = true
+            sold["everything (Sell All)", default: 0] += 1
+            return .click(all)
+        }
         // The chosen fish is selected (and still allowed): Sell.
         if let p = pending, let sel = shop.selected, Self.key(sel) == Self.key(p), config.decision(for: sel) == .sell, let b = shop.sellButton {
             return .click(b)

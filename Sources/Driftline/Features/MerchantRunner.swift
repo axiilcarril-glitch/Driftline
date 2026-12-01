@@ -68,6 +68,7 @@ final class MerchantRunner {
         let t0 = Date()
         while model.running, Date().timeIntervalSince(t0) < 120 {
             try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
             let obs = try await observeVisit()
             let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
             if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
@@ -175,6 +176,7 @@ final class MerchantRunner {
             guard model.running, budget.request() else { break }
             model.phase = "Walking back to fishing (try \(n + 1))"
             RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")
+            try await UserActivity.yield(to: model)
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
             try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
@@ -182,6 +184,7 @@ final class MerchantRunner {
             try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)
             let t0 = Date()
             while Date().timeIntervalSince(t0) * 1000 < Double(SearchWalk.attemptMs) {
+                try await UserActivity.yield(to: model)
                 try InputPoster.shared.down(.w)
                 try await InputPoster.shared.press(.space, holdMs: 80)
                 try await Task.sleep(for: .milliseconds(SearchWalk.legMs - 80))

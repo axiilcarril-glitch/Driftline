@@ -66,7 +66,7 @@ struct HeaderCard: View {
                 Spacer()
                 Button { model.start() } label: { Label("Start", systemImage: "play.fill") }
                     .glassButton(prominent: true)
-                    .disabled(model.running || !model.robloxRunning)
+                    .disabled(model.running || model.potionTest || model.routeRecording || !model.robloxRunning)
                     .help("F1")
                 Button { model.stop() } label: { Label("Stop", systemImage: "stop.fill") }
                     .glassButton()

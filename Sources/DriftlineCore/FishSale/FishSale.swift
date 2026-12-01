@@ -141,6 +141,12 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// Every fish and every mutation (and "no mutation") ticked: Sell All is the same thing, faster.
+    public var sellsEverything: Bool {
+        FishCatalog.all.allSatisfy { sellFish.contains($0.name) }
+            && sellMutations.contains(Self.noMutation) && FishMutation.allCases.allSatisfy { sellMutations.contains($0.rawValue) }
+    }
+
     public func decision(for name: String) -> SaleDecision {
         guard let (mutation, fish) = Self.parse(name) else { return .keep }
         let mutationOK = sellMutations.contains(mutation?.rawValue ?? Self.noMutation)

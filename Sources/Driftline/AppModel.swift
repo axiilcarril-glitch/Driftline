@@ -84,7 +84,7 @@ final class AppModel {
 
     /// Arms the run (awake, focus) and starts the fishing runner.
     func start() {
-        guard !running else { return }
+        guard !running, !potionTest, !routeRecording else { return }   // one thing sends input at a time
         guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else { statusMessage = "Open Roblox first"; return }
@@ -100,7 +100,7 @@ final class AppModel {
 
     /// Potions tab button: pop the chosen potions once now, without a biome (to try it out).
     func testPotions() {
-        guard !running, !potionTest else { return }
+        guard !running, !potionTest, !routeRecording else { return }
         guard permissionsOK else { potionStatus = "Grant permissions first"; return }
         guard robloxRunning else { potionStatus = "Open Roblox first"; return }
         guard !config.potions.plan.isEmpty else { potionStatus = "Choose at least one potion first"; return }
@@ -124,6 +124,7 @@ final class AppModel {
 
     func stop(reason: String = "Stopped") {
         potionTask?.cancel()
+        if routeRecording { RouteRecording.shared.cancel(model: self) }   // the stop hotkey stops a recording too
         InputPoster.shared.disarm()
         runTask?.cancel()
         runTask = nil

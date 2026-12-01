@@ -210,7 +210,10 @@ final class FishingRunner {
         let summary = try await PotionRunner(merchants: merchants).pop(model: model)
         RunLog.log("potions: \(summary)")
         model.biomeAlerts.notify(.merchant(name: "Potions (\(biome)): \(summary)"), model: model)
-        while model.running, PotionTrigger().isActive(biome: model.currentBiome, config: model.config.potions) {
+        let waitStart = Date()
+        // Capped: if the Roblox log stops updating, don't wait forever (review 2026-12-01).
+        while model.running, PotionTrigger().isActive(biome: model.currentBiome, config: model.config.potions),
+              Date().timeIntervalSince(waitStart) < 30 * 60 {
             model.phase = "\(biome): \(summary). Fishing again when it ends"
             try await Task.sleep(for: .seconds(2))
         }

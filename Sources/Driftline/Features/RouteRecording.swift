@@ -8,6 +8,7 @@ import DriftlineCore
 final class RouteRecording {
     static let shared = RouteRecording()
     private var task: Task<Void, Never>?
+    private var current: UUID?
     private var monitor: Any?
     private var recorder = RouteRecorder()
     private var started = Date()
@@ -18,11 +19,15 @@ final class RouteRecording {
         guard !model.running else { model.routeStatus = "Stop fishing first, then record the route."; return }
         guard model.robloxRunning else { model.routeStatus = "Open Roblox first."; return }
         model.routeRecording = true
-        task = Task { await run(model: model); task = nil; model.routeRecording = false }
+        let id = UUID()
+        current = id
+        // Only this recording's own end clears the state (a cancelled one must not wipe a newer one).
+        task = Task { await run(model: model); if current == id { task = nil; model.routeRecording = false } }
     }
 
     /// Stop button: discard what was recorded.
     func cancel(model: AppModel) {
+        current = nil
         task?.cancel()
         task = nil
         model.routeRecording = false
@@ -137,6 +142,9 @@ final class RouteRecording {
                 try await Task.sleep(for: .milliseconds(Int(min(0.05, wait) * 1000) + 1))
             }
             try Task.checkCancellation()
+            // The user took over: let go and stop the replay (its timing is lost); the trip carries on.
+            if UserActivity.secondsSinceUserInput() < 1 { RunLog.log("route: user input, replay stopped"); return false }
+            guard RouteRecorder.allowed.contains(step.key) else { continue }   // review: only movement keys
             if step.down { try InputPoster.shared.down(step.key) } else { InputPoster.shared.up(step.key) }
         }
         return flag.talk
