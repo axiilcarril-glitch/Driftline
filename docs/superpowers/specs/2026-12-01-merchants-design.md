@@ -96,3 +96,9 @@ Per attempt:
   the visit allows (stock and currency minimum), every visit.
 - **Selling Max to Jester** = sell all owned except a **keep at least N** floor (default 0).
   Items bought during the session are never sold back in the same session.
+- **Chat visibility (owner):** the Roblox chat collapses on its own. Driftline reveals it by moving
+  the pointer over the chat area (top-left of the window) **every 20 s** — only between fishing
+  steps, never during a reel — reads it, then moves the pointer back. Merchants stay ~1 min, so a
+  20 s check never misses one. Each arrival line is handled once (de-duplicated by name + time).
+- **Merchant Teleporter (owner):** unlimited uses, no cooldown → if Talk/Open fails, teleport again
+  (up to 3 tries per visit), then give up on that visit and alert.
