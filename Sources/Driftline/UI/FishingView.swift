@@ -7,6 +7,15 @@ struct FishingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Fishing", isOn: $model.config.fishingEnabled).font(.headline).disabled(model.running)
+                    Text(model.config.fishingEnabled
+                         ? "On: Start fishes at your spot, and walks back to it after a merchant or a sale."
+                         : "Off: Start only watches the chat for merchants and visits them (Merchants tab). No fishing spot needed.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .glassCard()
+
                 VStack(alignment: .leading, spacing: 8) {
                     Label("How to fish", systemImage: "info.circle").font(.headline)
                     Text("1. In Roblox, walk to a fishing spot until the Fishing panel with the Fish button shows.")

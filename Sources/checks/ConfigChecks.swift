@@ -36,6 +36,10 @@ func configChecks(_ t: CheckRunner) {
                 && files.contains { $0.hasPrefix("config.broken-") && $0.hasSuffix(".json") }
                 && !files.contains("config.json"), "\(files)")
 
+        t.check("fishing is on by default", AppConfig().fishingEnabled)
+        let off = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"fishingEnabled": false}"#.utf8))
+        t.check("fishing can be turned off (merchants only)", !off.fishingEnabled)
+
         let defaults = AppConfig()
         t.check("defaults match spec",
                 defaults.resetBudget.maxResets == 5 && defaults.resetBudget.windowSeconds == 600

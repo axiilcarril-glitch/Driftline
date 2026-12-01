@@ -228,3 +228,23 @@ func cameraAimerChecks(_ t: CheckRunner) {
         t.check("portal never seen: gives up", r == .done(centred: false), "\(r)")
     }
 }
+
+/// Owner (2026-12-01 14:37): after E, Flarg's text shows before his buttons, with "Captain Flarg ·
+/// Talk" still visible behind; E was pressed again (restarting the dialog) and the trip reset.
+@MainActor
+func dialogOpeningChecks(_ t: CheckRunner) {
+    t.run("Flarg's dialog opening") {
+        let boxes = ["Captain Flarg", "Talk", "Coptain Flarg", "Arrrrrrrrrr... What do you want??", "Click to skip."]
+            .enumerated().map { TextBox(text: $1, rect: CGRect(x: 0.4, y: 0.47 + Double($0) * 0.05, width: 0.1, height: 0.02)) }
+        t.check("text without buttons yet: the dialog is opening", SaleScreenReader.read(boxes) == .dialogOpening)
+        var v = FishSaleTrip(config: FishSaleConfig(), builtIn: nil)
+        _ = v.next(.nothing, nowMs: 0)                                   // reset
+        _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 50)   // Respawn
+        _ = v.next(.nothing, nowMs: 80)                                  // wait for the spawn
+        t.check("Talk: E", v.next(.talk, nowMs: 100) == .press(.e))
+        var pressedAgain = false
+        for i in 1...20 { if v.next(.dialogOpening, nowMs: 100 + i * 500) == .press(.e) { pressedAgain = true } }
+        t.check("while it opens, E is never pressed again", !pressedAgain)
+        t.check("buttons shown: Sell Fish", v.next(.dialog(sellFish: CGPoint(x: 0.5, y: 0.88)), nowMs: 11_000) == .click(CGPoint(x: 0.5, y: 0.88)))
+    }
+}

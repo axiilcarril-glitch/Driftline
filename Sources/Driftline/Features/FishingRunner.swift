@@ -37,6 +37,7 @@ final class FishingRunner {
         var previousScreen: FishingScreen?
         let started = Date()
         let merchants = MerchantRunner()
+        guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
             // Must start at the spot: the Fishing panel has to be on screen.
@@ -176,6 +177,50 @@ final class FishingRunner {
                 case .recover(let why):
                     model.stop(reason: why); return
                 }
+            }
+        } catch {
+            InputPoster.shared.releaseAll()
+            RunLog.log("error: \(error)")
+            if model.running, !(error is CancellationError) { model.stop(reason: "Stopped: \(error)") }
+        }
+    }
+
+    // MARK: Fishing off
+
+    /// Fishing turned off (owner, 2026-12-01): watch the chat for merchants and visit them; stay put after.
+    private func merchantsOnly(model: AppModel, policy: SupervisorPolicy, merchants: MerchantRunner) async {
+        RunLog.log("fishing off: watching the chat for merchants only")
+        do {
+            while model.running {
+                try Task.checkCancellation()
+                let decision = policy.decide(SupervisorInput(
+                    robloxRunning: RobloxWindow.runningApp() != nil,
+                    robloxFrontmost: RobloxWindow.isFrontmost(),
+                    secondsSinceUserInput: UserActivity.secondsSinceUserInput(),
+                    secondsSinceProgress: 0))
+                switch decision {
+                case .stop(let reason): model.stop(reason: reason); return
+                case .pauseForUser:
+                    model.phase = "Paused: you clicked or typed"
+                    try await Task.sleep(for: .seconds(1)); continue
+                case .refocusRoblox:
+                    RobloxWindow.activate()
+                    try await Task.sleep(for: .milliseconds(700)); continue
+                case .recover, .proceed: break
+                }
+                model.phase = "Watching the chat for merchants (fishing off)"
+                if merchants.peekDue(), let m = try await merchants.peek() {
+                    model.lastMerchant = m.rawValue
+                    model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
+                    if model.config.merchants.goToMerchants, m == .mari {
+                        model.phase = "Visiting \(m.rawValue)"
+                        if case .done(let summary) = try await merchants.visit(m, model: model) {
+                            RunLog.log("visit: \(summary)")
+                            model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
+                        }
+                    }
+                }
+                try await Task.sleep(for: .seconds(1))
             }
         } catch {
             InputPoster.shared.releaseAll()

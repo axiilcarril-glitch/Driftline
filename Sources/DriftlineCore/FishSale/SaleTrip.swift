@@ -23,6 +23,8 @@ public enum SaleObservation: Equatable, Sendable {
     case talk
     /// Flarg's dialog: [Open Shop] [Sell Fish] [Leave].
     case dialog(sellFish: CGPoint)
+    /// His text is showing ("Arrr… What do you want??") but not his buttons yet.
+    case dialogOpening
     /// "Sell Confirm — Do you really want to sell "<fish> weighing <w>?""
     case confirm(name: String, sell: CGPoint, cancel: CGPoint?)
     case shop(FishShopScreen)
@@ -54,6 +56,7 @@ public enum SaleScreenReader {
         if let sellAll = boxes.first(where: { word($0) == "sellall" }) { return .shop(shop(boxes, sellAll: sellAll)) }
 
         if let b = boxes.first(where: { word($0).contains("sellfish") }) { return .dialog(sellFish: b.center) }
+        if boxes.contains(where: { word($0).contains("whatdayauwant") || word($0).contains("clicktaskip") }) { return .dialogOpening }
 
         if let name = boxes.first(where: { word($0).contains("captainflarg") }),
            boxes.contains(where: { word($0) == "talk" && abs($0.rect.minY - name.rect.maxY) < name.rect.height * 2.5 }) { return .talk }
@@ -146,6 +149,7 @@ public struct FishSaleTrip: Sendable {
     private var pendingClicks = 0
     private var skipped = Set<String>()
     private var actions = 0
+    private var openingSince: Int?
     public private(set) var sold: [String: Int] = [:]
 
     private let route: FlargRoute?
@@ -169,7 +173,17 @@ public struct FishSaleTrip: Sendable {
         if case .respawnPrompt(let b) = obs { phase = .spawning; return .click(b) }
         if case .confirm(let name, let sell, let cancel) = obs { return confirm(name, sell: sell, cancel: cancel) }
         if case .shop(let shop) = obs { return shopping(shop) }
-        if case .dialog(let sellFish) = obs { phase = .talking(presses: 0, since: nowMs); return .click(sellFish) }
+        if case .dialog(let sellFish) = obs { phase = .talking(presses: 0, since: nowMs); openingSince = nil; return .click(sellFish) }
+        if case .dialogOpening = obs {
+            // His text first, buttons after: wait, never press E again (that restarts it, owner 14:37).
+            if case .talking(let presses, _) = phase { phase = .talking(presses: presses, since: nowMs) }
+            let since = openingSince ?? nowMs
+            openingSince = since
+            if nowMs - since < 12_000 { return .wait(400) }
+            openingSince = nil
+            phase = .start
+            return .wait(300)
+        }
 
         switch phase {
         case .start:

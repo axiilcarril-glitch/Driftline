@@ -81,12 +81,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var reelTuning: ReelTuning = ReelTuning()
     public var merchants: MerchantConfig = MerchantConfig()
     public var fishSale: FishSaleConfig = FishSaleConfig()
+    /// Off: Start only watches the chat for merchants (and visits them); no fishing.
+    public var fishingEnabled = true
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -106,5 +108,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         reelTuning = c.lenient(.reelTuning, d.reelTuning)
         merchants = c.lenient(.merchants, d.merchants)
         fishSale = c.lenient(.fishSale, d.fishSale)
+        fishingEnabled = c.lenient(.fishingEnabled, d.fishingEnabled)
     }
 }
