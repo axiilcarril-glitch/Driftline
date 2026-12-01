@@ -48,7 +48,7 @@ func saleTripChecks(_ t: CheckRunner) {
         let rose = tile("Rosefin", 0.40), star = tile("Storfish", 0.48), tainted = tile("Tointed Rosefin", 0.56)
         let sellBtn = CGPoint(x: 0.27, y: 0.73), close = CGPoint(x: 0.76, y: 0.26)
 
-        var v = FishSaleTrip(config: cfg)
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
         t.check("starts with a reset", v.next(.nothing, nowMs: 0) == .reset)
         t.check("clicks Respawn", v.next(.respawnPrompt(p), nowMs: 500) == .click(p))
         t.check("waits for the respawn", v.next(.nothing, nowMs: 800) == .wait(3000))
@@ -438,5 +438,20 @@ func portalSandstormChecks(_ t: CheckRunner) {
             t.check("haze \(a): no portal stays no portal",
                     PortalFinder.find(hazed("spawn-no-portal", a)) == nil && PortalFinder.find(hazed("flarg-talk", a)) == nil)
         }
+    }
+}
+
+/// Owner 2026-12-01 23:29: users don't record the way to Captain Flarg — the owner does, and it ships
+/// with the app.
+@MainActor
+func shippedRouteChecks(_ t: CheckRunner) {
+    t.run("the owner's route ships with the app") {
+        guard let r = FlargRoute.builtIn else { t.check("a built-in route exists", false); return }
+        t.check("movement keys only", r.steps.allSatisfy { RouteRecorder.allowed.contains($0.key) })
+        let held = r.steps.reduce(into: [GameKey: Int]()) { $0[$1.key, default: 0] += $1.down ? 1 : -1 }
+        t.check("every key pressed is released", held.values.allSatisfy { $0 == 0 })
+        t.check("in time order, within its length", zip(r.steps, r.steps.dropFirst()).allSatisfy { $0.atMs <= $1.atMs }
+                && (r.steps.last?.atMs ?? 0) <= r.durationMs)
+        t.check("a new user (no own route) follows it", FishSaleConfig().effectiveRoute() == r)
     }
 }

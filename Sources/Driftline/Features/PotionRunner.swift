@@ -20,7 +20,7 @@ final class PotionRunner {
             let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
             let screen = try await Task.detached(priority: .userInitiated) { try PotionInventoryReader.read(image) }.value
             let cmd = popper.next(screen.isOpen ? .inventory(screen) : .closed)
-            if case .wait = cmd {} else {
+            do {
                 RunLog.log("potions: \(cmd)  tiles: \(screen.tiles.map { "\($0.name) x\($0.count)" })  selected: \(screen.description.prefix(50))")
             }
             switch cmd {

@@ -275,6 +275,12 @@ public struct PotionPopper: Sendable {
             return .click(tile.center)
 
         case .ready(let at, let count, let tries):
+            // Biome items: no quantity field to set (owner 23:31: waiting for one never ended).
+            if BiomeItemCatalog.items.contains(name) {
+                guard let use = s.use else { return .wait(400) }
+                step = .using(at: at, count: count, misses: 0)
+                return .use(use)
+            }
             guard let q = s.quantity, let use = s.use else { return .wait(400) }
             if s.quantityIsOne { step = .using(at: at, count: count, misses: 0); return .use(use) }
             if tries >= 2 { skipped.append(name); return nextPotion(s) }   // quantity never read as 1
@@ -296,6 +302,7 @@ public struct PotionPopper: Sendable {
             }
             if misses >= 1 { return nextPotion(s) }
             step = .using(at: at, count: count, misses: misses + 1)
+            if BiomeItemCatalog.items.contains(name) { return .wait(1_500) }   // used once: never a second Use
             guard s.quantityIsOne, let use = s.use else { step = .ready(at: at, count: count, tries: 0); return current(s) }
             return .use(use)
         }

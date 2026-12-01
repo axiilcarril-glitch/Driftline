@@ -251,6 +251,7 @@ final class FishingRunner {
         RunLog.log("biome items: \(summary)")
         model.biomeAlerts.notify(.merchant(name: "Biome items: \(summary)"), model: model)
         guard model.running else { return true }
+        try await merchants.closeInventory()       // never left open (owner 23:31)
         try await Task.sleep(for: .seconds(2))
         let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
         if try await isAtSpot() { return true }

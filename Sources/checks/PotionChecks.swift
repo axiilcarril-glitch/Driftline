@@ -251,3 +251,27 @@ func biomeItemConfirmChecks(_ t: CheckRunner) {
         t.check("a potion still selected after the click: never Use", other.next(screen("Increases your luck by 50%", [tile])) != .use(use))
     }
 }
+
+/// Owner 2026-12-01 23:31: after the biome item, the inventory stayed open and fishing didn't resume.
+/// A biome item has no quantity field like the potions: waiting for one never ended.
+@MainActor
+func biomeItemNoQuantityChecks(_ t: CheckRunner) {
+    t.run("biome item: Use without a quantity field, then close") {
+        let search = CGPoint(x: 0.73, y: 0.37), tileP = CGPoint(x: 0.44, y: 0.46), use = CGPoint(x: 0.3, y: 0.7)
+        let ctrl = "A Dimension-Manipulating device, that seems somewhat unstable."
+        func screen(_ tiles: [PotionTile], quantity: CGPoint? = nil) -> PotionObservation {
+            .inventory(PotionScreen(isOpen: true, itemsActive: true, itemsTab: nil, search: search, tiles: tiles,
+                                    description: ctrl, use: use, quantity: quantity, quantityIsOne: false))
+        }
+        let tile = PotionTile(name: "Strange Controller", count: 1, center: tileP)
+        var p = PotionPopper(plan: [("Strange Controller", 1)])
+        _ = p.next(screen([]))
+        _ = p.next(screen([tile]))
+        t.check("no quantity field: Use right away", p.next(screen([tile])) == .use(use))
+        t.check("gone from the inventory: close", p.next(screen([])) == .close)
+        var q = PotionPopper(plan: [("Strange Controller", 1)])
+        _ = q.next(screen([], quantity: CGPoint(x: 0.2, y: 0.7)))
+        _ = q.next(screen([tile], quantity: CGPoint(x: 0.2, y: 0.7)))
+        t.check("a quantity field not reading 1: still Use (one item, never types)", q.next(screen([tile], quantity: CGPoint(x: 0.2, y: 0.7))) == .use(use))
+    }
+}
