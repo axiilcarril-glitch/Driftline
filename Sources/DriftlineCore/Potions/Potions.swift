@@ -19,6 +19,12 @@ public enum PotionCatalog {
         return name[..<i].trimmingCharacters(in: .whitespaces)
     }
 
+    /// Which Godly version a description names ("Lord of the Sea" → Poseidon), if any.
+    public static func version(of description: String) -> String? {
+        let f = description.lowercased().filter { $0.isLetter }
+        return versionText.first { f.contains($0.value) }?.key
+    }
+
     /// Whether the selected item's description is this potion's version (always true without versions).
     public static func isVersion(_ name: String, description: String) -> Bool {
         guard let key = versionText[name] else { return true }
@@ -68,16 +74,20 @@ public struct PotionConfig: Codable, Equatable, Sendable {
     public var biomes: Set<String> = Self.ownersBiomes
     /// Potion name → pops per biome (1…, or `max`). Absent or 0: not used.
     public var pops: [String: Int] = [:]
+    /// Each potion's description as read once confirmed: lets Driftline recognise it when it is already
+    /// selected (kept between runs).
+    public var descriptions: [String: String] = [:]
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case enabled, biomes, pops }
+    enum CodingKeys: String, CodingKey { case enabled, biomes, pops, descriptions }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = PotionConfig()
         enabled = c.lenient(.enabled, d.enabled)
         biomes = c.lenient(.biomes, d.biomes)
         pops = c.lenient(.pops, d.pops)
+        descriptions = c.lenient(.descriptions, d.descriptions)
     }
 
     /// Potions to pop, in catalog order.

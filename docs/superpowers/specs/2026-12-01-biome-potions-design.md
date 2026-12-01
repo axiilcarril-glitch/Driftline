@@ -33,6 +33,9 @@ When a rare biome arrives, use ("pop") the owner's luck potions automatically, t
 - New tab "Potions"; off by default.
 - Search word = the longest distinctive word of the name ("bound", "godly"): no space typed. Q is never sent.
 - Tile names are read on the tile cut out alone (full-frame OCR misses the small cyan text).
-- The selection is confirmed by the left-panel description changing to one about luck/rolls; otherwise no Use.
+- The selection is confirmed (review 2026-12-01) when, after clicking our tile, the left-panel description is a clearly
+  new text (not an OCR variant of the old one, not another potion's learned text), or matches this potion's learned
+  text; Godly versions also need their Lord of the Sky/Sea/Hell. Otherwise no Use. Learned texts are kept in the config.
+- The quantity field must show a single narrow glyph ("1", read by pixels: OCR misses it) before Use.
 - "Pop now" button in the tab, to try it without a biome. Fishing-off mode pops too.
 - Biome comes from the Roblox log only for now (never checked live).

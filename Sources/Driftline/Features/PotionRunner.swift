@@ -10,7 +10,8 @@ final class PotionRunner {
     init(merchants: MerchantRunner) { self.merchants = merchants }
 
     func pop(model: AppModel) async throws -> String {
-        var popper = PotionPopper(plan: model.config.potions.plan)
+        var popper = PotionPopper(plan: model.config.potions.plan, known: model.config.potions.descriptions)
+        defer { if popper.learned != model.config.potions.descriptions { model.config.potions.descriptions = popper.learned } }
         let t0 = Date()
         while model.running || model.potionTest, Date().timeIntervalSince(t0) < 180 {
             try Task.checkCancellation()
@@ -33,11 +34,12 @@ final class PotionRunner {
                 for _ in 0..<25 { try await InputPoster.shared.press(.delete, holdMs: 25) }
                 try await InputPoster.shared.typeText(word)
                 try await Task.sleep(for: .milliseconds(900))
-            case .use(let quantity, let use):
-                try await InputPoster.shared.click(atNormalized: quantity)
+            case .setQuantity(let field):
+                try await InputPoster.shared.click(atNormalized: field)
                 for _ in 0..<6 { try await InputPoster.shared.press(.delete, holdMs: 30) }
                 try await InputPoster.shared.typeText("1")
-                try await Task.sleep(for: .milliseconds(200))
+                try await Task.sleep(for: .milliseconds(400))
+            case .use(let use):
                 try await InputPoster.shared.click(atNormalized: use)
                 try await Task.sleep(for: .milliseconds(1200))
             case .wait(let ms):

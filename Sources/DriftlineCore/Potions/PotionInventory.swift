@@ -20,11 +20,26 @@ public struct PotionScreen: Equatable, Sendable {
     public var description: String
     public var use: CGPoint?
     public var quantity: CGPoint?
+    /// The quantity field shows "1" (a single narrow glyph: OCR can't read it reliably).
+    public var quantityIsOne: Bool
 
     public init(isOpen: Bool, itemsActive: Bool, itemsTab: CGPoint?, search: CGPoint?, tiles: [PotionTile],
-                description: String, use: CGPoint?, quantity: CGPoint?) {
+                description: String, use: CGPoint?, quantity: CGPoint?, quantityIsOne: Bool = false) {
         self.isOpen = isOpen; self.itemsActive = itemsActive; self.itemsTab = itemsTab; self.search = search
         self.tiles = tiles; self.description = description; self.use = use; self.quantity = quantity
+        self.quantityIsOne = quantityIsOne
+    }
+
+    /// Words of a description (letters only, 3+ long), for comparing two OCR readings.
+    static func words(_ d: String) -> Set<String> {
+        Set(d.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 })
+    }
+
+    /// Two readings of the same text (OCR differs a little from frame to frame).
+    public static func similar(_ a: String, _ b: String) -> Bool {
+        let x = words(a), y = words(b)
+        guard !x.isEmpty || !y.isEmpty else { return true }
+        return Double(x.intersection(y).count) / Double(x.union(y).count) >= 0.8
     }
 
     /// Potion descriptions talk about luck or rolls; the Merchant Teleporter's doesn't.
@@ -55,7 +70,28 @@ public enum PotionInventoryReader {
             screen.tiles.append(tile)
         }
         if !screen.tiles.isEmpty { screen.itemsActive = true }
+        if let q = screen.quantity { screen.quantityIsOne = showsOne(RGBAImage(cgImage: image), at: q, geo) }
         return screen
+    }
+
+    /// The quantity field's inside holds exactly one narrow bright glyph: "1" (owner's screenshots;
+    /// "10" or "5" would be two glyphs or a wide one).
+    static func showsOne(_ img: RGBAImage, at q: CGPoint, _ g: Geometry) -> Bool {
+        let w = Double(img.width), h = Double(img.height)
+        let x0 = Int((q.x - 0.12 * g.d) * w), x1 = Int((q.x + 0.12 * g.d) * w)
+        let y0 = Int((q.y - 0.035 * g.d * g.aspect) * h), y1 = Int((q.y + 0.035 * g.d * g.aspect) * h)
+        guard x0 >= 0, y0 >= 0, x1 < img.width, y1 < img.height, x1 > x0, y1 > y0 else { return false }
+        var runs: [(start: Int, end: Int, peak: Int)] = []
+        for x in x0..<x1 {
+            var n = 0
+            for y in y0..<y1 { let p = img[x, y]; if p.r > 190 && p.g > 190 && p.b > 190 { n += 1 } }
+            guard n >= 2 else { continue }
+            if let last = runs.last, last.end == x - 1 { runs[runs.count - 1] = (last.start, x, max(last.peak, n)) }
+            else { runs.append((x, x, n)) }
+        }
+        guard runs.count == 1, let r = runs.first else { return false }
+        let width = r.end - r.start + 1
+        return Double(width) <= 0.025 * g.d * w && Double(r.peak) >= 0.4 * Double(y1 - y0)
     }
 
     struct Geometry { var gearsX: Double; var itemsX: Double; var tabsY: Double; var d: Double; var aspect: Double; var gearsMinX: Double }
@@ -126,19 +162,24 @@ public enum PotionCommand: Equatable, Sendable {
     case click(CGPoint)
     /// Click the search bar, clear it, type the word.
     case search(CGPoint, String)
-    /// Set the quantity to 1, then click Use.
-    case use(quantity: CGPoint, use: CGPoint)
+    /// Click the quantity field, clear it, type 1.
+    case setQuantity(CGPoint)
+    /// Click Use (only once the selection is confirmed and the quantity reads 1).
+    case use(CGPoint)
     case wait(Int)
     case close
     case finished(String)
 }
 
-/// Pops the chosen potions one at a time: search its name, click its tile, confirm the selection changed
-/// (never Use on an item we didn't select), quantity 1, Use; stop at the chosen number or when the tile is gone.
+/// Pops the chosen potions one at a time: search its name, click its tile, confirm the selection is that
+/// potion, quantity 1, Use; stop at the chosen number or when the tile is gone. Never Use on something
+/// that wasn't confirmed (review 2026-12-01): the description must change to a new text after clicking
+/// our tile (not another potion's known text), or match the text learned for this potion earlier.
 public struct PotionPopper: Sendable {
     enum Step: Sendable {
         case searching(misses: Int)
         case selecting(tile: Int, clicks: Int, before: String)
+        case ready(at: CGPoint, count: Int, tries: Int)
         case using(at: CGPoint, count: Int, misses: Int)
     }
 
@@ -146,15 +187,20 @@ public struct PotionPopper: Sendable {
     private var index = 0
     private var step = Step.searching(misses: -1)
     private var popped: [String: Int] = [:]
+    private var skipped: [String] = []
     private var opens = 0
     private var itemsClicked = false
     private var closing = false
+    /// Potion → its description as read once confirmed. Kept between runs by the app.
+    public private(set) var learned: [String: String]
 
-    public init(plan: [(String, Int)]) { self.plan = plan }
+    public init(plan: [(String, Int)], known: [String: String] = [:]) { self.plan = plan; self.learned = known }
 
     private var summary: String {
         let used = plan.compactMap { n, _ in popped[n].map { "\($0) × \(n)" } }
-        return used.isEmpty ? "No potion used" : "Used " + used.joined(separator: ", ")
+        var s = used.isEmpty ? "No potion used" : "Used " + used.joined(separator: ", ")
+        if !skipped.isEmpty { s += ". Not confirmed, skipped: " + skipped.joined(separator: ", ") }
+        return s
     }
 
     private mutating func nextPotion(_ s: PotionScreen) -> PotionCommand {
@@ -173,6 +219,18 @@ public struct PotionPopper: Sendable {
         if closing { return .close }
         if !s.itemsActive && !itemsClicked, let tab = s.itemsTab { itemsClicked = true; return .click(tab) }
         return current(s)
+    }
+
+    /// Is the selected item this potion?
+    private func confirmed(_ name: String, _ d: String, before: String) -> Bool {
+        guard !d.isEmpty, PotionCatalog.isVersion(name, description: d) else { return false }
+        if let known = learned[name] { return PotionScreen.similar(d, known) }
+        // Another potion's known text (not a version of the same tile): that one is selected.
+        let tile = PotionCatalog.tileName(name)
+        if learned.contains(where: { $0.key != name && PotionCatalog.tileName($0.key) != tile && PotionScreen.similar(d, $0.value) }) { return false }
+        // A clearly new text since our click; for Godly versions, the version word changed is enough.
+        let versionChanged = !PotionCatalog.isVersion(name, description: before)
+        return !PotionScreen.similar(d, before) || versionChanged
     }
 
     private mutating func current(_ s: PotionScreen) -> PotionCommand {
@@ -195,44 +253,50 @@ public struct PotionPopper: Sendable {
             step = .selecting(tile: 0, clicks: 1, before: s.description)
             return .click(tile.center)
 
-        case .selecting(let index, let clicks, let before):
-            guard index < tiles.count else { return nextPotion(s) }
-            let tile = tiles[index]
-            let changed = s.description != before
-            // Selected, but another version (Poseidon's when Zeus' is wanted): try the next tile, never Use.
-            if changed, !s.description.isEmpty, !PotionCatalog.isVersion(name, description: s.description) {
-                guard index + 1 < tiles.count else { return nextPotion(s) }
-                step = .selecting(tile: index + 1, clicks: 1, before: s.description)
-                return .click(tiles[index + 1].center)
+        case .selecting(let i, let clicks, let before):
+            guard i < tiles.count else { return nextPotion(s) }
+            let tile = tiles[i]
+            if confirmed(name, s.description, before: before) {
+                learned[name] = s.description
+                step = .ready(at: tile.center, count: tile.count, tries: 0)
+                return current(s)
             }
-            // Changed after clicking our tile, or already a potion's text after a second click (it was
-            // selected before). Some potions (Miracle Rose?) may not mention luck: a change is enough.
-            if (changed && !s.description.isEmpty) || (clicks >= 2 && s.selectedLooksLikePotion && PotionCatalog.isVersion(name, description: s.description)),
-               let q = s.quantity, let use = s.use {
-                step = .using(at: tile.center, count: tile.count, misses: 0)
-                return .use(quantity: q, use: use)
+            // Selected, but another Godly version: try the next tile with that name, never Use.
+            let newText = !PotionScreen.similar(s.description, before)
+                || PotionCatalog.version(of: s.description) != PotionCatalog.version(of: before)
+            if !s.description.isEmpty, newText, !PotionCatalog.isVersion(name, description: s.description) {
+                guard i + 1 < tiles.count else { return nextPotion(s) }
+                step = .selecting(tile: i + 1, clicks: 1, before: s.description)
+                return .click(tiles[i + 1].center)
             }
-            if clicks >= 2 { return nextPotion(s) }      // still not selected: never Use on something else
-            step = .selecting(tile: index, clicks: clicks + 1, before: before)
+            if clicks >= 2 { skipped.append(name); return nextPotion(s) }   // not confirmed: never Use
+            step = .selecting(tile: i, clicks: clicks + 1, before: before)
             return .click(tile.center)
 
+        case .ready(let at, let count, let tries):
+            guard let q = s.quantity, let use = s.use else { return .wait(400) }
+            if s.quantityIsOne { step = .using(at: at, count: count, misses: 0); return .use(use) }
+            if tries >= 2 { skipped.append(name); return nextPotion(s) }   // quantity never read as 1
+            step = .ready(at: at, count: count, tries: tries + 1)
+            return .setQuantity(q)
+
         case .using(let at, let count, let misses):
-            // Gone, or another tile slid into its place (more in stock, or another version's description).
+            // Gone, or another tile slid into its place (more in stock, or another potion's description).
             guard let tile = tiles.first(where: { abs($0.center.x - at.x) < 0.01 && abs($0.center.y - at.y) < 0.01 }),
-                  tile.count <= count, PotionCatalog.isVersion(name, description: s.description) else {                          // the last one was used
+                  tile.count <= count, learned[name].map({ PotionScreen.similar(s.description, $0) }) ?? false else {
                 popped[name, default: 0] += 1
                 return nextPotion(s)
             }
             if tile.count < count {
                 popped[name, default: 0] += count - tile.count
                 if popped[name, default: 0] >= wanted { return nextPotion(s) }
-                step = .using(at: at, count: tile.count, misses: 0)
-            } else {
-                if misses >= 1 { return nextPotion(s) }
-                step = .using(at: at, count: count, misses: misses + 1)
+                step = .ready(at: at, count: tile.count, tries: 0)
+                return current(s)
             }
-            guard let q = s.quantity, let use = s.use else { return .wait(400) }
-            return .use(quantity: q, use: use)
+            if misses >= 1 { return nextPotion(s) }
+            step = .using(at: at, count: count, misses: misses + 1)
+            guard s.quantityIsOne, let use = s.use else { step = .ready(at: at, count: count, tries: 0); return current(s) }
+            return .use(use)
         }
     }
 }

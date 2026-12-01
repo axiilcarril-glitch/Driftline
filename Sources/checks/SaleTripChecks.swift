@@ -276,3 +276,26 @@ func dialogOpeningChecks(_ t: CheckRunner) {
         t.check("no buttons ever: reset and try again (never waits forever)", reset && !stuck)
     }
 }
+
+/// Owner 18:15: Sell Fish opened the shop, Driftline clicked Spinepuff, then one frame without the shop
+/// read ended the trip ("Nothing sold").
+@MainActor
+func shopBlinkChecks(_ t: CheckRunner) {
+    t.run("one unreadable frame doesn't end the sale") {
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Spinepuff"]
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        let tile = TextBox(text: "Spinepuff", rect: CGRect(x: 0.40, y: 0.42, width: 0.06, height: 0.02))
+        let shop = FishShopScreen(tiles: [tile], selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: CGPoint(x: 0.76, y: 0.27))
+        t.check("clicks Spinepuff", v.next(.shop(shop), nowMs: 0) == .click(tile.center))
+        t.check("shop not read once: wait, don't finish", v.next(.nothing, nowMs: 700) == .wait(400))
+        var sel = shop; sel.selected = "Spinepuff"
+        t.check("shop back, Spinepuff selected: Sell", v.next(.shop(sel), nowMs: 1_200) == .click(CGPoint(x: 0.27, y: 0.75)))
+        var gone = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = gone.next(.shop(shop), nowMs: 0)
+        var finished = false
+        for i in 1...8 { if case .finished = gone.next(.nothing, nowMs: i * 500) { finished = true; break } }
+        t.check("really gone for several frames: finished", finished)
+        let sellAllMisread = [TextBox(text: "Sell Al", rect: CGRect(x: 0.31, y: 0.74, width: 0.07, height: 0.03)), tile]
+        if case .shop = SaleScreenReader.read(sellAllMisread) { t.check("'Sell Al' still the shop", true) } else { t.check("'Sell Al' still the shop", false) }
+    }
+}

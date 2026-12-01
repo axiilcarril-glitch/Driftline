@@ -53,7 +53,7 @@ public enum SaleScreenReader {
             }
         }
 
-        if let sellAll = boxes.first(where: { word($0) == "sellall" }) { return .shop(shop(boxes, sellAll: sellAll)) }
+        if let sellAll = boxes.first(where: { ["sellall", "sellal", "seliall", "selall"].contains(word($0)) }) { return .shop(shop(boxes, sellAll: sellAll)) }
 
         if let b = boxes.first(where: { word($0).contains("sellfish") }) { return .dialog(sellFish: b.center) }
         // OCR may split the button ("Sell" | "Fishy") or garble it (owner 18:10: never clicked).
@@ -96,7 +96,7 @@ public enum SaleScreenReader {
         let gridMinY = (sellTab?.rect.maxY ?? sellAll.rect.minY - 0.42) + 0.01
         let gridMaxY = sellAll.rect.maxY + 0.08
         // UI words, and Flarg's own "Captain Flarg · Talk" label showing through behind an emptied grid.
-        let ui = ["sell", "buy", "sellall", "talk", "captainflarg", "captainflargtalk"]
+        let ui = ["sell", "buy", "sellall", "sellal", "talk", "captainflarg", "captainflargtalk"]
         let inGrid = boxes.filter { b in
             b.rect.minX >= gridMinX && b.rect.maxX <= gridMaxX && b.rect.midY > gridMinY && b.rect.midY < gridMaxY
                 && !ui.contains(word(b)) && word(b).count >= 3
@@ -161,6 +161,7 @@ public struct FishSaleTrip: Sendable {
     private var phase = Phase.start
     private var tryNumber = 0
     private var pending: String?
+    private var shopMisses = 0
     private var pendingClicks = 0
     private var skipped = Set<String>()
     private var actions = 0
@@ -188,7 +189,7 @@ public struct FishSaleTrip: Sendable {
 
         if case .respawnPrompt(let b) = obs { phase = .spawning; return .click(b) }
         if case .confirm(let name, let sell, let cancel) = obs { return confirm(name, sell: sell, cancel: cancel) }
-        if case .shop(let shop) = obs { return shopping(shop) }
+        if case .shop(let shop) = obs { shopMisses = 0; return shopping(shop) }
         if case .dialog(let sellFish) = obs { phase = .talking(presses: 0, since: nowMs); openingSince = nil; return .click(sellFish) }
         if case .dialogOpening(let skip) = obs {
             // His text first, buttons after: wait, never press E again (that restarts it, owner 14:37).
@@ -254,7 +255,9 @@ public struct FishSaleTrip: Sendable {
             return .wait(400)
 
         case .shopping:
-            // Shop gone without our closing it.
+            // Shop not read: OCR misses a frame now and then (owner 18:15 ended on one). Gone for 3 s: done.
+            shopMisses += 1
+            if shopMisses < 6 { return .wait(400) }
             return .finished(summary)
 
         case .closing:
