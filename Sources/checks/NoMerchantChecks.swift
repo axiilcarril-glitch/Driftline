@@ -18,6 +18,12 @@ func noMerchantChecks(_ t: CheckRunner) {
         t.check("owner's screenshot: inventory X found top-right of the window", x.map { $0.x > 0.725 && $0.x < 0.745 && $0.y > 0.29 && $0.y < 0.32 } ?? false,
                 "\(String(describing: x))")
         t.check("no inventory title: no X", InventoryReader.closeButton(boxes(["X"])) == nil)
+        // Owner (13:44): the X was missed by ~12 px with the title-width estimate. X measured at (1471, 348) of 2000 × 1162.
+        let open2 = try TextReader.read(Fixtures.cgImage("inventory-open", folder: "merchant"))
+        let x2 = InventoryReader.closeButton(open2)
+        t.check("owner's 13:44 screenshot: click lands on the X", x2.map { abs($0.x - 0.7355) < 0.006 && abs($0.y - 0.2995) < 0.01 } ?? false, "\(String(describing: x2))")
+        let x1 = InventoryReader.closeButton(live)
+        t.check("no-merchant screenshot: still on the X (1471, 347 of 2000 × 1132)", x1.map { abs($0.x - 0.7355) < 0.006 && abs($0.y - 0.3065) < 0.01 } ?? false, "\(String(describing: x1))")
         let title = CGRect(x: 0.46, y: 0.29, width: 0.08, height: 0.025)
         let misread = InventoryReader.closeButton([TextBox(text: "Inventary", rect: title)])
         t.check("title read 'Inventary' (game font): X still placed", misread.map { abs($0.x - (0.50 + 0.08 * 3.04)) < 0.001 } ?? false, "\(String(describing: misread))")

@@ -34,6 +34,7 @@ final class FishingRunner {
         var fishing = FishingLoop(bitePoint: Self.reelClickPoint)
         var lastProgress = Date()
         var lastScreen: FishingScreen?
+        var previousScreen: FishingScreen?
         let started = Date()
         let merchants = MerchantRunner()
 
@@ -82,8 +83,15 @@ final class FishingRunner {
                 }
                 model.lastScreen = describe(obs.screen)
 
-                // Inventory full: casting does nothing. Go sell to Captain Flarg if allowed, else stop and alert.
-                if FishingScreenClassifier.isInventoryFull(texts: obs.boxes) {
+                // Inventory full: casting does nothing and the game's "Cannot Fish" box shows in the
+                // bottom-right corner, outside the text area read above. So when the Fish button is
+                // still there after a cast, read the whole window (owner 13:49: the warning was missed).
+                var full = FishingScreenClassifier.isInventoryFull(texts: obs.boxes)
+                if !full, case .castPrompt = obs.screen, case .castPrompt? = previousScreen {
+                    full = FishingScreenClassifier.isInventoryFull(texts: try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
+                }
+                previousScreen = obs.screen
+                if full {
                     RunLog.log("inventory full (Cannot Fish)")
                     guard model.config.fishSale.autoSell else {
                         model.stop(reason: "Inventory full: sell your fish to Captain Flarg, then press Start"); return

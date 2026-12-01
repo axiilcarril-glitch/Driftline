@@ -137,6 +137,14 @@ public enum InventoryReader {
 
     public static func closeButton(_ boxes: [TextBox]) -> CGPoint? {
         guard let title = title(boxes) else { return nil }
+        // Most precise: from the Gears / Items tabs (always read, they move with the window). The X
+        // sits 0.42 tab-spacings right of "Items", on the title's row (owner's screenshots 2026-12-01).
+        func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
+        if let gears = boxes.first(where: { fold($0.text) == "gears" && $0.rect.minY > title.rect.maxY }),
+           let items = boxes.first(where: { fold($0.text) == "items" && abs($0.rect.midY - gears.rect.midY) < gears.rect.height }) {
+            let d = items.rect.midX - gears.rect.midX
+            return CGPoint(x: items.rect.midX + d * 0.42, y: title.rect.midY)
+        }
         if title.text.lowercased().filter({ $0.isLetter }).hasSuffix("x") {
             return CGPoint(x: title.rect.maxX - title.rect.height * 0.5, y: title.rect.midY)
         }
