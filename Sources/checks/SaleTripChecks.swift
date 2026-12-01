@@ -486,3 +486,39 @@ func portalHellChecks(_ t: CheckRunner) {
         }
     }
 }
+
+/// Owner 2026-12-01 23:49: "sell all" settings, yet Octo, Monk Fish, Gwrasse and Duskray stayed.
+/// The confirm's name was misread ("weighing 23.8?" — the name was on the question's line —, "Fish"
+/// for Monk Fish): the sale cancelled and skipped those fish for good. And "Duskrov"/"Ouskroy" weren't
+/// recognised as Duskray.
+@MainActor
+func saleMisreadChecks(_ t: CheckRunner) {
+    t.run("misread names don't keep fish unsold") {
+        func box(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.2, height: 0.025)) }
+        let split = [box("Sell Confirm", 0.45, 0.40), box("Do you really want to sell \"Octo", 0.40, 0.47),
+                     box("weighing 23.8?\" kg", 0.42, 0.50), box("Sell", 0.42, 0.57), box("Cancel", 0.55, 0.57)]
+        if case .confirm(let name, _, _) = SaleScreenReader.read(split) { t.check("name on the question's line: Octo", name == "Octo", name) }
+        else { t.check("name on the question's line: Octo", false) }
+
+        for (read, fish) in [("Duskrov", "Duskray"), ("Ouskroy", "Duskray"), ("Duskroy", "Duskray"), ("Pironho", "Piranha")] {
+            t.check("'\(read)' is \(fish)", FishSaleConfig.parse(read)?.fish.name == fish, "\(String(describing: FishSaleConfig.parse(read)?.fish.name))")
+        }
+        t.check("a real other name still differs", FishSaleConfig.parse("Moonfish")?.fish.name == "Moonfish")
+
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Monk Fish", "Gwrasse", "Moonfish"]
+        let ok = CGPoint(x: 0.43, y: 0.58), cancel = CGPoint(x: 0.57, y: 0.58), sellB = CGPoint(x: 0.27, y: 0.75)
+        let monk = TextBox(text: "Monk Fish", rect: CGRect(x: 0.40, y: 0.43, width: 0.06, height: 0.02))
+        let shop = FishShopScreen(tiles: [monk], selected: nil, sellButton: sellB, close: nil)
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = v.next(.shop(shop), nowMs: 0)
+        var sel = shop; sel.selected = "Monk Fish"
+        _ = v.next(.shop(sel), nowMs: 800)
+        t.check("confirm read as 'Fish' for Monk Fish: Sell", v.next(.confirm(name: "Fish", sell: ok, cancel: cancel), nowMs: 1_600) == .click(ok))
+
+        var w = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = w.next(.shop(shop), nowMs: 0)
+        _ = w.next(.shop(sel), nowMs: 800)
+        t.check("confirm names another fish: Cancel", w.next(.confirm(name: "Rosefin", sell: ok, cancel: cancel), nowMs: 1_600) == .click(cancel))
+        t.check("…and Monk Fish is tried again later", w.next(.shop(shop), nowMs: 2_400) == .click(monk.center))
+    }
+}

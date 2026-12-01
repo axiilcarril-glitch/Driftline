@@ -143,7 +143,30 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
             if n.hasPrefix(p), let fish = FishCatalog.all.first(where: { fold($0.name) == String(n.dropFirst(p.count)) }) { return (m, fish) }
         }
         if let fish = FishCatalog.all.first(where: { fold($0.name) == n }) { return (nil, fish) }
-        return nil
+        // One letter misread ("Duskrov", "Ouskroy" for Duskray, owner 23:49), when only one fish is that close.
+        guard n.count >= 5 else { return nil }
+        var hits: [(FishMutation?, FishInfo)] = []
+        for fish in FishCatalog.all {
+            let f = fold(fish.name)
+            if distance(n, f) <= 1 { hits.append((nil, fish)) }
+            for m in FishMutation.allCases where distance(n, fold(m.rawValue) + f) <= 1 { hits.append((m, fish)) }
+        }
+        return hits.count == 1 ? (hits[0].0, hits[0].1) : nil
+    }
+
+    /// Edit distance (insert, delete, replace).
+    static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard abs(a.count - b.count) <= 1 else { return 2 }
+        var prev = Array(0...b.count)
+        for i in 1...max(a.count, 1) where !a.isEmpty {
+            var cur = [i] + [Int](repeating: 0, count: b.count)
+            for j in 1...max(b.count, 1) where !b.isEmpty {
+                cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            }
+            prev = cur
+        }
+        return prev[b.count]
     }
 
     /// Every fish and every mutation (and "no mutation") ticked: Sell All is the same thing, faster.

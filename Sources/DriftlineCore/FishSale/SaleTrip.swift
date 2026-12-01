@@ -54,11 +54,14 @@ public enum SaleScreenReader {
 
         if let q = boxes.first(where: { word($0).contains("reallywanttasell") }) {
             let nameBox = boxes.filter { $0.rect.minY > q.rect.minY && $0.rect.minY < q.rect.maxY + q.rect.height * 2 && $0.text.contains("weigh") }.first
-            let name = nameBox.map { b -> String in
-                var s = b.text.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "“", with: "").replacingOccurrences(of: "”", with: "")
-                if let r = s.range(of: " weigh") { s = String(s[..<r.lowerBound]) }
+            func clean(_ t: String) -> String {
+                var s = t.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "“", with: "").replacingOccurrences(of: "”", with: "")
+                if let r = s.range(of: "weigh") { s = String(s[..<r.lowerBound]) }
                 return s.trimmingCharacters(in: .whitespaces)
-            } ?? ""
+            }
+            // The name can end the question's line ("…to sell "Octo", owner 23:49) or start the next one.
+            let quoted = q.text.firstIndex { "\"“”".contains($0) }.map { clean(String(q.text[$0...])) } ?? ""
+            let name = !quoted.isEmpty ? quoted : nameBox.map { clean($0.text) } ?? ""
             let below = boxes.filter { $0.rect.minY > q.rect.maxY }
             if let sell = below.filter({ word($0) == "sell" }).min(by: { $0.rect.minY < $1.rect.minY }) {
                 let cancel = below.first { ["cancel", "cancal", "cancei"].contains(word($0)) }
@@ -188,6 +191,7 @@ public struct FishSaleTrip: Sendable {
     private var sellAllAt = 0
     private var pendingClicks = 0
     private var skipped = Set<String>()
+    private var cancels: [String: Int] = [:]
     private var actions = 0
     private var openingSince: Int?
     private var lastSkip: Int?
@@ -304,14 +308,20 @@ public struct FishSaleTrip: Sendable {
         // The confirm must be for the fish we chose (same species).
         // Same mutation and species, and still allowed (a mutation word only the confirm shows wins,
         // review 2026-12-01).
-        let ok = pending.map { Self.key($0) == Self.key(name) } == true && config.decision(for: name) == .sell
+        // A name OCR can't place ("Fish" for Monk Fish, owner 23:49): the fish we selected (checked before
+        // Sell) is the one being sold.
+        let readable = FishSaleConfig.parse(name) != nil
+        let ok = readable
+            ? pending.map { Self.key($0) == Self.key(name) } == true && config.decision(for: name) == .sell
+            : pending.map { config.decision(for: $0) == .sell } == true
         if ok, let p = pending {
             let n = FishSaleConfig.parse(p).map { ($0.mutation.map { "\($0.rawValue) " } ?? "") + $0.fish.name } ?? p
             sold[n, default: 0] += 1
             pending = nil; pendingClicks = 0
             return .click(sell)
         }
-        if let p = pending { skipped.insert(Self.key(p)) }
+        // Skipped after a second mismatch only: one misread mustn't keep a fish unsold.
+        if let p = pending { cancels[Self.key(p), default: 0] += 1; if cancels[Self.key(p)]! >= 2 { skipped.insert(Self.key(p)) } }
         pending = nil
         return cancel.map { .click($0) } ?? .wait(400)
     }
