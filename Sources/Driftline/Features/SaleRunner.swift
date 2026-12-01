@@ -13,9 +13,17 @@ final class SaleRunner {
     func sell(model: AppModel) async throws -> (summary: String, sold: Int)? {
         var trip = FishSaleTrip(config: model.config.fishSale)
         let t0 = Date()
+        var lastSeen = ""
         while model.running, Date().timeIntervalSince(t0) < 300 {
             try Task.checkCancellation()
-            let obs = SaleScreenReader.read(try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
+            let boxes = try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let obs = SaleScreenReader.read(boxes)
+            // What was seen, each time it changes (owner 18:10: 27 s of silence, cause unknown).
+            let seen = "\(obs)".components(separatedBy: "(").first ?? ""
+            if seen != lastSeen {
+                lastSeen = seen
+                RunLog.log("sale sees: \(obs)  text: \(boxes.map(\.text).filter { $0.count > 2 }.prefix(14).joined(separator: " | "))")
+            }
             let cmd = trip.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
             if case .wait = cmd {} else { RunLog.log("sale: \(cmd)") }
             switch cmd {

@@ -236,15 +236,43 @@ func dialogOpeningChecks(_ t: CheckRunner) {
     t.run("Flarg's dialog opening") {
         let boxes = ["Captain Flarg", "Talk", "Coptain Flarg", "Arrrrrrrrrr... What do you want??", "Click to skip."]
             .enumerated().map { TextBox(text: $1, rect: CGRect(x: 0.4, y: 0.47 + Double($0) * 0.05, width: 0.1, height: 0.02)) }
-        t.check("text without buttons yet: the dialog is opening", SaleScreenReader.read(boxes) == .dialogOpening)
+        t.check("text without buttons yet: the dialog is opening", SaleScreenReader.read(boxes) == .dialogOpening(skip: boxes[4].center))
         var v = FishSaleTrip(config: FishSaleConfig(), builtIn: nil)
         _ = v.next(.nothing, nowMs: 0)                                   // reset
         _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 50)   // Respawn
         _ = v.next(.nothing, nowMs: 80)                                  // wait for the spawn
         t.check("Talk: E", v.next(.talk, nowMs: 100) == .press(.e))
         var pressedAgain = false
-        for i in 1...20 { if v.next(.dialogOpening, nowMs: 100 + i * 500) == .press(.e) { pressedAgain = true } }
+        for i in 1...20 { if v.next(.dialogOpening(skip: nil), nowMs: 100 + i * 500) == .press(.e) { pressedAgain = true } }
         t.check("while it opens, E is never pressed again", !pressedAgain)
         t.check("buttons shown: Sell Fish", v.next(.dialog(sellFish: CGPoint(x: 0.5, y: 0.88)), nowMs: 11_000) == .click(CGPoint(x: 0.5, y: 0.88)))
+    }
+
+    t.run("Flarg's dialog: Sell Fish found even when OCR splits or garbles it (owner 18:10: never clicked)") {
+        func box(_ s: String, _ x: Double, _ y: Double = 0.85) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.08, height: 0.028)) }
+        let base = [box("Coptain Flarg", 0.385, 0.65), box("Arrrrrrrrrr... What do you want??", 0.38, 0.69), box("Click to skip.", 0.384, 0.786)]
+        let split = SaleScreenReader.read(base + [box("/ Open Shop j", 0.27), box("Y Sell", 0.44), box("Fishy", 0.50), box("¡ Leove |", 0.62)])
+        if case .dialog(let p) = split { t.check("'Sell' + 'Fish' side by side: between them", abs(p.x - 0.52) < 0.03, "\(p)") } else { t.check("'Sell' + 'Fish' side by side", false, "\(split)") }
+        let garbled = SaleScreenReader.read(base + [box("/ Open Shop j", 0.27), box("Y Se!! Fi$hy", 0.44), box("¡ Leove |", 0.62)])
+        if case .dialog(let p) = garbled { t.check("unreadable: halfway between Open Shop and Leave", abs(p.x - 0.35 - 0.0) < 0.2 && abs(p.x - (0.31 + 0.66) / 2) < 0.01, "\(p)") }
+        else { t.check("unreadable: halfway between Open Shop and Leave", false, "\(garbled)") }
+        let fixture = SaleScreenReader.read(try TextReader.read(Fixtures.cgImage("flarg-dialog", folder: "sale")))
+        if case .dialog(let p) = fixture { t.check("owner's screenshot still reads Sell Fish", abs(p.x - 0.4975) < 0.02, "\(p)") } else { t.check("owner's screenshot", false, "\(fixture)") }
+
+        var v = FishSaleTrip(config: FishSaleConfig(), builtIn: nil)
+        _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 50); _ = v.next(.nothing, nowMs: 80)
+        _ = v.next(.talk, nowMs: 100)
+        let skip = CGPoint(x: 0.4, y: 0.79)
+        t.check("buttons not there yet: wait first", v.next(.dialogOpening(skip: skip), nowMs: 1_000) == .wait(400))
+        t.check("still nothing after 3 s: click 'Click to skip'", v.next(.dialogOpening(skip: skip), nowMs: 4_100) == .click(skip))
+        t.check("not again right away", v.next(.dialogOpening(skip: skip), nowMs: 4_600) == .wait(400))
+        var stuck = false
+        var reset = false
+        for i in 0..<60 {
+            let c = v.next(.dialogOpening(skip: skip), nowMs: 5_000 + i * 500)
+            if c == .reset { reset = true; break }
+            if c == .press(.e) { stuck = true }
+        }
+        t.check("no buttons ever: reset and try again (never waits forever)", reset && !stuck)
     }
 }

@@ -23,8 +23,8 @@ public enum SaleObservation: Equatable, Sendable {
     case talk
     /// Flarg's dialog: [Open Shop] [Sell Fish] [Leave].
     case dialog(sellFish: CGPoint)
-    /// His text is showing ("Arrr… What do you want??") but not his buttons yet.
-    case dialogOpening
+    /// His text is showing ("Arrr… What do you want??") but not his buttons yet; `skip` = "Click to skip."
+    case dialogOpening(skip: CGPoint?)
     /// "Sell Confirm — Do you really want to sell "<fish> weighing <w>?""
     case confirm(name: String, sell: CGPoint, cancel: CGPoint?)
     case shop(FishShopScreen)
@@ -56,7 +56,22 @@ public enum SaleScreenReader {
         if let sellAll = boxes.first(where: { word($0) == "sellall" }) { return .shop(shop(boxes, sellAll: sellAll)) }
 
         if let b = boxes.first(where: { word($0).contains("sellfish") }) { return .dialog(sellFish: b.center) }
-        if boxes.contains(where: { word($0).contains("whatdayauwant") || word($0).contains("clicktaskip") }) { return .dialogOpening }
+        // OCR may split the button ("Sell" | "Fishy") or garble it (owner 18:10: never clicked).
+        for s in boxes where word(s).hasSuffix("sell") {
+            if let f = boxes.first(where: { word($0).hasPrefix("fish") && abs($0.rect.midY - s.rect.midY) < s.rect.height
+                                            && $0.rect.minX > s.rect.midX && $0.rect.minX - s.rect.maxX < s.rect.width }) {
+                return .dialog(sellFish: CGPoint(x: (s.rect.minX + f.rect.maxX) / 2, y: (s.rect.midY + f.rect.midY) / 2))
+            }
+        }
+        // Unreadable: it sits halfway between [Open Shop] and [Leave] on the same row.
+        if let open = boxes.first(where: { word($0).contains("penshap") }),
+           let leave = boxes.first(where: { word($0).contains("leave") && abs($0.rect.midY - open.rect.midY) < open.rect.height * 1.5
+                                            && $0.rect.minX > open.rect.maxX }) {
+            return .dialog(sellFish: CGPoint(x: (open.rect.midX + leave.rect.midX) / 2, y: (open.rect.midY + leave.rect.midY) / 2))
+        }
+        if boxes.contains(where: { word($0).contains("whatdayauwant") || word($0).contains("clicktaskip") }) {
+            return .dialogOpening(skip: boxes.first { word($0).contains("clicktaskip") }?.center)
+        }
 
         if let name = boxes.first(where: { word($0).contains("captainflarg") }),
            boxes.contains(where: { word($0) == "talk" && abs($0.rect.minY - name.rect.maxY) < name.rect.height * 2.5 }) { return .talk }
@@ -150,6 +165,7 @@ public struct FishSaleTrip: Sendable {
     private var skipped = Set<String>()
     private var actions = 0
     private var openingSince: Int?
+    private var lastSkip: Int?
     public private(set) var sold: [String: Int] = [:]
 
     private let route: FlargRoute?
@@ -174,15 +190,19 @@ public struct FishSaleTrip: Sendable {
         if case .confirm(let name, let sell, let cancel) = obs { return confirm(name, sell: sell, cancel: cancel) }
         if case .shop(let shop) = obs { return shopping(shop) }
         if case .dialog(let sellFish) = obs { phase = .talking(presses: 0, since: nowMs); openingSince = nil; return .click(sellFish) }
-        if case .dialogOpening = obs {
+        if case .dialogOpening(let skip) = obs {
             // His text first, buttons after: wait, never press E again (that restarts it, owner 14:37).
+            // Buttons late: click "Click to skip." every 3 s; none after 15 s: reset and try again
+            // (it used to wait here forever, owner 18:10).
             if case .talking(let presses, _) = phase { phase = .talking(presses: presses, since: nowMs) }
             let since = openingSince ?? nowMs
             openingSince = since
-            if nowMs - since < 12_000 { return .wait(400) }
-            openingSince = nil
+            if nowMs - since < 15_000 {
+                if nowMs - since >= 3_000, let skip, nowMs - (lastSkip ?? -10_000) >= 3_000 { lastSkip = nowMs; return .click(skip) }
+                return .wait(400)
+            }
+            openingSince = nil; lastSkip = nil
             phase = .start
-            return .wait(300)
         }
 
         switch phase {
