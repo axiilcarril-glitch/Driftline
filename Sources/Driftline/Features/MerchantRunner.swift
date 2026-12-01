@@ -29,6 +29,7 @@ final class MerchantRunner {
         let texts = MerchantChat.lines(try await readText(in: Self.chatRegion))
         try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45))
         let t = Date().timeIntervalSince(started)
+        RunLog.log("chat: \(texts.count) lines, last: \(texts.last ?? "-")")
         for m in watch.newArrivals(in: texts, at: t) {
             RunLog.log("merchant arrived: \(m.rawValue)")
             return m
@@ -88,16 +89,29 @@ final class MerchantRunner {
             case .noMerchant:
                 model.sessionBought = v.bought
                 // The inventory stays open behind the warning: close it before fishing again.
-                let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
-                if let x = InventoryReader.closeButton(boxes) {
-                    try await InputPoster.shared.click(atNormalized: x)
-                    try await Task.sleep(for: .milliseconds(600))
-                }
+                try await closeInventory()
                 return .noMerchant
             }
         }
         model.sessionBought = v.bought
         return .done("Visit took too long")
+    }
+
+    /// Closes the inventory and checks it is gone: its X twice, then the inventory icon (it toggles).
+    private func closeInventory() async throws {
+        for attempt in 1...3 {
+            let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard InventoryReader.isOpen(boxes) else { RunLog.log("inventory closed"); return }
+            if attempt < 3, let x = InventoryReader.closeButton(boxes) {
+                RunLog.log(String(format: "inventory: click X at (%.3f, %.3f)", x.x, x.y))
+                try await InputPoster.shared.click(atNormalized: x)
+            } else {
+                RunLog.log("inventory: click the inventory icon to close it")
+                try await InputPoster.shared.click(atNormalized: Self.inventoryIcon)
+            }
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        RunLog.log("inventory: still open after 3 tries")
     }
 
     private func observeVisit() async throws -> VisitObservation {

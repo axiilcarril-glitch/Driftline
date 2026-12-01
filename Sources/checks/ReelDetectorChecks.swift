@@ -122,3 +122,18 @@ func boxColourChecks(_ t: CheckRunner) {
         t.check("blue: line ~0.482, inside the box", d.map { abs($0.marker - 0.482) < 0.01 && $0.markerInZone } ?? false, "\(String(describing: d))")
     }
 }
+
+/// Owner (2026-12-01 12:17): bright daylight, see-through panel: the white floor tiles behind it form
+/// light rectangles that were taken for the reel bar (fish lost, then clicks on the cast prompt).
+@MainActor
+func brightSceneChecks(_ t: CheckRunner) {
+    t.run("bright scene behind the panel") {
+        let r = ReelBarDetector.read(Fixtures.load("live-bright-tiles"))
+        t.check("the real bar ~0.30–0.70 is used", r.map { abs($0.barLeft - 0.298) < 0.01 && abs($0.barRight - 0.70) < 0.01 } ?? false, "\(String(describing: r))")
+        // The box spans 0.486–0.549 (measured), but the timer digits cover its first ~2 %: the visible start is enough.
+        t.check("box ~0.49–0.549", r.map { $0.zoneStart > 0.484 && $0.zoneStart < 0.50 && abs($0.zoneEnd - 0.549) < 0.01 } ?? false, "\(String(describing: r))")
+        t.check("line at the far right (~0.697), past the box", r.map { abs($0.marker - 0.697) < 0.01 && !$0.markerInZone } ?? false, "\(String(describing: r))")
+        let none = ReelBarDetector.read(Fixtures.load("live-bright-cast-prompt"))
+        t.check("cast prompt over bright tiles: no reel bar", none == nil, "\(String(describing: none))")
+    }
+}

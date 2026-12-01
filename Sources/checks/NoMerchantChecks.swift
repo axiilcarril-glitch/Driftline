@@ -18,5 +18,11 @@ func noMerchantChecks(_ t: CheckRunner) {
         t.check("owner's screenshot: inventory X found top-right of the window", x.map { $0.x > 0.725 && $0.x < 0.745 && $0.y > 0.29 && $0.y < 0.32 } ?? false,
                 "\(String(describing: x))")
         t.check("no inventory title: no X", InventoryReader.closeButton(boxes(["X"])) == nil)
+        let title = CGRect(x: 0.46, y: 0.29, width: 0.08, height: 0.025)
+        let misread = InventoryReader.closeButton([TextBox(text: "Inventary", rect: title)])
+        t.check("title read 'Inventary' (game font): X still placed", misread.map { abs($0.x - (0.50 + 0.08 * 3.04)) < 0.001 } ?? false, "\(String(describing: misread))")
+        let merged = InventoryReader.closeButton([TextBox(text: "Inventory X", rect: CGRect(x: 0.46, y: 0.29, width: 0.28, height: 0.025))])
+        t.check("title merged with its X: the X is the box's right end", merged.map { abs($0.x - 0.735) < 0.01 } ?? false, "\(String(describing: merged))")
+        t.check("inventory open is seen (to check it closed)", InventoryReader.isOpen(live) && !InventoryReader.isOpen(boxes(["Fishing", "Fish"])))
     }
 }

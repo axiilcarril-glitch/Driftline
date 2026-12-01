@@ -103,8 +103,22 @@ extension MerchantChat {
 public enum InventoryReader {
     /// The inventory's close cross. OCR often misses the lone "X", so it is placed from the
     /// "Inventory" title: same row, ~3 title-widths to the right (measured on the owner's screenshot).
+    public static func isOpen(_ boxes: [TextBox]) -> Bool { title(boxes) != nil }
+
+    /// The "Inventory" title, also when the game font makes OCR read "Inventary", or reads it
+    /// together with the X ("Inventory X").
+    static func title(_ boxes: [TextBox]) -> TextBox? {
+        boxes.first { box in
+            let f = box.text.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter }
+            return f == "inventary" || f == "inventaryx"
+        }
+    }
+
     public static func closeButton(_ boxes: [TextBox]) -> CGPoint? {
-        guard let title = boxes.first(where: { $0.text.trimmingCharacters(in: .whitespaces).lowercased() == "inventory" }) else { return nil }
+        guard let title = title(boxes) else { return nil }
+        if title.text.lowercased().filter({ $0.isLetter }).hasSuffix("x") {
+            return CGPoint(x: title.rect.maxX - title.rect.height * 0.5, y: title.rect.midY)
+        }
         if let x = boxes.first(where: { $0.text.trimmingCharacters(in: .whitespaces).lowercased() == "x"
                                         && abs($0.rect.midY - title.rect.midY) < title.rect.height && $0.rect.midX > title.rect.maxX }) {
             return x.center

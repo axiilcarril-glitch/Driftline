@@ -106,8 +106,15 @@ public enum ReelBarDetector {
 
         // 1. Long light horizontal lines (one per group of adjacent rows).
         var lines: [Line] = []
+        // The reel bar is centred in the panel. Over a bright scene (white floor tiles seen through the
+        // panel) its frame line runs on into the tiles, so keep only the part symmetric around the
+        // centre: the end nearer the centre is the true one (owner's frame 2026-12-01 12:17).
+        let centre = w / 2
         for y in 0..<h {
-            guard let r = longestRun(img, y: y, gap: 3, isLight), r.1 - r.0 >= minLen else { continue }
+            guard let raw = longestRun(img, y: y, gap: 3, isLight), raw.0 < centre, raw.1 > centre else { continue }
+            let half = min(centre - raw.0, raw.1 - centre)
+            let r = (centre - half, centre + half)
+            guard r.1 - r.0 >= minLen else { continue }
             if let last = lines.last, y - last.y <= 2, abs(last.x0 - r.0) <= tol, abs(last.x1 - r.1) <= tol { continue }
             lines.append(Line(y: y, x0: r.0, x1: r.1))
         }
@@ -145,7 +152,20 @@ public enum ReelBarDetector {
                 if z * 2 > n { zoneCols.append(x) }
                 if t * 2 > n { tealCols.append(x) }
             }
-            guard let zone = largestCluster(zoneCols, gap: max(3, barH / 3)), zone.1 - zone.0 >= max(3, (barRight - barLeft) / 50) else { continue }
+            // gap = bar height: the timer digits written over the box must not split it.
+            guard let zone = largestCluster(zoneCols, gap: max(3, barH)), zone.1 - zone.0 >= max(3, (barRight - barLeft) / 50) else { continue }
+            // Inside the real bar every column is line, box or the dark empty part (plus the timer
+            // digits); a rectangle drawn by scenery shows a tile pattern instead.
+            var barLike = 0
+            for x in barLeft...barRight {
+                var ok = 0
+                for y in bandTop...bandBottom {
+                    let p = img[x, y]
+                    if max(p.r, p.g, p.b) < 70 || hue(p) != nil || isWhite(p) { ok += 1 }
+                }
+                if ok * 4 >= (bandBottom - bandTop + 1) * 3 { barLike += 1 }
+            }
+            guard barLike * 10 >= (barRight - barLeft + 1) * 8 else { continue }
 
             // 4. Marker: the white icon above the bar (skip full-width white lines such as borders).
             // Only a thin strip right above the bar: bright scenery or the character higher up
@@ -166,7 +186,19 @@ public enum ReelBarDetector {
             // The teal fill ends at the line, unless the line is inside the box (the overlap turns the
             // box's colour and the fill stops at the box's start): then use the marker icon.
             // (gap = bar height: the timer digits written on the fill must not cut it short)
-            if let teal = largestCluster(tealCols, gap: max(3, barH)), teal.0 <= barLeft + max(4, barH / 3), teal.1 - teal.0 >= 3,
+            // The fill runs from the left edge to the line, possibly across the box (line past the box):
+            // follow line and box columns together from the left edge. It ends on line colour → that
+            // end is the line; it ends on box colour → the line is inside the box: use the icon.
+            let isTealCol = Set(tealCols), isZoneCol = Set(zoneCols)
+            var runEnd = barLeft - 1, lastTeal = -1, lastZone = -1, x = barLeft
+            while x <= barRight {
+                if isTealCol.contains(x) { lastTeal = x; runEnd = x } else if isZoneCol.contains(x) { lastZone = x; runEnd = x }
+                else if x - runEnd > max(3, barH) { break }        // digits bridged, the dark empty part ends it
+                x += 1
+            }
+            if lastTeal >= 0, tealCols.first.map({ $0 <= barLeft + max(4, barH / 3) }) == true, lastTeal > lastZone {
+                marker = Double(lastTeal)    // the fill ends at the line (before the box, or past it)
+            } else if let teal = largestCluster(tealCols, gap: max(3, barH)), teal.0 <= barLeft + max(4, barH / 3), teal.1 - teal.0 >= 3,
                abs(teal.1 - zone.0) > max(3, barH) {
                 marker = Double(teal.1)      // the teal fill always starts at the left edge and ends at the line
             } else if let mc = heaviestCluster(markerCols, weights: colCount, gap: max(2, barH / 4)) {
