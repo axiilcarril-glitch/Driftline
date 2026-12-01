@@ -25,7 +25,7 @@ final class PotionRunner {
             }
             switch cmd {
             case .openInventory:
-                try await InputPoster.shared.click(atNormalized: MerchantRunner.inventoryIcon)
+                try await MerchantRunner.clickInventoryIcon()
                 try await Task.sleep(for: .milliseconds(800))
             case .click(let p):
                 try await InputPoster.shared.click(atNormalized: p)

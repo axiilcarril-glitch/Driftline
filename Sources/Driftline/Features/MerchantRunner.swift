@@ -13,6 +13,17 @@ final class MerchantRunner {
     /// The inventory button: 3rd icon of the left column (owner's recording).
     static let inventoryIcon = CGPoint(x: 0.017, y: 0.493)
 
+    /// Clicks the inventory icon. The chat, unfolded by reading it (pointer over it), covers the icon and
+    /// takes the click (owner 23:56: stuck after "Mari has arrived", pointer on the icon): move away so it
+    /// folds, then hover the icon a moment before clicking.
+    static func clickInventoryIcon() async throws {
+        try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+        try await Task.sleep(for: .milliseconds(700))
+        try InputPoster.shared.hover(atNormalized: inventoryIcon)
+        try await Task.sleep(for: .milliseconds(150))
+        try await InputPoster.shared.click(atNormalized: inventoryIcon)
+    }
+
     private var watch = MerchantWatch()
     private var lastPeek = Date.distantPast
     private let started = Date()
@@ -73,7 +84,7 @@ final class MerchantRunner {
             let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
             if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
             switch cmd {
-            case .openInventory: try await InputPoster.shared.click(atNormalized: Self.inventoryIcon); try await Task.sleep(for: .milliseconds(700))
+            case .openInventory: try await Self.clickInventoryIcon(); try await Task.sleep(for: .milliseconds(700))
             case .click(let p): try await InputPoster.shared.click(atNormalized: p); try await Task.sleep(for: .milliseconds(500))
             case .type(let keys): try await InputPoster.shared.typeText(keys.map(\.rawValue).joined())
                 try await Task.sleep(for: .milliseconds(600))
@@ -110,7 +121,7 @@ final class MerchantRunner {
                 try await InputPoster.shared.click(atNormalized: x)
             } else {
                 RunLog.log("inventory: click the inventory icon to close it")
-                try await InputPoster.shared.click(atNormalized: Self.inventoryIcon)
+                try await Self.clickInventoryIcon()
             }
             try await Task.sleep(for: .milliseconds(700))
         }
