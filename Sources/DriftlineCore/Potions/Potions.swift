@@ -31,6 +31,20 @@ public enum PotionCatalog {
         return description.lowercased().filter { $0.isLetter }.contains(key)
     }
 
+    /// Words an item's own description contains (and must not), to recognise it when it was already
+    /// selected (owner 23:27). The Strange Controller's text read in game; the Randomizer's talks of biomes.
+    static let signatures: [String: (has: String, not: String)] = [
+        "Strange Controller": ("dimensionmanipulating", "randomizer"),
+        "Biome Randomizer": ("biome", "dimensionmanipulating"),
+    ]
+
+    /// Whether the selected item's description is this item's own (false for names without one).
+    public static func isSignature(_ name: String, description: String) -> Bool {
+        guard let sig = signatures[name] else { return false }
+        let f = description.lowercased().filter { $0.isLetter }
+        return f.contains(sig.has) && !f.contains(sig.not)
+    }
+
     public static let others = [
         "Heavenly Potion I", "Popping Potion", "Potion of the Dune", "Red Moon Potion I", "Red Moon Potion II",
         "Tutorial Potion", "Tear of the Goddess", "Void Heart", "Tidal Shifter Potion",

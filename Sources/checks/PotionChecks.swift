@@ -221,3 +221,33 @@ func biomeItemChecks(_ t: CheckRunner) {
         t.check("older settings still load", old?.itemMinutes.isEmpty == true)
     }
 }
+
+/// Owner 2026-12-01 23:27: the Strange Controller was searched and clicked but never used — it was
+/// already selected, so its description didn't change and it was "not confirmed". Biome items are
+/// recognised by their own description words.
+@MainActor
+func biomeItemConfirmChecks(_ t: CheckRunner) {
+    t.run("biome item already selected: recognised by its description, then used") {
+        let search = CGPoint(x: 0.73, y: 0.37), tileP = CGPoint(x: 0.44, y: 0.46)
+        let use = CGPoint(x: 0.3, y: 0.7), q = CGPoint(x: 0.2, y: 0.7)
+        let ctrl = "A Dimension-Manipulating device, that seems somewhat unstable."
+        func screen(_ d: String, _ tiles: [PotionTile], one: Bool = true) -> PotionObservation {
+            .inventory(PotionScreen(isOpen: true, itemsActive: true, itemsTab: nil, search: search, tiles: tiles,
+                                    description: d, use: use, quantity: q, quantityIsOne: one))
+        }
+        let tile = PotionTile(name: "Strange Controller", count: 1, center: tileP)
+        var p = PotionPopper(plan: [("Strange Controller", 1)])
+        t.check("search", p.next(screen(ctrl, [])) == .search(search, "controller"))
+        t.check("click its tile", p.next(screen(ctrl, [tile])) == .click(tileP))
+        t.check("same description (it was already selected): Use", p.next(screen(ctrl, [tile])) == .use(use))
+
+        t.check("Randomizer: a text about biomes", PotionCatalog.isSignature("Biome Randomizer", description: "Randomly changes the current biome."))
+        t.check("Randomizer: never the Controller's text", !PotionCatalog.isSignature("Biome Randomizer", description: ctrl + " Changes the biome."))
+        t.check("Controller: not a potion's text", !PotionCatalog.isSignature("Strange Controller", description: "Increases your luck by 50%"))
+
+        var other = PotionPopper(plan: [("Strange Controller", 1)])
+        _ = other.next(screen("Increases your luck by 50%", []))
+        _ = other.next(screen("Increases your luck by 50%", [tile]))
+        t.check("a potion still selected after the click: never Use", other.next(screen("Increases your luck by 50%", [tile])) != .use(use))
+    }
+}
