@@ -1,0 +1,84 @@
+import SwiftUI
+import DriftlineCore
+
+/// Which fish may be sold to Captain Flarg. A fish is sold only when its species AND its mutation
+/// are both ticked (owner, 2026-12-01).
+struct FishSaleView: View {
+    @Bindable var model: AppModel
+    private let columns = [GridItem(.adaptive(minimum: 190), alignment: .leading)]
+    private let rarities: [FishRarity] = [.common, .uncommon, .rare, .legendary, .special, .junk]
+
+    var body: some View {
+        Form {
+            Section {
+                Text("A fish is sold only when **both** its species and its mutation are ticked. Anything Driftline can't recognise is kept.")
+                    .font(.callout)
+                Label("Going to Captain Flarg to sell comes next: for now, Driftline stops and alerts you when your inventory is full.",
+                      systemImage: "hammer")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+
+            Section {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                    Toggle("No mutation", isOn: mutation(FishSaleConfig.noMutation)).toggleStyle(.checkbox)
+                    ForEach(FishMutation.allCases, id: \.self) { m in
+                        Toggle(isOn: mutation(m.rawValue)) {
+                            Text("\(m.rawValue) ") + Text("\(m.biome) · ×\(m.multiplier.formatted())").foregroundStyle(.secondary)
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                }
+            } header: {
+                header("Mutations", names: [FishSaleConfig.noMutation] + FishMutation.allCases.map(\.rawValue), set: \.sellMutations)
+            }
+
+            ForEach(rarities, id: \.self) { rarity in
+                let fish = FishCatalog.fish(in: rarity)
+                Section {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                        ForEach(fish) { f in
+                            Toggle(isOn: species(f.name)) {
+                                if let b = f.biome { Text("\(f.name) ") + Text(b).foregroundStyle(.secondary) } else { Text(f.name) }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                } header: {
+                    header(title(rarity), names: fish.map(\.name), set: \.sellFish)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func title(_ r: FishRarity) -> String {
+        switch r {
+        case .special: "Pearls (rarity not announced yet)"
+        case .junk: "Junk"
+        default: "\(r.rawValue) · ×\(r.multiplier.map { $0.formatted() } ?? "?")"
+        }
+    }
+
+    /// Section title with "Sell all" / "Keep all" for that group.
+    private func header(_ title: String, names: [String], set: WritableKeyPath<FishSaleConfig, Set<String>>) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            let selected = names.filter { model.config.fishSale[keyPath: set].contains($0) }.count
+            Text("\(selected)/\(names.count) sold").font(.caption).foregroundStyle(.secondary)
+            Button("Sell all") { model.config.fishSale[keyPath: set].formUnion(names) }.controlSize(.small)
+            Button("Keep all") { model.config.fishSale[keyPath: set].subtract(names) }.controlSize(.small)
+        }
+    }
+
+    private func species(_ name: String) -> Binding<Bool> { member(name, \.sellFish) }
+    private func mutation(_ name: String) -> Binding<Bool> { member(name, \.sellMutations) }
+
+    private func member(_ name: String, _ set: WritableKeyPath<FishSaleConfig, Set<String>>) -> Binding<Bool> {
+        Binding(get: { model.config.fishSale[keyPath: set].contains(name) },
+                set: { on in
+                    if on { model.config.fishSale[keyPath: set].insert(name) } else { model.config.fishSale[keyPath: set].remove(name) }
+                })
+    }
+}

@@ -94,3 +94,14 @@ extension FishingScreenClassifier {
         }?.center
     }
 }
+
+extension FishingScreenClassifier {
+    /// The game's warning when the fish inventory is full: "Cannot Fish — You do not have enough
+    /// inventory space." (owner's screenshot 2026-12-01). Casting does nothing until fish are sold.
+    public static func isInventoryFull(texts: [TextBox]) -> Bool {
+        texts.contains { box in
+            let f = box.text.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter }
+            return f.contains("cannatfish") || f.contains("enaughinventary")
+        }
+    }
+}

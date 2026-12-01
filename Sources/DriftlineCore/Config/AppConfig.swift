@@ -80,12 +80,13 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var acceptedTermsVersion: Int = 0
     public var reelTuning: ReelTuning = ReelTuning()
     public var merchants: MerchantConfig = MerchantConfig()
+    public var fishSale: FishSaleConfig = FishSaleConfig()
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -104,5 +105,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         acceptedTermsVersion = c.lenient(.acceptedTermsVersion, d.acceptedTermsVersion)
         reelTuning = c.lenient(.reelTuning, d.reelTuning)
         merchants = c.lenient(.merchants, d.merchants)
+        fishSale = c.lenient(.fishSale, d.fishSale)
     }
 }

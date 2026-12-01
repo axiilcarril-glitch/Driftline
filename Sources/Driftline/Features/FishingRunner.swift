@@ -82,6 +82,12 @@ final class FishingRunner {
                 }
                 model.lastScreen = describe(obs.screen)
 
+                // Inventory full: casting does nothing. Selling to Captain Flarg comes later; until then stop and alert.
+                if FishingScreenClassifier.isInventoryFull(texts: obs.boxes) {
+                    RunLog.log("inventory full (Cannot Fish)")
+                    model.stop(reason: "Inventory full: sell your fish to Captain Flarg, then press Start"); return
+                }
+
                 // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).
                 let idle: Bool = { switch obs.screen { case .waiting: true; default: false } }()
                 if idle, model.config.merchants.alerts, merchants.peekDue(), let m = try await merchants.peek() {

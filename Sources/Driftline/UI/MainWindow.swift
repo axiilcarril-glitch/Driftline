@@ -19,11 +19,12 @@ struct MainWindow: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(maxWidth: 460)
+                    .frame(maxWidth: 560)
                     Group {
                         switch model.tab {
                         case .fishing: FishingView(model: model)
                         case .merchants: MerchantsView(model: model)
+                        case .fishSale: FishSaleView(model: model)
                         case .capture: CaptureView(model: model)
                         case .settings: SettingsView(model: model)
                         }
@@ -147,13 +148,14 @@ struct UpdateBanner: View {
 }
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case fishing, merchants, capture, settings
+    case fishing, merchants, fishSale, capture, settings
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .fishSale ? "Fish Sale" : rawValue.capitalized }
     var symbol: String {
         switch self {
         case .fishing: "fish"
         case .merchants: "cart"
+        case .fishSale: "dollarsign.circle"
         case .capture: "camera"
         case .settings: "gearshape"
         }
