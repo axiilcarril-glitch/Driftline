@@ -132,6 +132,16 @@ public enum ReelBarDetector {
             let top = rect.top.y, bottom = rect.bottom.y, barH = bottom - top - 1
             guard barH >= 3 else { continue }
             let barLeft = rect.top.x0, barRight = rect.top.x1
+            // The reel bar is 40 % of today's panel crop (60 % in the first recording's tighter crop);
+            // scenery lines across the picture (snowy floor tiles: 73 %) and small buttons are not it.
+            let barW = Double(barRight - barLeft) / Double(w)
+            guard barW > 0.25, barW < 0.66 else { continue }
+            // It always has its progress bar just below: centred, a little narrower.
+            let progressRect = rects[(k + 1)...].first { r in
+                let gap = r.top.y - bottom, pw = Double(r.top.x1 - r.top.x0) / Double(barRight - barLeft)
+                return gap >= 0 && gap <= barH * 3 && pw > 0.75 && pw < 0.98
+            }
+            guard let progressRect else { continue }
             let midY = (top + bottom) / 2
             let bandTop = max(top + 2, midY - barH / 4), bandBottom = min(bottom - 2, midY + barH / 4)
             guard bandBottom >= bandTop else { continue }
@@ -161,7 +171,8 @@ public enum ReelBarDetector {
                 var ok = 0
                 for y in bandTop...bandBottom {
                     let p = img[x, y]
-                    if max(p.r, p.g, p.b) < 70 || hue(p) != nil || isWhite(p) { ok += 1 }
+                    // Pale pastel pixels (lowest channel high: snowy tiles) are scenery, not bar.
+                    if max(p.r, p.g, p.b) < 70 || isWhite(p) || (hue(p) != nil && min(p.r, p.g, p.b) < 160) { ok += 1 }
                 }
                 if ok * 4 >= (bandBottom - bandTop + 1) * 3 { barLike += 1 }
             }
@@ -213,8 +224,7 @@ public enum ReelBarDetector {
             }
 
             // 5. Progress: the next rectangle below, if any.
-            var progress: Double?
-            if k + 1 < rects.count { progress = fill(img, rects[k + 1]) }
+            let progress: Double? = fill(img, progressRect)
 
             return ReelReading(
                 barY: Double(midY) / Double(h),

@@ -64,6 +64,8 @@ func darkFillChecks(_ t: CheckRunner) {
         func set(_ x: Int, _ y: Int, _ c: (UInt8, UInt8, UInt8)) { let i = (y * w + x) * 4; px[i] = c.0; px[i+1] = c.1; px[i+2] = c.2; px[i+3] = 255 }
         for y in 0..<h { for x in 0..<w { set(x, y, (5, 5, 8)) } }
         for x in 100...300 { set(x, 100, (130, 131, 130)); set(x, 140, (130, 131, 130)) }
+        // Its progress bar just below (every real reel bar has one), a little narrower.
+        for x in 115...285 { set(x, 160, (130, 131, 130)); set(x, 175, (130, 131, 130)) }
         for y in 101..<140 {
             for x in 101...199 { set(x, y, (30, 118, 128)) }      // dark teal fill (the player's line)
             for x in 220...250 { set(x, y, (131, 30, 36)) }       // the red box
@@ -135,5 +137,21 @@ func brightSceneChecks(_ t: CheckRunner) {
         t.check("line at the far right (~0.697), past the box", r.map { abs($0.marker - 0.697) < 0.01 && !$0.markerInZone } ?? false, "\(String(describing: r))")
         let none = ReelBarDetector.read(Fixtures.load("live-bright-cast-prompt"))
         t.check("cast prompt over bright tiles: no reel bar", none == nil, "\(String(describing: none))")
+    }
+}
+
+/// Owner (2026-12-01 12:50): "fishing is broken again" — snowy floor tiles across the whole picture
+/// made fake bars 74 % wide (two fish lost), and a fading window was read as a bar.
+@MainActor
+func snowTileChecks(_ t: CheckRunner) {
+    t.run("snowy tiles behind the panel") {
+        let a = ReelBarDetector.read(Fixtures.load("live-snow-tiles-1"))
+        t.check("1: the real bar ~0.30–0.70", a.map { abs($0.barLeft - 0.298) < 0.01 && abs($0.barRight - 0.70) < 0.01 } ?? false, "\(String(describing: a))")
+        t.check("1: box ~0.470–0.534, line at its end (~0.534)", a.map { abs($0.zoneStart - 0.470) < 0.01 && abs($0.zoneEnd - 0.534) < 0.01 && abs($0.marker - 0.534) < 0.01 } ?? false, "\(String(describing: a))")
+        let b = ReelBarDetector.read(Fixtures.load("live-snow-tiles-2"))
+        t.check("2: box ~0.519–0.584", b.map { abs($0.zoneStart - 0.519) < 0.01 && abs($0.zoneEnd - 0.584) < 0.01 } ?? false, "\(String(describing: b))")
+        t.check("2: line past the box (~0.681)", b.map { abs($0.marker - 0.681) < 0.01 && !$0.markerInZone } ?? false, "\(String(describing: b))")
+        let c = ReelBarDetector.read(Fixtures.load("live-snow-no-bar"))
+        t.check("fading window over snow: no reel bar", c == nil, "\(String(describing: c))")
     }
 }

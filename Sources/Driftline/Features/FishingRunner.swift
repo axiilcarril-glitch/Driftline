@@ -263,7 +263,7 @@ final class FishingRunner {
                 if r.markerInZone { inZone += 1 }
                 if abs(r.marker - frozenValue) > 0.002 { frozenValue = r.marker; frozenSince = t }
                 let atLeftEdge = r.marker - r.barLeft < 0.01
-                if !savedFrozen, !atLeftEdge, t - frozenSince > 0.5, t - lastTapAt > 0.5 {
+                if !savedFrozen, !atLeftEdge, t > 1.0, t - frozenSince > 0.5, t - lastTapAt > 0.5 {
                     savedFrozen = true
                     saveFrozenFrame(img.cgImage(), reading: r)
                 }
