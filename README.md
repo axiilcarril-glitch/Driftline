@@ -1,18 +1,20 @@
 # Driftline
 
-A macOS helper for the Roblox game **Sol's RNG**: AFK fishing and biome alerts, with merchant
-alerts next. Built to never wander blindly, never freeze, and never close your game.
+A macOS helper for the Roblox game **Sol's RNG**: AFK fishing, merchants, selling fish, biome
+potions and alerts. Built to never freeze, never close your game, and never sell or use anything you
+didn't choose.
 
-> **Status: 0.1.** Fishing (cast, bite, reel minigame, closing the result window, repeat) and
-> biome alerts (macOS notifications and Discord) work. Merchant alerts are in progress.
+> **Status: 0.1.** Fishing, merchant alerts and Mari visits, selling fish to Captain Flarg, biome
+> potions, and biome alerts (macOS notifications and Discord) work. See the **Coming Soon** tab for
+> what's next (Auto Basic Blessing, Auto Grail of Resonance, Crafting).
 
 ## Why another macro?
 
 Existing Mac macros replay recorded key presses blindly, so one lag spike sends your character
 somewhere random. Driftline instead:
 
-- never walks blindly: it fishes where you put it and **stops and tells you** if the fishing
-  panel disappears;
+- checks before acting: it reads the screen before every sale, purchase or potion, and keeps
+  anything it can't recognise;
 - plays the reel minigame by watching it (up to 60 frames per second), not on a timer;
 - reads Roblox's log in the background, so it opens instantly even after hours of play;
 - **cannot** send ⌘ or any modifier key to Roblox (no accidental ⌘Q);
@@ -28,6 +30,8 @@ somewhere random. Driftline instead:
 4. Driftline asks for two permissions:
    - **Accessibility**: to press game keys in Roblox.
    - **Screen Recording**: to see the Roblox window (and only that window).
+   - Recording a route to Captain Flarg may also ask for **Input Monitoring**, to note the movement
+     keys you press while recording.
 
 Requires macOS 14 or later. Works on Apple silicon and Intel.
 
@@ -44,6 +48,27 @@ itself. Your settings and permissions are kept. An update signed by anyone else 
    starts again.
 3. Clicking or typing pauses it; **F2** stops it. If the fishing panel disappears (you moved,
    disconnected, a game event), Driftline stops and alerts you instead of wandering off.
+
+## Merchants
+
+Every 20 s while waiting for a bite, Driftline reads the chat. When **Mari** arrives it can alert you
+and, if you turn it on and own the Merchant Teleporter, leave fishing, teleport to her, buy the
+items on your wishlist (exact names only, never below your coin minimum), then walk back to fishing.
+
+## Fish Sale
+
+When your fish inventory is full, Driftline can go to **Captain Flarg** and sell. A fish is sold only
+when **both** its species and its mutation are ticked in the Fish Sale tab; anything it can't
+recognise is kept. If everything is ticked, it uses **Sell All**. Record your own route to Captain
+Flarg in the Fish Sale tab (Driftline resets you, turns the camera to the red portal, then notes your
+movement keys).
+
+## Biome potions
+
+In the Potions tab, tick the biomes (Glitched, Dreamspace, Radiant Forest, Cyberspace…) and choose how
+many of each potion to use (1, 2, 3… or Max). When one of those biomes starts, Driftline leaves
+fishing, searches each potion in your inventory, checks it really selected that potion, uses it, and
+goes back to fishing on the same spot when the biome ends. **Pop now** tries it right away.
 
 ## Use
 

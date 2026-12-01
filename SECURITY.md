@@ -5,6 +5,9 @@
   cannot send ⌘, ⌥, ⌃, ⇧, fn or Q, and refuses to press anything while you physically hold a
   modifier, so it can't trigger shortcuts like ⌘Q.
 - **Screen Recording:** to see the Roblox window, and only that window.
+- **Input Monitoring** (only if asked): while you record a route, Driftline notes the movement keys
+  you press (W A S D, Space, arrows). While it runs, it also notices *that* you clicked or typed (not
+  what), to pause and let you take over.
 
 ## Verifying a download
 Only download Driftline from this repository's **Releases** page. Each release lists the SHA-256
