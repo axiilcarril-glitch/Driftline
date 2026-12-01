@@ -383,3 +383,36 @@ func sellAllSpellingChecks(_ t: CheckRunner) {
         }
     }
 }
+
+/// Owner 2026-12-01 23:03 (hotfix): "la macro ne vend pas tous les poissons". Sell All was clicked, the game
+/// showed no confirm; the next fish's own confirm was taken for Sell All's, that fish stayed "pending", and
+/// once it was gone from the grid the sale closed the shop with the rest unsold.
+@MainActor
+func sellAllNoConfirmChecks(_ t: CheckRunner) {
+    t.run("Sell All without a confirm: sell one by one, all of them") {
+        func tile(_ s: String, _ x: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: 0.43, width: 0.06, height: 0.02)) }
+        var all = FishSaleConfig()
+        all.sellFish = Set(FishCatalog.all.map(\.name)); all.sellMutations = Set([FishSaleConfig.noMutation] + FishMutation.allCases.map(\.rawValue))
+        let sellB = CGPoint(x: 0.27, y: 0.75), allB = CGPoint(x: 0.35, y: 0.75), okB = CGPoint(x: 0.43, y: 0.58)
+        let sun = tile("Sunfish", 0.41), marlin = tile("Marlin", 0.48)
+        func shop(_ tiles: [TextBox], _ sel: String? = nil) -> SaleObservation {
+            .shop(FishShopScreen(tiles: tiles, selected: sel, sellButton: sellB, close: CGPoint(x: 0.76, y: 0.29), sellAllButton: allB))
+        }
+        var v = FishSaleTrip(config: all, builtIn: nil)
+        t.check("Sell All first", v.next(shop([sun, marlin]), nowMs: 0) == .click(allB))
+        t.check("no confirm yet: wait for it, don't click a fish", v.next(shop([sun, marlin]), nowMs: 900) == .wait(400))
+        t.check("still none after 3 s: sell one by one", v.next(shop([sun, marlin]), nowMs: 3_200) == .click(sun.center))
+        t.check("Sunfish selected: Sell", v.next(shop([sun, marlin], "Sunfish"), nowMs: 4_000) == .click(sellB))
+        t.check("its confirm: Sell", v.next(.confirm(name: "Sunfish", sell: okB, cancel: nil), nowMs: 4_800) == .click(okB))
+        t.check("Sunfish gone: next fish, not the end", v.next(shop([marlin]), nowMs: 5_600) == .click(marlin.center))
+
+        var ok = FishSaleTrip(config: all, builtIn: nil)
+        _ = ok.next(shop([sun, marlin]), nowMs: 0)
+        t.check("Sell All's confirm in time: Sell", ok.next(.confirm(name: "", sell: okB, cancel: nil), nowMs: 900) == .click(okB))
+
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Sunfish", "Marlin"]
+        var p = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = p.next(shop([sun, marlin]), nowMs: 0)                     // clicks Sunfish
+        t.check("chosen fish vanished from the grid: move on", p.next(shop([marlin]), nowMs: 800) == .click(marlin.center))
+    }
+}

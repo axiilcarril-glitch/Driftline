@@ -185,6 +185,7 @@ public struct FishSaleTrip: Sendable {
     private var usedSellAll = false
     private var openFrames = 0
     private var confirmingAll = false
+    private var sellAllAt = 0
     private var pendingClicks = 0
     private var skipped = Set<String>()
     private var actions = 0
@@ -208,11 +209,11 @@ public struct FishSaleTrip: Sendable {
 
     public mutating func next(_ obs: SaleObservation, nowMs: Int) -> SaleCommand {
         actions += 1
-        if actions > 600 { return .giveUp("Selling took too many steps (\(summary))") }
+        if actions > 1_500 { return .giveUp("Selling took too many steps (\(summary))") }
 
         if case .respawnPrompt(let b) = obs { phase = .spawning; return .click(b) }
         if case .confirm(let name, let sell, let cancel) = obs { return confirm(name, sell: sell, cancel: cancel) }
-        if case .shop(let shop) = obs { shopMisses = 0; openFrames = 0; return shopping(shop) }
+        if case .shop(let shop) = obs { shopMisses = 0; openFrames = 0; return shopping(shop, nowMs: nowMs) }
         if case .shopOpen = obs {
             // Something unreadable over the shop (a dialog we don't know yet): don't wait more than ~20 s.
             openFrames += 1
@@ -295,7 +296,11 @@ public struct FishSaleTrip: Sendable {
     }
 
     private mutating func confirm(_ name: String, sell: CGPoint, cancel: CGPoint?) -> SaleCommand {
-        if confirmingAll { confirmingAll = false; return .click(sell) }    // Sell All's confirm
+        if confirmingAll {    // Sell All's confirm
+            confirmingAll = false
+            sold["everything (Sell All)", default: 0] += 1
+            return .click(sell)
+        }
         // The confirm must be for the fish we chose (same species).
         // Same mutation and species, and still allowed (a mutation word only the confirm shows wins,
         // review 2026-12-01).
@@ -311,14 +316,23 @@ public struct FishSaleTrip: Sendable {
         return cancel.map { .click($0) } ?? .wait(400)
     }
 
-    private mutating func shopping(_ shop: FishShopScreen) -> SaleCommand {
+    private mutating func shopping(_ shop: FishShopScreen, nowMs: Int) -> SaleCommand {
         if case .closing = phase { return .finished(summary) }
         phase = .shopping
         // Everything set to sell: one click on Sell All (owner 18:32).
         if config.sellsEverything, !usedSellAll, let all = shop.sellAllButton {
-            usedSellAll = true; confirmingAll = true
-            sold["everything (Sell All)", default: 0] += 1
+            usedSellAll = true; confirmingAll = true; sellAllAt = nowMs
             return .click(all)
+        }
+        // Waiting for Sell All's confirm; none within 3 s: it did nothing, sell one by one (owner 23:03).
+        if confirmingAll {
+            if nowMs - sellAllAt < 3_000 { return .wait(400) }
+            confirmingAll = false
+        }
+        // The chosen fish is neither selected nor in the grid any more (sold, or scrolled away): move on.
+        if let p = pending, shop.selected.map({ Self.key($0) == Self.key(p) }) != true,
+           !shop.tiles.contains(where: { Self.key($0.text) == Self.key(p) }) {
+            pending = nil; pendingClicks = 0
         }
         // The chosen fish is selected (and still allowed): Sell.
         if let p = pending, let sel = shop.selected, Self.key(sel) == Self.key(p), config.decision(for: sel) == .sell, let b = shop.sellButton {
