@@ -31,3 +31,49 @@ func merchantChecks(_ t: CheckRunner) {
         t.check("wish already met", PurchasePlanner.quantity(wish: ten, boughtThisSession: 10, stock: 5, unitPrice: 1, coins: 100, minCoins: 0) == 0)
     }
 }
+
+@MainActor
+func shopReaderChecks(_ t: CheckRunner) {
+    t.run("numbers") {
+        t.check("comma thousands", NumberText.parse("559,887") == 559_887)
+        t.check("dot thousands", NumberText.parse("1.000") == 1000)
+        t.check("inside text", NumberText.parse("Purchase for (4,000 Coins)") == 4000)
+        t.check("stock", NumberText.parse("Stock Left: 25") == 25 && NumberText.parse("Stock Left 0") == 0)
+        t.check("garbage rejected", NumberText.parse("Roll") == nil)
+        let hud = [TextBox(text: "987", rect: CGRect(x: 0.01, y: 0.88, width: 0.04, height: 0.02)),
+                   TextBox(text: "254", rect: CGRect(x: 0.01, y: 0.915, width: 0.04, height: 0.02)),
+                   TextBox(text: "559,887", rect: CGRect(x: 0.01, y: 0.95, width: 0.06, height: 0.02)),
+                   TextBox(text: "Roll", rect: CGRect(x: 0.45, y: 0.95, width: 0.05, height: 0.03))]
+        t.check("coins = lowest number at bottom-left", HUD.coins(texts: hud) == 559_887)
+    }
+    t.run("shop screen") {
+        func read(_ name: String) throws -> ShopScreen? { ShopReader.read(try TextReader.read(Fixtures.cgImage(name, folder: "merchant"))) }
+        let s1 = try read("shop-1")
+        t.check("shop-1: Mari, Lucky Potion, stock 25, 1,000 coins",
+                s1?.merchant == .mari && s1?.selected == "Lucky Potion" && s1?.stockLeft == 25 && s1?.unitPrice == 1000, "\(String(describing: s1))")
+        t.check("shop-1: 5 slots incl. Fortune Spoid I", s1?.slots.count == 5 && (s1?.slots.contains { $0.text.contains("Fortune Spoid") } ?? false),
+                "\(s1?.slots.map(\.text) ?? [])")
+        t.check("shop-1: purchase, quantity and close found", s1?.purchase != nil && s1?.quantityField != nil && s1?.close.map { $0.x > 0.85 && $0.y < 0.3 } == true,
+                "\(String(describing: s1?.close))")
+        let s2 = try read("shop-2")
+        t.check("shop-2: Mixed Potion, stock 1, 3,000 coins", s2?.selected == "Mixed Potion" && s2?.stockLeft == 1 && s2?.unitPrice == 3000, "\(String(describing: s2))")
+        let s3 = try read("shop-3")
+        t.check("shop-3: stock 24 after one purchase", s3?.stockLeft == 24, "\(String(describing: s3?.stockLeft))")
+        let d = DialogReader.openButton(try TextReader.read(Fixtures.cgImage("dialog", folder: "merchant")))
+        t.check("dialog: Open button on the left", d.map { $0.x < 0.35 && $0.y > 0.5 } ?? false, "\(String(describing: d))")
+        t.check("fishing frame is not a shop", ShopReader.read(try TextReader.read(Fixtures.cgImage("waiting-1"))) == nil)
+    }
+}
+
+@MainActor
+func itemNameChecks(_ t: CheckRunner) {
+    t.run("item names") {
+        func name(_ line: String) -> String {
+            let title = TextBox(text: "Mori's Shop", rect: CGRect(x: 0.4, y: 0.1, width: 0.1, height: 0.03))
+            return ShopReader.read([title, TextBox(text: line, rect: CGRect(x: 0.3, y: 0.2, width: 0.3, height: 0.03))])?.selected ?? "nil"
+        }
+        t.check("keeps the roman numeral", name("Fortune Spoid I | Uncommon") == "Fortune Spoid I", name("Fortune Spoid I | Uncommon"))
+        t.check("separator read as I", name("Lucky Potion I Uncommon") == "Lucky Potion", name("Lucky Potion I Uncommon"))
+        t.check("separator dropped", name("Mixed Potion Uncommon") == "Mixed Potion", name("Mixed Potion Uncommon"))
+    }
+}
