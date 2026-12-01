@@ -207,6 +207,13 @@ final class FishingRunner {
         RunLog.log("reel bar not found — saved \(url.lastPathComponent)")
     }
 
+    private func saveFrozenFrame(_ image: CGImage, reading r: ReelReading) {
+        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+        let name = String(format: "reel-unreadable-%@-frozen-line%.3f-box%.2f-%.2f.png", stamp, r.marker, r.zoneStart, r.zoneEnd)
+        try? CaptureSession.writePNG(image, to: RunLog.directory.appendingPathComponent(name))
+        RunLog.log("reel: line reading frozen without clicks — saved \(name)")
+    }
+
     /// One readable frame per minigame (2 s in), with what was read, to check the detector live.
     private func saveReelFrame(_ image: CGImage, reading r: ReelReading) {
         let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
@@ -227,6 +234,9 @@ final class FishingRunner {
         try await stream.start(region: Self.panelRegion)
         let trace = ReelTrace()
         var lastSeen = Date(), seq = 0, frames = 0, read = 0, inZone = 0, savedReadable = false
+        // A real line never stands still without clicks (it falls back): a frozen reading means
+        // something else was read as the line. Keep one picture of it (owner's lost fish, 12:40).
+        var frozenValue = -1.0, frozenSince = 0.0, lastTapAt = -1.0, savedFrozen = false
         let t0 = Date()
         do {
             while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
@@ -251,7 +261,14 @@ final class FishingRunner {
                 read += 1
                 if !savedReadable, t > 2 { savedReadable = true; saveReelFrame(img.cgImage(), reading: r) }
                 if r.markerInZone { inZone += 1 }
+                if abs(r.marker - frozenValue) > 0.002 { frozenValue = r.marker; frozenSince = t }
+                let atLeftEdge = r.marker - r.barLeft < 0.01
+                if !savedFrozen, !atLeftEdge, t - frozenSince > 0.5, t - lastTapAt > 0.5 {
+                    savedFrozen = true
+                    saveFrozenFrame(img.cgImage(), reading: r)
+                }
                 let action = controller.decide(r, at: t)
+                if action == .tap || action == .press { lastTapAt = t }
                 switch action {
                 case .tap: try await InputPoster.shared.click(atNormalized: Self.reelClickPoint, holdMs: 15)
                 case .press: try InputPoster.shared.mouseDown(atNormalized: Self.reelClickPoint)
