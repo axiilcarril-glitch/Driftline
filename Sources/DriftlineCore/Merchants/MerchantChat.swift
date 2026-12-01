@@ -4,6 +4,8 @@ import Foundation
 public enum Merchant: String, Codable, CaseIterable, Sendable {
     case mari = "Mari"
     case jester = "Jester"
+    /// Announced only (owner, 2026-12-02): Driftline never visits her.
+    case rin = "Rin"
 }
 
 /// Finds merchant arrivals in chat text: "[Merchant]: <Name> has arrived on the island."
@@ -16,8 +18,9 @@ public enum MerchantChat {
             guard t.contains("arrived") || t.contains("arrive") else { continue }
             guard t.contains("island") || t.contains("isl") else { continue }
             for m in Merchant.allCases {
+                // Whole word only: "rin" is inside "bring", "during"…
                 let name = m.rawValue.lowercased().replacingOccurrences(of: "o", with: "a")
-                if t.contains(name), !found.contains(m) { found.append(m) }
+                if t.range(of: "\\b\(name)\\b", options: .regularExpression) != nil, !found.contains(m) { found.append(m) }
             }
         }
         return found

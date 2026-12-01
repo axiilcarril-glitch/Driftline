@@ -7,7 +7,7 @@ func merchantChecks(_ t: CheckRunner) {
     t.run("merchant chat") {
         t.check("Mari line", MerchantChat.arrivals(in: ["[Merchant]: Mari has arrived on the island."]) == [.mari])
         t.check("OCR typos", MerchantChat.arrivals(in: ["[Merchont]: Jester hos orrived on the islond."]) == [.jester])
-        t.check("Rin ignored", MerchantChat.arrivals(in: ["[Merchant]: Rin has arrived on the island."]).isEmpty)
+        t.check("Rin announced (owner 2026-12-02)", MerchantChat.arrivals(in: ["[Merchant]: Rin has arrived on the island."]) == [.rin])
         t.check("unrelated chat ignored", MerchantChat.arrivals(in: ["[Tip]: Merchants appear periodically on the map."]).isEmpty)
         let mari = "[Merchant]: Mari has arrived on the island.", jester = "[Merchant]: Jester has arrived on the island."
         var w = MerchantWatch()
@@ -104,5 +104,15 @@ func leaveTimerChecks(_ t: CheckRunner) {
         _ = w.newArrivals(in: ["[Merchant]: Mari has arrived on the island."], at: 0)
         w.merchantLeaves(inSeconds: 150, at: 30)          // seen at t=30: leaves at t=180
         t.check("15 min counted from when the merchant leaves", w.isCoolingDown(at: 1000) && !w.isCoolingDown(at: 1081))
+    }
+}
+
+/// Owner 2026-12-02: Rin's arrival must reach Discord too, even though Driftline doesn't visit her.
+@MainActor
+func rinChecks(_ t: CheckRunner) {
+    t.run("Rin is announced, never confused") {
+        t.check("Rin arrives", MerchantChat.arrivals(in: ["[Merchant]: Rin has arrived on the island!!"]) == [.rin])
+        t.check("OCR spelling", MerchantChat.arrivals(in: ["[Merchont]: Rin hos orrived on the islond!!"]) == [.rin])
+        t.check("'rin' inside another word isn't Rin", MerchantChat.arrivals(in: ["[Merchant]: Mari has arrived on the island, bring coins"]) == [.mari])
     }
 }
