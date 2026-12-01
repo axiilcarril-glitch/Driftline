@@ -70,6 +70,20 @@ many of each potion to use (1, 2, 3… or Max). When one of those biomes starts,
 fishing, searches each potion in your inventory, checks it really selected that potion, uses it, and
 goes back to fishing on the same spot when the biome ends. **Pop now** tries it right away.
 
+The **Biome items** at the top of that tab (Strange Controller, Biome Randomizer) are used every X
+minutes (never more often than the game allows), only while none of the ticked biomes is on.
+
+## Extras
+
+- **Discord captures:** every 30 min / 1 h / 2 h / 4 h, a picture of your inventory (Items) and of your
+  Aura Storage, posted to the webhooks with **Screenshots** ticked. New to webhooks? See
+  [docs/discord-webhooks-fr.md](docs/discord-webhooks-fr.md) (in French).
+- **Aura auto-lock:** pick a rarity (from 1 in 10,000 to 1 in 1,000,000,000); every 30 minutes Driftline
+  presses **Lock** on the unlocked auras at least that rare. It never presses Remove or Unlock.
+- **Auto-rejoin:** paste your private server link; every day right after the game's day change
+  (midnight UTC, shown in your own time) Driftline quits Roblox, opens your server, clicks **Play** and
+  walks back to fishing. The link is kept private like the webhooks and never written to the logs.
+
 ## Use
 
 | Action | Default |
@@ -104,7 +118,8 @@ Driftline is not affiliated with Roblox Corporation or the developers of Sol's R
 ## Privacy
 
 No accounts, no telemetry, no hardware IDs. Driftline only talks to GitHub (to tell you an
-update exists; it never installs anything itself) and to the Discord webhooks you add.
+update exists; it never installs anything itself) and to the Discord webhooks you add. The Discord
+captures are pictures of the Roblox window only, sent only to webhooks with Screenshots ticked.
 Details: [PRIVACY.md](PRIVACY.md). Security and permissions: [SECURITY.md](SECURITY.md).
 
 ## Build from source

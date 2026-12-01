@@ -35,12 +35,15 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
     public var biomes: Bool
     public var merchants: Bool
     public var errors: Bool
+    /// Inventory and aura captures (owner, 2026-12-02). Off for webhooks made before it existed.
+    public var screenshots: Bool
     public var id: String { name }
-    public init(name: String, url: String, enabled: Bool = true, biomes: Bool = true, merchants: Bool = true, errors: Bool = true) {
+    public init(name: String, url: String, enabled: Bool = true, biomes: Bool = true, merchants: Bool = true, errors: Bool = true,
+                screenshots: Bool = false) {
         self.name = name; self.url = url; self.enabled = enabled
-        self.biomes = biomes; self.merchants = merchants; self.errors = errors
+        self.biomes = biomes; self.merchants = merchants; self.errors = errors; self.screenshots = screenshots
     }
-    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors }
+    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors, screenshots }
     /// name and url are required; every toggle defaults to on.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -50,6 +53,7 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
         biomes = c.lenient(.biomes, true)
         merchants = c.lenient(.merchants, true)
         errors = c.lenient(.errors, true)
+        screenshots = c.lenient(.screenshots, false)
     }
 }
 
@@ -85,12 +89,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var fishingEnabled = true
     /// Biome potions (owner, 2026-12-01).
     public var potions = PotionConfig()
+    /// Discord captures, aura auto-lock, auto-rejoin (owner, 2026-12-02).
+    public var extras = ExtrasConfig()
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, potions
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, potions, extras
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -112,5 +118,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         fishSale = c.lenient(.fishSale, d.fishSale)
         fishingEnabled = c.lenient(.fishingEnabled, d.fishingEnabled)
         potions = c.lenient(.potions, d.potions)
+        extras = c.lenient(.extras, d.extras)
     }
 }

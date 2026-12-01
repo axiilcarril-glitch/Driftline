@@ -12,18 +12,43 @@ public enum DiscordPayload {
         ]
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
     }
+
+    /// A message with image attachments (multipart/form-data, Discord's `payload_json` + `files[n]`).
+    public static func multipart(content: String, files: [(name: String, data: Data)], boundary: String) -> Data {
+        var d = Data()
+        func add(_ s: String) { d.append(Data(s.utf8)) }
+        let json = (try? JSONSerialization.data(withJSONObject: ["username": "Driftline", "content": content])) ?? Data()
+        add("--\(boundary)\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n")
+        d.append(json); add("\r\n")
+        for (i, f) in files.enumerated() {
+            add("--\(boundary)\r\nContent-Disposition: form-data; name=\"files[\(i)]\"; filename=\"\(f.name)\"\r\nContent-Type: image/png\r\n\r\n")
+            d.append(f.data); add("\r\n")
+        }
+        add("--\(boundary)--\r\n")
+        return d
+    }
 }
 
 public protocol HTTPTransport: Sendable {
     func post(_ url: URL, body: Data) async throws -> (status: Int, headers: [String: String], body: Data)
+    func post(_ url: URL, body: Data, contentType: String) async throws -> (status: Int, headers: [String: String], body: Data)
+}
+
+extension HTTPTransport {
+    public func post(_ url: URL, body: Data, contentType: String) async throws -> (status: Int, headers: [String: String], body: Data) {
+        try await post(url, body: body)
+    }
 }
 
 public struct URLSessionTransport: HTTPTransport {
     public init() {}
     public func post(_ url: URL, body: Data) async throws -> (status: Int, headers: [String: String], body: Data) {
-        var req = URLRequest(url: url, timeoutInterval: 15)
+        try await post(url, body: body, contentType: "application/json")
+    }
+    public func post(_ url: URL, body: Data, contentType: String) async throws -> (status: Int, headers: [String: String], body: Data) {
+        var req = URLRequest(url: url, timeoutInterval: 30)
         req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(contentType, forHTTPHeaderField: "Content-Type")
         req.httpBody = body
         let (data, resp) = try await URLSession.shared.data(for: req)
         let http = resp as? HTTPURLResponse
@@ -71,10 +96,25 @@ public actor WebhookSender {
         return results
     }
 
-    private func post(_ name: String, _ url: URL, _ body: Data) async -> WebhookResult {
+    /// Images (inventory, aura storage) to the webhooks with Screenshots on.
+    public func sendImages(content: String, files: [(name: String, data: Data)], to hooks: [WebhookConfig]) async -> [WebhookResult] {
+        var results: [WebhookResult] = []
+        let boundary = "driftline-\(UUID().uuidString)"
+        let body = DiscordPayload.multipart(content: content, files: files, boundary: boundary)
+        for hook in hooks {
+            guard hook.enabled, hook.screenshots else { results.append(.skipped(hook.name)); continue }
+            guard Self.isValid(hook.url), let url = URL(string: hook.url) else {
+                results.append(.failed(hook.name, reason: "invalid URL")); continue
+            }
+            results.append(await post(hook.name, url, body, contentType: "multipart/form-data; boundary=\(boundary)"))
+        }
+        return results
+    }
+
+    private func post(_ name: String, _ url: URL, _ body: Data, contentType: String = "application/json") async -> WebhookResult {
         for attempt in 0..<2 {
             do {
-                let r = try await transport.post(url, body: body)
+                let r = try await transport.post(url, body: body, contentType: contentType)
                 if (200..<300).contains(r.status) { return .sent(name) }
                 if r.status == 429 {
                     if attempt == 1 { return .failed(name, reason: "rate limited") }

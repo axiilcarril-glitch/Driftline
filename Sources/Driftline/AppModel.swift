@@ -14,6 +14,8 @@ final class AppModel {
     var inMainMenu = false
     var robloxRunning = false
     var lastAlertResults: [WebhookResult] = []
+    /// Kept for the whole app session: one rejoin per day (owner, 2026-12-02).
+    var rejoinSchedule = RejoinSchedule()
     var permissionsOK = false
     var running = false
     var statusMessage = "Idle"

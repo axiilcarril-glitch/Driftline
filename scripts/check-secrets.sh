@@ -8,7 +8,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 SECRET='discord(app)?\.com/api/webhooks/[0-9]{5,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gh[ousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|xox[bap]-[A-Za-z0-9-]+|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|BEGIN [A-Z ]*PRIVATE KEY|password[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{6,}'
 # Hosts a link may point to. Anything else must be added here on purpose.
-ALLOWED='^(github\.com|api\.github\.com|discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com|www\.apple\.com|apple\.com|example\.com)$'
+ALLOWED='^(github\.com|api\.github\.com|discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com|www\.apple\.com|apple\.com|example\.com|roblox\.com|www\.roblox\.com)$'
 
 check_text() {   # stdin: text to check; $1: label
   local text; text=$(cat)

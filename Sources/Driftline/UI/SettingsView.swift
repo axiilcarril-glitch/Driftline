@@ -31,6 +31,7 @@ struct SettingsView: View {
                             Toggle("Biomes", isOn: $hook.biomes)
                             Toggle("Merchants", isOn: $hook.merchants)
                             Toggle("Errors", isOn: $hook.errors)
+                            Toggle("Screenshots", isOn: $hook.screenshots)
                         }
                         if let r = model.lastAlertResults.first(where: { resultName($0) == hook.name }) {
                             Text(describe(r)).font(.caption).foregroundStyle(isSent(r) ? .green : .red)

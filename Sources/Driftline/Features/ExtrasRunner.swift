@@ -1,0 +1,162 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// Discord captures, aura auto-lock and auto-rejoin, done in the game (owner, 2026-12-02;
+/// docs/superpowers/specs/2026-12-02-discord-captures-aura-lock-rejoin-design.md).
+@MainActor
+final class ExtrasRunner {
+    private let merchants: MerchantRunner
+    init(merchants: MerchantRunner) { self.merchants = merchants }
+
+    /// The Aura Storage icon: first of the left menu (owner's screenshot), the second as a fallback.
+    static let auraIcons = [CGPoint(x: 0.019, y: 0.394), CGPoint(x: 0.019, y: 0.443)]
+
+    private func frame() async throws -> (CGImage, [TextBox], Double) {
+        let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        let boxes = try await Task.detached(priority: .userInitiated) { try TextReader.read(image) }.value
+        return (image, boxes, Double(image.width) / Double(image.height))
+    }
+
+    private func click(_ p: CGPoint, wait ms: Int = 600) async throws {
+        try InputPoster.shared.hover(atNormalized: p)
+        try await Task.sleep(for: .milliseconds(120))
+        try await InputPoster.shared.click(atNormalized: p)
+        try await Task.sleep(for: .milliseconds(ms))
+    }
+
+    static func png(_ image: CGImage) -> Data? {
+        NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
+    // MARK: Aura Storage
+
+    /// Opens the Aura Storage; true once its title is read.
+    func openAuraStorage() async throws -> Bool {
+        for icon in Self.auraIcons {
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)   // the chat folds away
+            try await Task.sleep(for: .milliseconds(600))
+            try await click(icon, wait: 1_000)
+            let (_, boxes, aspect) = try await frame()
+            if AuraStorageReader.read(boxes, aspect: aspect).isOpen { RunLog.log("aura storage: open"); return true }
+            // Something else opened: close it again with the same icon.
+            if boxes.contains(where: { foldTitle($0.text) }) { try await click(icon, wait: 700) }
+        }
+        RunLog.log("aura storage: not found in the left menu")
+        return false
+    }
+
+    private func foldTitle(_ t: String) -> Bool {
+        let f = t.lowercased().filter(\.isLetter)
+        return f == "inventory" || f == "collection" || f == "achievements" || f == "settings" || f == "quests"
+    }
+
+    func closeAuraStorage() async throws {
+        for _ in 0..<3 {
+            let (_, boxes, aspect) = try await frame()
+            let s = AuraStorageReader.read(boxes, aspect: aspect)
+            guard s.isOpen else { return }
+            try await click(s.close ?? Self.auraIcons[0], wait: 700)
+        }
+    }
+
+    // MARK: Discord captures
+
+    /// Inventory (Items tab) and Aura Storage, sent to the webhooks with Screenshots on.
+    func capture(model: AppModel) async throws -> String {
+        var files: [(name: String, data: Data)] = []
+        try await MerchantRunner.clickInventoryIcon()
+        try await Task.sleep(for: .milliseconds(900))
+        let (img, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        let inv = try await Task.detached(priority: .userInitiated) { try PotionInventoryReader.read(img) }.value
+        if inv.isOpen, !inv.itemsActive, let tab = inv.itemsTab { try await click(tab, wait: 900) }
+        if inv.isOpen, let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.png(image) {
+            files.append(("inventory.png", d))
+        }
+        try await merchants.closeInventory()
+        if try await openAuraStorage(), let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.png(image) {
+            files.append(("auras.png", d))
+        }
+        try await closeAuraStorage()
+        guard !files.isEmpty else { return "Capture: nothing could be opened" }
+        let results = await model.webhookSender.sendImages(content: "Driftline: inventory and auras", files: files, to: model.config.webhooks)
+        model.lastAlertResults = results
+        let sent = results.filter { if case .sent = $0 { true } else { false } }.count
+        return "Capture sent to \(sent) webhook\(sent == 1 ? "" : "s")"
+    }
+
+    // MARK: Aura auto-lock
+
+    func lockAuras(model: AppModel) async throws -> String {
+        var locker = AuraLocker(threshold: model.config.extras.auraLockFrom)
+        let t0 = Date()
+        while model.running, Date().timeIntervalSince(t0) < 240 {
+            try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
+            let (_, boxes, aspect) = try await frame()
+            let s = AuraStorageReader.read(boxes, aspect: aspect)
+            let cmd = locker.next(s.isOpen ? .storage(s) : .closed)
+            RunLog.log("aura lock: \(cmd)  rarity: \(s.rarity.map(String.init) ?? "—")  locked: \(s.isLocked)")
+            switch cmd {
+            case .open: _ = try await openAuraStorage()
+            case .click(let p): try await click(p, wait: 500)
+            case .scroll:
+                if let mid = s.tiles.dropFirst(s.tiles.count / 2).first {
+                    try await InputPoster.shared.scroll(atNormalized: mid, lines: 5)
+                    try await Task.sleep(for: .milliseconds(700))
+                }
+            case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .close: try await closeAuraStorage()
+            case .finished(let summary): return summary
+            }
+        }
+        try? await closeAuraStorage()
+        return "Aura lock took too long (\(locker.lockedCount) locked)"
+    }
+
+    // MARK: Auto-rejoin
+
+    /// Quits Roblox, opens the private server, waits for Play and clicks it. True once in the game.
+    func rejoin(model: AppModel) async throws -> Bool {
+        guard let url = RejoinLink.appURL(model.config.extras.rejoinLink) else {
+            RunLog.log("rejoin: the private server link isn't a Roblox server link"); return false
+        }
+        RunLog.log("rejoin: quitting Roblox")        // never the link itself
+        InputPoster.shared.releaseAll()
+        if let app = RobloxWindow.runningApp() {
+            app.terminate()
+            for _ in 0..<20 where !app.isTerminated { try await Task.sleep(for: .milliseconds(500)) }
+            if !app.isTerminated { app.forceTerminate(); try await Task.sleep(for: .seconds(2)) }
+        }
+        try await Task.sleep(for: .seconds(2))
+        RunLog.log("rejoin: opening the private server")
+        NSWorkspace.shared.open(url)
+        let t0 = Date()
+        var lastSkip = Date.distantPast
+        while model.running, Date().timeIntervalSince(t0) < 240 {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .seconds(2))
+            guard RobloxWindow.runningApp() != nil else { continue }
+            if !RobloxWindow.isFrontmost() { RobloxWindow.activate(); try await Task.sleep(for: .milliseconds(700)) }
+            guard let (_, boxes, _) = try? await frame() else { continue }
+            let screen = RejoinScreen.read(boxes)
+            switch screen {
+            case .loading(let skip):
+                model.phase = "Rejoining: loading"
+                if let skip, Date().timeIntervalSince(lastSkip) > 5 { lastSkip = Date(); try await click(skip, wait: 500) }
+            case .play(let p):
+                RunLog.log("rejoin: Play")
+                model.phase = "Rejoining: Play"
+                try await click(p, wait: 3_000)
+            case .inGame:
+                RunLog.log("rejoin: in the game")
+                return true
+            case .unknown:
+                model.phase = "Rejoining: waiting for Roblox"
+            }
+        }
+        RunLog.log("rejoin: the game didn't come back within 4 minutes")
+        return false
+    }
+}

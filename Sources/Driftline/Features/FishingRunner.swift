@@ -39,6 +39,7 @@ final class FishingRunner {
         let merchants = MerchantRunner()
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
+        var captures = IntervalTimer(), auraLock = IntervalTimer()
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -135,6 +136,15 @@ final class FishingRunner {
                     guard try await biomeItems(due, model: model, merchants: merchants) else {
                         model.stop(reason: "Couldn't fish again after using the biome items"); return
                     }
+                    fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+                    lastProgress = Date()
+                    continue
+                }
+
+                // Auto-rejoin, Discord captures, aura auto-lock (owner, 2026-12-02): at a calm moment.
+                if calm, try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: true,
+                                          captures: &captures, auraLock: &auraLock) {
+                    guard model.running else { return }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
                     continue
@@ -242,6 +252,56 @@ final class FishingRunner {
     }
 
     /// Exit fishing, use the due biome items once each, then fish again here.
+    /// Does the extras that are due. True when something was done (fishing must restart).
+    /// Stops the run if it couldn't get back to the game or the spot.
+    private func extras(model: AppModel, merchants: MerchantRunner, nowS: Int, fishingOn: Bool,
+                        captures: inout IntervalTimer, auraLock: inout IntervalTimer) async throws -> Bool {
+        let x = model.config.extras
+        let runner = ExtrasRunner(merchants: merchants)
+        let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
+        if x.rejoinEnabled, model.rejoinSchedule.due(now: Date(), minuteUTC: x.rejoinMinuteUTC) {
+            model.rejoinSchedule.done(now: Date())
+            model.phase = "Rejoining the private server (new day)"
+            guard try await runner.rejoin(model: model) else {
+                model.stop(reason: "Couldn't rejoin the private server"); return true
+            }
+            model.biomeAlerts.notify(.merchant(name: "Rejoined the private server"), model: model)
+            try await Task.sleep(for: .seconds(3))
+            if fishingOn, !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
+                model.stop(reason: "Couldn't find the fishing spot again after rejoining")
+            }
+            return true
+        }
+        let wantCapture = captures.due(nowS: nowS, everyMinutes: x.captureMinutes)
+            && model.config.webhooks.contains { $0.enabled && $0.screenshots }
+        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? 30 : 0)
+        guard wantCapture || wantLock else { return false }
+        if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
+        if wantLock {
+            auraLock.done(nowS: nowS)
+            model.phase = "Locking rare auras"
+            let s = try await runner.lockAuras(model: model)
+            RunLog.log("aura lock: \(s)")
+        }
+        if wantCapture {
+            captures.done(nowS: nowS)
+            model.phase = "Sending a capture to Discord"
+            let s = try await runner.capture(model: model)
+            RunLog.log("capture: \(s)")
+        }
+        guard model.running, fishingOn else { return true }
+        try await merchants.closeInventory()
+        try await Task.sleep(for: .seconds(1))
+        if try await isAtSpot() { return true }
+        try await InputPoster.shared.press(.e, holdMs: 80)
+        try await Task.sleep(for: .milliseconds(1200))
+        if try await isAtSpot() { return true }
+        if !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
+            model.stop(reason: "Couldn't fish again after the captures / aura lock")
+        }
+        return true
+    }
+
     private func biomeItems(_ due: [String], model: AppModel, merchants: MerchantRunner) async throws -> Bool {
         RunLog.log("biome items: using \(due)")
         model.phase = "Leaving fishing to use \(due.joined(separator: ", "))"
@@ -268,6 +328,7 @@ final class FishingRunner {
         RunLog.log("fishing off: watching the chat for merchants only")
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
+        var captures = IntervalTimer(), auraLock = IntervalTimer()
         let started = Date()
         do {
             while model.running {
@@ -301,6 +362,9 @@ final class FishingRunner {
                     RunLog.log("biome items: \(summary)")
                     model.biomeAlerts.notify(.merchant(name: "Biome items: \(summary)"), model: model)
                 }
+                _ = try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: false,
+                                     captures: &captures, auraLock: &auraLock)
+                guard model.running else { return }
                 model.phase = "Watching the chat for merchants (fishing off)"
                 if merchants.peekDue(), let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
