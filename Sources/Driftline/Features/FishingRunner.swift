@@ -82,10 +82,27 @@ final class FishingRunner {
                 }
                 model.lastScreen = describe(obs.screen)
 
-                // Inventory full: casting does nothing. Selling to Captain Flarg comes later; until then stop and alert.
+                // Inventory full: casting does nothing. Go sell to Captain Flarg if allowed, else stop and alert.
                 if FishingScreenClassifier.isInventoryFull(texts: obs.boxes) {
                     RunLog.log("inventory full (Cannot Fish)")
-                    model.stop(reason: "Inventory full: sell your fish to Captain Flarg, then press Start"); return
+                    guard model.config.fishSale.autoSell else {
+                        model.stop(reason: "Inventory full: sell your fish to Captain Flarg, then press Start"); return
+                    }
+                    guard let result = try await SaleRunner(merchants: merchants).sell(model: model) else {
+                        model.stop(reason: "Inventory full and Captain Flarg couldn't be reached"); return
+                    }
+                    RunLog.log("sale: \(result.summary)")
+                    model.biomeAlerts.notify(.merchant(name: "Captain Flarg: \(result.summary)"), model: model)
+                    guard result.sold > 0 else {
+                        model.stop(reason: "Inventory full, and nothing in it is set to sell (Fish Sale tab)"); return
+                    }
+                    let back = try await merchants.returnToFishing(model: model) { [unowned self] in
+                        try await self.observe(withText: true).screen.isAtFishingSpot
+                    }
+                    guard back else { model.stop(reason: "Couldn't find the fishing spot again after selling"); return }
+                    fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+                    lastProgress = Date()
+                    continue
                 }
 
                 // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).

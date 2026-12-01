@@ -1,0 +1,89 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// The trip to Captain Flarg, from the owner's recording (2026-12-01 12:10): reset → "Respawn" →
+/// walk to "Captain Flarg · Talk" → E → [Sell Fish] → Fishing Shop → per fish: tile, Sell, confirm.
+@MainActor
+func saleScreenChecks(_ t: CheckRunner) {
+    t.run("sale trip screens (owner's recording)") {
+        func read(_ n: String) throws -> SaleObservation { SaleScreenReader.read(try TextReader.read(Fixtures.cgImage(n, folder: "sale"))) }
+        func near(_ p: CGPoint?, _ x: Double, _ y: Double, _ tol: Double = 0.015) -> Bool { p.map { abs($0.x - x) < tol && abs($0.y - y) < tol } ?? false }
+
+        let r = try read("respawn")
+        if case .respawnPrompt(let p) = r { t.check("respawn: 'Respawn' button", near(p, 0.4245, 0.4605), "\(p)") } else { t.check("respawn prompt", false, "\(r)") }
+        t.check("Captain Flarg · Talk", try read("flarg-talk") == .talk)
+        let d = try read("flarg-dialog")
+        if case .dialog(let p) = d { t.check("dialog: [Sell Fish] button", near(p, 0.4975, 0.8565, 0.03), "\(p)") } else { t.check("dialog", false, "\(d)") }
+
+        let s = try read("sale-shop")
+        if case .shop(let shop) = s {
+            let names = shop.tiles.map(\.text)
+            t.check("shop: 20 fish tiles", names.count == 20, "\(names)")
+            t.check("shop: notifications and tabs are not tiles", !names.contains { $0.contains("Sell") || $0.contains("sold") || $0 == "Buy" })
+            t.check("shop: selected fish", shop.selected.map { FishSaleConfig.parse($0)?.fish.name == "Spiraldrift" } ?? false, "\(String(describing: shop.selected))")
+            t.check("shop: Sell button (not the tab, not Sell All)", near(shop.sellButton, 0.2685, 0.7365), "\(String(describing: shop.sellButton))")
+            t.check("shop: close cross", near(shop.close, 0.759, 0.264, 0.012), "\(String(describing: shop.close))")
+        } else { t.check("shop", false, "\(s)") }
+
+        let c = try read("sale-confirm")
+        if case .confirm(let name, let sell, let cancel) = c {
+            t.check("confirm: fish name", name == "Squibby", name)
+            t.check("confirm: its Sell button", near(sell, 0.418, 0.579), "\(sell)")
+            t.check("confirm: Cancel", near(cancel, 0.5835, 0.581), "\(String(describing: cancel))")
+        } else { t.check("confirm", false, "\(c)") }
+
+        let e = try read("sale-shop-empty")
+        if case .shop(let shop) = e { t.check("empty shop: no tiles", shop.tiles.isEmpty, "\(shop.tiles.map(\.text))") } else { t.check("empty shop", false, "\(e)") }
+    }
+}
+
+@MainActor
+func saleTripChecks(_ t: CheckRunner) {
+    t.run("sale trip") {
+        var cfg = FishSaleConfig()
+        cfg.sellFish = ["Rosefin"]; cfg.sellMutations = [FishSaleConfig.noMutation]
+        let p = CGPoint(x: 0.5, y: 0.5)
+        func tile(_ n: String, _ x: Double) -> TextBox { TextBox(text: n, rect: CGRect(x: x, y: 0.4, width: 0.05, height: 0.02)) }
+        let rose = tile("Rosefin", 0.40), star = tile("Storfish", 0.48), tainted = tile("Tointed Rosefin", 0.56)
+        let sellBtn = CGPoint(x: 0.27, y: 0.73), close = CGPoint(x: 0.76, y: 0.26)
+
+        var v = FishSaleTrip(config: cfg)
+        t.check("starts with a reset", v.next(.nothing, nowMs: 0) == .reset)
+        t.check("clicks Respawn", v.next(.respawnPrompt(p), nowMs: 500) == .click(p))
+        t.check("waits for the respawn", v.next(.nothing, nowMs: 800) == .wait(3000))
+        let w = v.next(.nothing, nowMs: 4000)
+        t.check("walks towards Flarg", { if case .walk = w { true } else { false } }(), "\(w)")
+        t.check("Talk seen: press E", v.next(.talk, nowMs: 5000) == .press(.e))
+        t.check("dialog: Sell Fish", v.next(.dialog(sellFish: p), nowMs: 6000) == .click(p))
+
+        let shop1 = FishShopScreen(tiles: [rose, star, tainted], selected: "Spiraldrift", sellButton: sellBtn, close: close)
+        t.check("selects the first fish to sell (not the Starfish, not the Tainted one)", v.next(.shop(shop1), nowMs: 7000) == .click(rose.center))
+        var shop2 = shop1; shop2.selected = "Rosefin"
+        t.check("selected: click Sell", v.next(.shop(shop2), nowMs: 7500) == .click(sellBtn))
+        t.check("confirm for that fish: Sell", v.next(.confirm(name: "Rosefin", sell: p, cancel: close), nowMs: 8000) == .click(p))
+        let shop3 = FishShopScreen(tiles: [star, tainted], selected: nil, sellButton: sellBtn, close: close)
+        t.check("nothing left to sell: close the shop", v.next(.shop(shop3), nowMs: 9000) == .click(close))
+        let done = v.next(.nothing, nowMs: 9500)
+        t.check("finished: 1 sold", { if case .finished(let s) = done { s.contains("1") } else { false } }(), "\(done)")
+
+        // A confirm for another fish than the one chosen is cancelled.
+        var x = FishSaleTrip(config: cfg)
+        _ = x.next(.nothing, nowMs: 0); _ = x.next(.talk, nowMs: 100); _ = x.next(.dialog(sellFish: p), nowMs: 200)
+        _ = x.next(.shop(shop1), nowMs: 300); _ = x.next(.shop(shop2), nowMs: 400)
+        t.check("confirm names another fish: Cancel", x.next(.confirm(name: "Starfish", sell: p, cancel: close), nowMs: 500) == .click(close))
+
+        // Never finds Flarg: 3 resets, then give up.
+        var g = FishSaleTrip(config: cfg)
+        var last = VisitCommand.wait(0), steps = 0
+        var cmd = g.next(.nothing, nowMs: 0)
+        while steps < 300 {
+            if case .giveUp = cmd { break }
+            steps += 1
+            cmd = g.next(.nothing, nowMs: steps * 1000)
+            last = .wait(0)
+        }
+        _ = last
+        t.check("Flarg never found: give up after 3 tries", { if case .giveUp = cmd { true } else { false } }(), "\(cmd) after \(steps)")
+    }
+}

@@ -135,7 +135,7 @@ final class MerchantRunner {
         return .nothing
     }
 
-    private func readText(in region: CGRect) async throws -> [TextBox] {
+    func readText(in region: CGRect) async throws -> [TextBox] {
         let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
         return try await Task.detached(priority: .userInitiated) {
             let crop = image.cropping(to: CGRect(x: region.minX * Double(image.width), y: region.minY * Double(image.height),
@@ -147,6 +147,23 @@ final class MerchantRunner {
         }.value
     }
 
+    // MARK: Respawn
+
+    /// Reset (Esc, R), then click "Respawn" on the game's "Are you sure you want to respawn your
+    /// character?" prompt (owner's recording 2026-12-01 12:10).
+    func respawn() async throws {
+        try await InputPoster.shared.runReset()
+        for _ in 0..<6 {
+            try await Task.sleep(for: .milliseconds(500))
+            if case .respawnPrompt(let p) = SaleScreenReader.read(try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))) {
+                RunLog.log("respawn: click Respawn")
+                try await InputPoster.shared.click(atNormalized: p)
+                return
+            }
+        }
+        RunLog.log("respawn: no prompt seen")
+    }
+
     // MARK: Back to fishing
 
     /// Owner's recipe: reset, straight 2 s, turn, straight + jump in 1 s legs, check for the Fish panel.
@@ -156,7 +173,7 @@ final class MerchantRunner {
             guard model.running, budget.request() else { break }
             model.phase = "Walking back to fishing (try \(n + 1))"
             RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")
-            try await InputPoster.shared.runReset()
+            try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
             try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
             if try await isAtSpot() { return true }

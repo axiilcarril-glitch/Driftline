@@ -1,0 +1,46 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// Inventory full: go to Captain Flarg and sell what the Fish Sale tab allows (owner's recording
+/// 2026-12-01 12:10). Walking back to fishing is the merchants' search walk.
+@MainActor
+final class SaleRunner {
+    private let merchants: MerchantRunner
+    init(merchants: MerchantRunner) { self.merchants = merchants }
+
+    /// Returns a summary, or nil if Flarg couldn't be reached.
+    func sell(model: AppModel) async throws -> (summary: String, sold: Int)? {
+        var trip = FishSaleTrip(config: model.config.fishSale)
+        let t0 = Date()
+        while model.running, Date().timeIntervalSince(t0) < 300 {
+            try Task.checkCancellation()
+            let obs = SaleScreenReader.read(try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
+            let cmd = trip.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
+            if case .wait = cmd {} else { RunLog.log("sale: \(cmd)") }
+            switch cmd {
+            case .reset:
+                model.phase = "Going to Captain Flarg"
+                try await merchants.respawn()
+            case .click(let p):
+                try await InputPoster.shared.click(atNormalized: p)
+                try await Task.sleep(for: .milliseconds(700))
+            case .walk(let ms, let turn, let turnMs):
+                if let turn { try await InputPoster.shared.press(turn, holdMs: turnMs) }
+                try await InputPoster.shared.press(.w, holdMs: ms)
+            case .press(let k):
+                try await InputPoster.shared.press(k, holdMs: 80)
+                try await Task.sleep(for: .milliseconds(1000))
+            case .wait(let ms):
+                try await Task.sleep(for: .milliseconds(ms))
+            case .finished(let s):
+                return (s, trip.sold.values.reduce(0, +))
+            case .giveUp(let r):
+                RunLog.log("sale: gave up — \(r)")
+                return nil
+            }
+            model.phase = trip.sold.isEmpty ? model.phase : "Selling fish (\(trip.sold.values.reduce(0, +)) sold)"
+        }
+        return nil
+    }
+}

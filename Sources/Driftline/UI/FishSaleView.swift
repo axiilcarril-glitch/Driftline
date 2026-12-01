@@ -13,8 +13,10 @@ struct FishSaleView: View {
             Section {
                 Text("A fish is sold only when **both** its species and its mutation are ticked. Anything Driftline can't recognise is kept.")
                     .font(.callout)
-                Label("Going to Captain Flarg to sell comes next: for now, Driftline stops and alerts you when your inventory is full.",
-                      systemImage: "hammer")
+                Toggle("When the inventory is full, go sell to Captain Flarg, then walk back to fishing", isOn: $model.config.fishSale.autoSell)
+                Text(model.config.fishSale.autoSell
+                     ? "Driftline resets, walks to Captain Flarg, sells each allowed fish one by one (checking its name three times), then walks back to your spot."
+                     : "Off: when the inventory is full, Driftline stops and alerts you. Selling can't be undone, so check the lists below first.")
                     .font(.callout).foregroundStyle(.secondary)
             }
 

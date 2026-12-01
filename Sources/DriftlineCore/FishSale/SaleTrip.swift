@@ -1,0 +1,245 @@
+import CoreGraphics
+import Foundation
+
+/// The Fishing Shop's Sell tab (owner's recording 2026-12-01 12:10).
+public struct FishShopScreen: Equatable, Sendable {
+    /// One box per fish tile (two-line names joined), in reading order.
+    public var tiles: [TextBox]
+    /// The fish shown in the left panel (the one the Sell button acts on).
+    public var selected: String?
+    /// The left panel's "Sell" button (one fish, asks to confirm).
+    public var sellButton: CGPoint?
+    public var close: CGPoint?
+    public init(tiles: [TextBox], selected: String?, sellButton: CGPoint?, close: CGPoint?) {
+        self.tiles = tiles; self.selected = selected; self.sellButton = sellButton; self.close = close
+    }
+}
+
+public enum SaleObservation: Equatable, Sendable {
+    case nothing
+    /// "Are you sure you want to respawn your character?" with its Respawn button.
+    case respawnPrompt(CGPoint)
+    /// "Captain Flarg · Talk" above his stand.
+    case talk
+    /// Flarg's dialog: [Open Shop] [Sell Fish] [Leave].
+    case dialog(sellFish: CGPoint)
+    /// "Sell Confirm — Do you really want to sell "<fish> weighing <w>?""
+    case confirm(name: String, sell: CGPoint, cancel: CGPoint?)
+    case shop(FishShopScreen)
+}
+
+/// Turns OCR boxes (normalized to the Roblox window, top-left origin) into what the trip sees.
+public enum SaleScreenReader {
+    static func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
+    static func word(_ b: TextBox) -> String { fold(b.text) }
+
+    public static func read(_ boxes: [TextBox]) -> SaleObservation {
+        if boxes.contains(where: { word($0).contains("respawnyaurcharacter") }),
+           let b = boxes.first(where: { word($0) == "respawn" }) { return .respawnPrompt(b.center) }
+
+        if let q = boxes.first(where: { word($0).contains("reallywanttasell") }) {
+            let nameBox = boxes.filter { $0.rect.minY > q.rect.minY && $0.rect.minY < q.rect.maxY + q.rect.height * 2 && $0.text.contains("weigh") }.first
+            let name = nameBox.map { b -> String in
+                var s = b.text.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "“", with: "").replacingOccurrences(of: "”", with: "")
+                if let r = s.range(of: " weigh") { s = String(s[..<r.lowerBound]) }
+                return s.trimmingCharacters(in: .whitespaces)
+            } ?? ""
+            let below = boxes.filter { $0.rect.minY > q.rect.maxY }
+            if let sell = below.filter({ word($0) == "sell" }).min(by: { $0.rect.minY < $1.rect.minY }) {
+                let cancel = below.first { ["cancel", "cancal", "cancei"].contains(word($0)) }
+                return .confirm(name: name, sell: sell.center, cancel: cancel?.center)
+            }
+        }
+
+        if let sellAll = boxes.first(where: { word($0) == "sellall" }) { return .shop(shop(boxes, sellAll: sellAll)) }
+
+        if let b = boxes.first(where: { word($0).contains("sellfish") }) { return .dialog(sellFish: b.center) }
+
+        if let name = boxes.first(where: { word($0).contains("captainflarg") }),
+           boxes.contains(where: { word($0) == "talk" && abs($0.rect.minY - name.rect.maxY) < name.rect.height * 2.5 }) { return .talk }
+        return .nothing
+    }
+
+    static func shop(_ boxes: [TextBox], sellAll: TextBox) -> FishShopScreen {
+        // The left panel's Sell: same row as "Sell All", to its left.
+        let sell = boxes.filter { word($0) == "sell" && abs($0.rect.midY - sellAll.rect.midY) < sellAll.rect.height && $0.rect.maxX <= sellAll.rect.minX + 0.005 }
+            .max { $0.rect.minX < $1.rect.minX }
+        // Buy / Sell tabs above the grid.
+        let tabs = boxes.filter { ["buy", "sell"].contains(word($0)) && $0.rect.midY < sellAll.rect.midY - 0.2 }
+        let buyTab = tabs.first { word($0) == "buy" }, sellTab = tabs.first { word($0) == "sell" }
+        var close: CGPoint?
+        if let b = buyTab, let s = sellTab {
+            let d = s.rect.midX - b.rect.midX                 // the cross sits at the end of the tab row (measured)
+            close = CGPoint(x: s.rect.midX + d * 0.42, y: s.rect.midY - d * 0.18)
+        }
+        // Grid: right of "Sell All", below the tabs, left of the cross; notifications are further right.
+        let gridMinX = sellAll.rect.maxX + 0.005
+        let gridMaxX = (close?.x ?? sellAll.rect.maxX + 0.45) + 0.01
+        let gridMinY = (sellTab?.rect.maxY ?? sellAll.rect.minY - 0.42) + 0.01
+        let gridMaxY = sellAll.rect.maxY + 0.08
+        // UI words, and Flarg's own "Captain Flarg · Talk" label showing through behind an emptied grid.
+        let ui = ["sell", "buy", "sellall", "talk", "captainflarg", "captainflargtalk"]
+        let inGrid = boxes.filter { b in
+            b.rect.minX >= gridMinX && b.rect.maxX <= gridMaxX && b.rect.midY > gridMinY && b.rect.midY < gridMaxY
+                && !ui.contains(word(b)) && word(b).count >= 3
+        }.sorted { abs($0.rect.midY - $1.rect.midY) > 0.02 ? $0.rect.midY < $1.rect.midY : $0.rect.minX < $1.rect.minX }
+        // A mutated fish's name may wrap onto two lines: join a box with the one right under it.
+        var tiles: [TextBox] = []
+        var used = Set<Int>()
+        for (i, b) in inGrid.enumerated() where !used.contains(i) {
+            var t = b
+            if let j = inGrid.indices.first(where: { j in j != i && !used.contains(j) && abs(inGrid[j].rect.midX - b.rect.midX) < 0.03
+                                                     && inGrid[j].rect.minY > b.rect.minY && inGrid[j].rect.minY - b.rect.maxY < b.rect.height * 1.2 }) {
+                used.insert(j)
+                t = TextBox(text: b.text + " " + inGrid[j].text, rect: b.rect.union(inGrid[j].rect))
+            }
+            used.insert(i)
+            tiles.append(t)
+        }
+        // The selected fish's name: big text in the left panel, above "Weight".
+        let weight = boxes.first { word($0).hasPrefix("weight") && $0.rect.maxX < gridMinX }
+        let selected = weight.flatMap { w in
+            boxes.filter { $0.rect.maxX < gridMinX && $0.rect.maxY <= w.rect.minY + 0.005 && w.rect.minY - $0.rect.maxY < 0.06 }
+                .sorted { $0.rect.minY < $1.rect.minY }.map(\.text).joined(separator: " ")
+        }
+        return FishShopScreen(tiles: tiles, selected: selected?.isEmpty == false ? selected : nil, sellButton: sell?.center, close: close)
+    }
+}
+
+public enum SaleCommand: Equatable, Sendable {
+    case reset
+    case click(CGPoint)
+    /// Hold W for `ms`, after turning the camera (`turn`) on the first leg of a try.
+    case walk(ms: Int, turn: GameKey?, turnMs: Int)
+    case press(GameKey)
+    case wait(Int)
+    case finished(String)
+    case giveUp(String)
+}
+
+/// One trip to Captain Flarg to sell what the Fish Sale settings allow. Each fish is checked three
+/// times: its tile, the selected name, and the confirm dialog (which must name the same species).
+public struct FishSaleTrip: Sendable {
+    enum Phase: Sendable {
+        case start
+        case resetting(since: Int)
+        case spawning
+        case walking(legs: Int)
+        case talking(presses: Int, since: Int)
+        case shopping
+        case closing
+    }
+
+    public static let legMs = 1000
+    public static let legsPerTry = 14
+    public static let tries = 3
+
+    private let config: FishSaleConfig
+    private var phase = Phase.start
+    private var tryNumber = 0
+    private var pending: String?
+    private var pendingClicks = 0
+    private var skipped = Set<String>()
+    private var actions = 0
+    public private(set) var sold: [String: Int] = [:]
+
+    public init(config: FishSaleConfig) { self.config = config }
+
+    private var summary: String {
+        let n = sold.values.reduce(0, +)
+        return n == 0 ? "Nothing sold" : "Sold \(n) fish (" + sold.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ") + ")"
+    }
+
+    private static func key(_ name: String) -> String { FishSaleConfig.parse(name).map { "\($0.mutation?.rawValue ?? "")|\($0.fish.name)" } ?? name }
+
+    public mutating func next(_ obs: SaleObservation, nowMs: Int) -> SaleCommand {
+        actions += 1
+        if actions > 600 { return .giveUp("Selling took too many steps (\(summary))") }
+
+        if case .respawnPrompt(let b) = obs { phase = .spawning; return .click(b) }
+        if case .confirm(let name, let sell, let cancel) = obs { return confirm(name, sell: sell, cancel: cancel) }
+        if case .shop(let shop) = obs { return shopping(shop) }
+        if case .dialog(let sellFish) = obs { phase = .talking(presses: 0, since: nowMs); return .click(sellFish) }
+
+        switch phase {
+        case .start:
+            tryNumber += 1
+            phase = .resetting(since: nowMs)
+            return .reset
+
+        case .resetting(let since):
+            // No respawn prompt within 3 s: assume the reset went through anyway.
+            if nowMs - since > 3_000 { phase = .spawning }
+            return .wait(300)
+
+        case .spawning:
+            phase = .walking(legs: 0)
+            return .wait(3_000)
+
+        case .walking(let legs):
+            if case .talk = obs { phase = .talking(presses: 1, since: nowMs); return .press(.e) }
+            if legs < Self.legsPerTry {
+                phase = .walking(legs: legs + 1)
+                // Try 1 straight ahead (owner's recording), then slightly left, then slightly right.
+                let turn: GameKey? = legs == 0 ? [nil, GameKey.left, GameKey.right][min(tryNumber - 1, 2)] : nil
+                return .walk(ms: Self.legMs, turn: turn, turnMs: 120)
+            }
+            guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }
+            phase = .start
+            return .wait(300)
+
+        case .talking(let presses, let since):
+            if case .talk = obs, nowMs - since > 1_500 {
+                guard presses < 4 else { phase = .start; return .wait(300) }
+                phase = .talking(presses: presses + 1, since: nowMs)
+                return .press(.e)
+            }
+            return .wait(400)
+
+        case .shopping:
+            // Shop gone without our closing it.
+            return .finished(summary)
+
+        case .closing:
+            return .finished(summary)
+        }
+    }
+
+    private mutating func confirm(_ name: String, sell: CGPoint, cancel: CGPoint?) -> SaleCommand {
+        // The confirm must be for the fish we chose (same species).
+        let ok = pending.flatMap { FishSaleConfig.parse($0)?.fish.name } == FishSaleConfig.parse(name)?.fish.name && pending != nil
+        if ok, let p = pending {
+            let n = FishSaleConfig.parse(p).map { ($0.mutation.map { "\($0.rawValue) " } ?? "") + $0.fish.name } ?? p
+            sold[n, default: 0] += 1
+            pending = nil; pendingClicks = 0
+            return .click(sell)
+        }
+        if let p = pending { skipped.insert(Self.key(p)) }
+        pending = nil
+        return cancel.map { .click($0) } ?? .wait(400)
+    }
+
+    private mutating func shopping(_ shop: FishShopScreen) -> SaleCommand {
+        if case .closing = phase { return .finished(summary) }
+        phase = .shopping
+        // The chosen fish is selected (and still allowed): Sell.
+        if let p = pending, let sel = shop.selected, Self.key(sel) == Self.key(p), config.decision(for: sel) == .sell, let b = shop.sellButton {
+            return .click(b)
+        }
+        if let p = pending {
+            pendingClicks += 1
+            if pendingClicks > 3 { skipped.insert(Self.key(p)); pending = nil; pendingClicks = 0 }   // selecting it doesn't work: skip
+        }
+        if pending == nil,
+           let tile = shop.tiles.first(where: { config.decision(for: $0.text) == .sell && !skipped.contains(Self.key($0.text)) }) {
+            pending = tile.text
+            pendingClicks = 0
+            return .click(tile.center)
+        }
+        if let p = pending, let tile = shop.tiles.first(where: { Self.key($0.text) == Self.key(p) }) { return .click(tile.center) }
+        pending = nil
+        phase = .closing
+        if let c = shop.close { return .click(c) }
+        return .finished(summary)
+    }
+}
