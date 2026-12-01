@@ -24,6 +24,9 @@ final class AppModel {
     var phase = "Idle"
     var lastScreen = "—"
     var debugLine = ""
+    /// Merchant purchases this session (one Start→Stop); reset at Start.
+    var sessionBought: [String: Int] = [:]
+    var lastMerchant: String?
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()
@@ -78,6 +81,7 @@ final class AppModel {
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else { statusMessage = "Open Roblox first"; return }
         running = true
+        sessionBought = [:]
         InputPoster.shared.arm()
         keepAwake.begin()
         RobloxWindow.activate()

@@ -14,6 +14,7 @@ struct MainWindow: View {
                 TabView {
                     StatusView(model: model).tabItem { Label("Status", systemImage: "gauge") }
                     FishingView(model: model).tabItem { Label("Fishing", systemImage: "fish") }
+                    MerchantsView(model: model).tabItem { Label("Merchants", systemImage: "cart") }
                     CaptureView(model: model).tabItem { Label("Capture", systemImage: "camera") }
                     SettingsView(model: model).tabItem { Label("Settings", systemImage: "gearshape") }
                 }
@@ -44,7 +45,7 @@ struct StatusView: View {
                 Button("Stop (\(model.config.stopHotkey.name))") { model.stop() }
                     .disabled(!model.running)
             }
-            Text("Fishing: see the Fishing tab. Merchant alerts arrive in the next update.")
+            Text("Fishing: Fishing tab. Merchants: Merchants tab.")
                 .font(.footnote).foregroundStyle(.secondary)
             #if DEBUG
             Divider()

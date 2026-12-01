@@ -35,6 +35,7 @@ final class FishingRunner {
         var lastProgress = Date()
         var lastScreen: FishingScreen?
         let started = Date()
+        let merchants = MerchantRunner()
 
         do {
             // Must start at the spot: the Fishing panel has to be on screen.
@@ -80,6 +81,26 @@ final class FishingRunner {
                     RunLog.log("screen: \(obs.screen)  reel: \(obs.reel.map { String(format: "marker %.2f zone %.2f-%.2f", $0.marker, $0.zoneStart, $0.zoneEnd) } ?? "none")  text: \(obs.texts.prefix(8).joined(separator: " | "))")
                 }
                 model.lastScreen = describe(obs.screen)
+
+                // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).
+                let idle: Bool = { switch obs.screen { case .waiting, .castPrompt: true; default: false } }()
+                if idle, model.config.merchants.alerts, merchants.peekDue(), let m = try await merchants.peek() {
+                    model.lastMerchant = m.rawValue
+                    model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
+                    if model.config.merchants.goToMerchants, m == .mari {
+                        model.phase = "Visiting \(m.rawValue)"
+                        let summary = try await merchants.visit(m, model: model)
+                        RunLog.log("visit: \(summary)")
+                        model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
+                        let back = try await merchants.returnToFishing(model: model) { [unowned self] in
+                            try await self.observe(withText: true).screen.isAtFishingSpot
+                        }
+                        guard back else { model.stop(reason: "Couldn't find the fishing spot again after the merchant"); return }
+                        fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+                        lastProgress = Date()
+                        continue
+                    }
+                }
 
                 // 3. Act.
                 let now = Int(Date().timeIntervalSince(started) * 1000)

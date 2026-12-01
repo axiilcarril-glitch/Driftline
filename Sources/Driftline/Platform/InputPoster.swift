@@ -169,6 +169,12 @@ final class InputPoster {
         mouseHeldAt = nil
     }
 
+    /// Move the pointer over a point of the Roblox window (e.g. to unfold the chat). No click.
+    func hover(atNormalized p: CGPoint) throws {
+        try checkMayPress()
+        postMouse(.mouseMoved, at: try screenPoint(p))
+    }
+
     func click(atNormalized p: CGPoint, holdMs: Int = 40) async throws {
         try mouseDown(atNormalized: p)
         defer { mouseUp() }

@@ -1,0 +1,125 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// Merchants during a fishing run: peek at the chat every 20 s, visit Mari, walk back to fishing.
+@MainActor
+final class MerchantRunner {
+    static let peekEverySeconds = 20.0
+    /// Where the chat sits (normalized to the Roblox window): top-left.
+    static let chatHover = CGPoint(x: 0.12, y: 0.18)
+    static let chatRegion = CGRect(x: 0.0, y: 0.05, width: 0.45, height: 0.32)
+    /// The inventory button: 3rd icon of the left column (owner's recording).
+    static let inventoryIcon = CGPoint(x: 0.017, y: 0.493)
+
+    private var watch = MerchantWatch()
+    private var lastPeek = Date.distantPast
+    private let started = Date()
+
+    func peekDue() -> Bool { Date().timeIntervalSince(lastPeek) >= Self.peekEverySeconds }
+
+    /// Unfolds the chat by hovering it, reads it, and returns a merchant that just arrived (once per visit).
+    func peek() async throws -> Merchant? {
+        lastPeek = Date()
+        try InputPoster.shared.hover(atNormalized: Self.chatHover)
+        try await Task.sleep(for: .milliseconds(450))
+        let texts = try await readText(in: Self.chatRegion).map(\.text)
+        try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45))
+        let t = Date().timeIntervalSince(started)
+        for m in MerchantChat.arrivals(in: texts) where watch.shouldHandle(m, at: t) {
+            RunLog.log("merchant arrived: \(m.rawValue)")
+            return m
+        }
+        return nil
+    }
+
+    // MARK: Visit
+
+    /// Teleports to the merchant, buys the wishlist and closes the shop. Returns a summary.
+    func visit(_ m: Merchant, model: AppModel) async throws -> String {
+        let cfg = model.config.merchants
+        var v = MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
+        let t0 = Date()
+        while model.running, Date().timeIntervalSince(t0) < 120 {
+            try Task.checkCancellation()
+            let obs = try await observeVisit()
+            let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
+            if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
+            switch cmd {
+            case .openInventory: try await InputPoster.shared.click(atNormalized: Self.inventoryIcon); try await Task.sleep(for: .milliseconds(700))
+            case .click(let p): try await InputPoster.shared.click(atNormalized: p); try await Task.sleep(for: .milliseconds(500))
+            case .type(let keys): for k in keys { try await InputPoster.shared.press(k, holdMs: 50); try await Task.sleep(for: .milliseconds(60)) }
+                try await Task.sleep(for: .milliseconds(600))
+            case .press(let k): try await InputPoster.shared.press(k, holdMs: 80); try await Task.sleep(for: .milliseconds(1200))
+            case .turnCamera(let k, let ms): try await InputPoster.shared.press(k, holdMs: ms); try await Task.sleep(for: .milliseconds(250))
+            case .buy(let field, let qty, let purchase):
+                try await InputPoster.shared.click(atNormalized: field)
+                for _ in 0..<6 { try await InputPoster.shared.press(.delete, holdMs: 30) }
+                for k in GameKey.digits(qty) { try await InputPoster.shared.press(k, holdMs: 40) }
+                try await Task.sleep(for: .milliseconds(200))
+                try await InputPoster.shared.click(atNormalized: purchase)
+                try await Task.sleep(for: .milliseconds(800))
+            case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .finished(let s): model.sessionBought = v.bought; return s
+            case .giveUp(let r): model.sessionBought = v.bought; return r
+            }
+        }
+        model.sessionBought = v.bought
+        return "Visit took too long"
+    }
+
+    private func observeVisit() async throws -> VisitObservation {
+        let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        func box(_ f: (String) -> Bool) -> TextBox? { boxes.first { f($0.text.lowercased()) } }
+        if let shop = ShopReader.read(boxes) { return .shop(shop, coins: HUD.coins(texts: boxes)) }
+        if let open = DialogReader.openButton(boxes) { return .dialog(open: open) }
+        if box({ $0 == "talk" }) != nil { return .talkPrompt }
+        if box({ $0.contains("inventory") }) != nil {
+            let items = box { $0 == "items" }?.center
+            let active = box { ["potion", "tool", "material"].contains($0) } != nil || box { $0.contains("teleporter") } != nil
+            let search = box { $0.contains("search") || $0 == "mer" }?.center
+            let tele = box { $0.contains("teleporter") && !$0.contains("teleports") }?.center
+            let use = box { $0.contains("teleports you") } != nil ? box({ $0 == "use" })?.center : nil
+            return .inventory(itemsTab: items, searchField: search, teleporter: use == nil ? tele : nil, useButton: use, itemsActive: active)
+        }
+        return .nothing
+    }
+
+    private func readText(in region: CGRect) async throws -> [TextBox] {
+        let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        return try await Task.detached(priority: .userInitiated) {
+            let crop = image.cropping(to: CGRect(x: region.minX * Double(image.width), y: region.minY * Double(image.height),
+                                                 width: region.width * Double(image.width), height: region.height * Double(image.height))) ?? image
+            return try TextReader.read(crop).map { b in
+                TextBox(text: b.text, rect: CGRect(x: region.minX + b.rect.minX * region.width, y: region.minY + b.rect.minY * region.height,
+                                                   width: b.rect.width * region.width, height: b.rect.height * region.height))
+            }
+        }.value
+    }
+
+    // MARK: Back to fishing
+
+    /// Owner's recipe: reset, straight 2 s, turn, straight + jump in 1 s legs, check for the Fish panel.
+    func returnToFishing(model: AppModel, isAtSpot: () async throws -> Bool) async throws -> Bool {
+        var budget = ResetBudget(ResetBudgetConfig(maxResets: model.config.merchants.returnResets, windowSeconds: 3600))
+        for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets).enumerated() {
+            guard model.running, budget.request() else { break }
+            model.phase = "Walking back to fishing (try \(n + 1))"
+            RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")
+            try await InputPoster.shared.runReset()
+            try await Task.sleep(for: .milliseconds(3500))
+            try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
+            if try await isAtSpot() { return true }
+            try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)
+            let t0 = Date()
+            while Date().timeIntervalSince(t0) * 1000 < Double(SearchWalk.attemptMs) {
+                try InputPoster.shared.down(.w)
+                try await InputPoster.shared.press(.space, holdMs: 80)
+                try await Task.sleep(for: .milliseconds(SearchWalk.legMs - 80))
+                InputPoster.shared.up(.w)
+                if try await isAtSpot() { return true }
+            }
+        }
+        return false
+    }
+}
