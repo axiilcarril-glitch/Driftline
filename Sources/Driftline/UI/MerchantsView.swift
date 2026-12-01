@@ -48,7 +48,10 @@ struct MerchantsView: View {
                 }
             }
             Section("Jester") {
-                Text("Buying from and selling to Jester come once his shop and Exchange screens are recorded. Arrival alerts already work.")
+                LabeledContent("Never go below (Dark Points)") {
+                    TextField("0", value: $model.config.merchants.minDarkPoints, format: .number).frame(width: 120)
+                }
+                Text("Buying from and selling to Jester come once his shop and Exchange screens are recorded. Arrival alerts already work; this limit is saved now.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

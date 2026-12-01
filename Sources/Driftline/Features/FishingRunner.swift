@@ -216,7 +216,7 @@ final class FishingRunner {
             while model.running, Date().timeIntervalSince(t0) < Self.maxReelSeconds {
                 try Task.checkCancellation()
                 // The user always wins, even mid-minigame.
-                if UserActivity.secondsSinceUserInput() < 1 { RunLog.log("reel: user input, letting go"); break }
+                if UserActivity.secondsSinceUserInput(ignoringLeftClicks: true) < 1 { RunLog.log("reel: user input, letting go"); break }
                 guard let (img, s) = await stream.next(after: seq) else {
                     if Date().timeIntervalSince(lastSeen) > 2.0 { break }
                     continue
