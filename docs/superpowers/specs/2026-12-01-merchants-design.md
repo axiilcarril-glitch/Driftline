@@ -102,3 +102,5 @@ Per attempt:
   20 s check never misses one. Each arrival line is handled once (de-duplicated by name + time).
 - **Merchant Teleporter (owner):** unlimited uses, no cooldown → if Talk/Open fails, teleport again
   (up to 3 tries per visit), then give up on that visit and alert.
+- **Inventory tab (owner):** the inventory opens on **Gears**; click **Items** before searching for
+  the Merchant Teleporter.

@@ -67,8 +67,9 @@
 
 ### Task 6: Visit flow (state machine)
 **Files:** Create `Sources/DriftlineCore/Merchants/MerchantVisit.swift`; Test `MerchantChecks.swift`
-- Produces: `enum VisitStep: Equatable { case openInventory, searchTeleporter, useTeleporter, talk, open, shop, done(String), giveUp(String) }`; `struct MerchantVisit: Sendable { init(maxTries: Int = 3); mutating func next(seen: VisitObservation, nowMs: Int) -> VisitCommand }` with observations (inventoryOpen, teleporterTile(CGPoint), useButton(CGPoint), talkPrompt, openButton(CGPoint), shop(ShopScreen), nothing) and commands (click(CGPoint), hoverInventoryIcons, type([GameKey]), press(GameKey), buy(slot: CGPoint, quantity: Int), close(CGPoint), wait(Int), finished(summary), giveUp(reason)).
-- [ ] Failing checks: happy path to shop; shop → buys wishlist slots via planner, then close, then `finished`; shop disappears mid-buy → no further clicks, `finished` with partial summary; Talk/Open not seen 3 times → `giveUp`. → implement → PASS → commit.
+- The inventory opens on the **Gears** tab: click the **Items** tab (found by OCR) before searching (owner).
+- Produces: `enum VisitStep: Equatable { case openInventory, itemsTab, searchTeleporter, useTeleporter, talk, open, shop, done(String), giveUp(String) }`; `struct MerchantVisit: Sendable { init(maxTries: Int = 3); mutating func next(seen: VisitObservation, nowMs: Int) -> VisitCommand }` with observations (inventoryOpen(itemsTab: CGPoint?), itemsTabActive, teleporterTile(CGPoint), useButton(CGPoint), talkPrompt, openButton(CGPoint), shop(ShopScreen), nothing) and commands (click(CGPoint), hoverInventoryIcons, type([GameKey]), press(GameKey), buy(slot: CGPoint, quantity: Int), close(CGPoint), wait(Int), finished(summary), giveUp(reason)).
+- [ ] Failing checks: inventory open on Gears → click Items tab before typing; happy path to shop; shop → buys wishlist slots via planner, then close, then `finished`; shop disappears mid-buy → no further clicks, `finished` with partial summary; Talk/Open not seen 3 times → `giveUp`. → implement → PASS → commit.
 
 ### Task 7: Search walk generator
 **Files:** Create `Sources/DriftlineCore/Navigation/SearchWalk.swift`; Test `Sources/checks/SearchWalkChecks.swift`
