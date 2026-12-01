@@ -104,3 +104,7 @@ Per attempt:
   (up to 3 tries per visit), then give up on that visit and alert.
 - **Inventory tab (owner):** the inventory opens on **Gears**; click **Items** before searching for
   the Merchant Teleporter.
+- **Camera after teleport (owner):** the camera can face away so the "E · Talk" prompt isn't shown.
+  If "Talk" isn't visible after teleporting, turn the camera in small steps (→, ~150 ms each),
+  checking for "Talk" after each step, up to one full turn; then press E. No "Talk" after a full
+  turn → teleport again (counts toward the 3 tries).
