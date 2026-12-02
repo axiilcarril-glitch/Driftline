@@ -6,7 +6,8 @@ struct ExtrasView: View {
     @Bindable var model: AppModel
     private let captureChoices = [0, 30, 60, 120, 240]
     private let feedChoices = [0, 5, 10, 20, 30]
-    private let lockChoices = [0, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000]
+    /// What's typed in the auto-lock box (owner 2026-12-02: any number, not a short list).
+    @StateObject private var lock = LockForm()
 
     var body: some View {
         Form {
@@ -33,8 +34,22 @@ struct ExtrasView: View {
             }
 
             Section("Aura auto-lock") {
-                Picker("Lock auras from", selection: $model.config.extras.auraLockFrom) {
-                    ForEach(lockChoices, id: \.self) { n in Text(n == 0 ? "Off" : "1 in \(n.formatted())").tag(n) }
+                LabeledContent("Lock auras from 1 in") {
+                    TextField("Off", text: $lock.text, prompt: Text("e.g. 2,500,000 or 2.5M"))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 200)
+                        .onSubmit { lock.text = RarityInput.format(model.config.extras.auraLockFrom) }
+                        .onChange(of: lock.text) { _, new in
+                            if let n = RarityInput.parse(new) { model.config.extras.auraLockFrom = n }
+                        }
+                }
+                if RarityInput.parse(lock.text) == nil {
+                    Text("Type a number: 2500000, 2,500,000, 750k, 2.5M or 1b. Leave it empty for Off.")
+                        .font(.callout).foregroundStyle(.red)
+                } else {
+                    Text(model.config.extras.auraLockFrom == 0 ? "Off: no aura is locked."
+                         : "Locks auras of 1 in \(RarityInput.format(model.config.extras.auraLockFrom)) or rarer.")
+                        .font(.callout)
                 }
                 Text("Every hour Driftline opens the Aura Storage, clicks each aura and presses Lock on the unlocked ones at least this rare, so a new roll can’t replace them. It stops at the first aura below that rarity (the storage lists the rarest first). It never presses Remove or Unlock.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -56,6 +71,18 @@ struct ExtrasView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            guard !lock.loaded else { return }
+            lock.loaded = true
+            lock.text = RarityInput.format(model.config.extras.auraLockFrom)
+        }
         .scrollContentBackground(.hidden)
     }
+}
+
+/// Local UI state without the @State macro (not shipped with Command Line Tools).
+@MainActor
+final class LockForm: ObservableObject {
+    @Published var text = ""
+    var loaded = false
 }
