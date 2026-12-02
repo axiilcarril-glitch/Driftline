@@ -106,7 +106,8 @@ func auraLockerChecks(_ t: CheckRunner) {
         t.check("already locked: next tile", l.next(screen(rarity: 9_000_000, rolledAt: 12, lock: false)) == .click(tiles[2]))
         // Owner 2026-12-02: the storage is sorted rarest first, so the first aura below the chosen rarity
         // ends the pass.
-        t.check("1 in 2,000 (below the chosen rarity): stop, close the storage", l.next(screen(rarity: 2_000, rolledAt: 13, lock: true)) == .close)
+        t.check("1 in 2,000 (below the chosen rarity): stop, back to the top first", l.next(screen(rarity: 2_000, rolledAt: 13, lock: true)) == .toTop)
+        t.check("then close the storage", l.next(screen(rarity: 2_000, rolledAt: 13, lock: true)) == .close)
         t.check("closed: finished", { if case .finished = l.next(.closed) { true } else { false } }())
         t.check("locked 1", l.lockedCount == 1)
         var full = AuraLocker(threshold: 1_000_000)
@@ -291,7 +292,8 @@ func auraPageMemoryChecks(_ t: CheckRunner) {
         var l = AuraLocker(threshold: 1_000_000, knownPages: [a, changed])
         t.check("page 1 as last time: skip it (scroll)", l.next(screen(a)) == .scroll)
         t.check("page 2 as last time: skip it (scroll)", l.next(screen(changed)) == .scroll)
-        t.check("scrolling shows page 2 again: the end, close", l.next(screen(changed)) == .close)
+        t.check("scrolling shows page 2 again: the end, back to the top", l.next(screen(changed)) == .toTop)
+        t.check("then close", l.next(screen(changed)) == .close)
         t.check("pages kept for next time", l.pages.count == 2 && AuraGridSignature.same(l.pages[0], a))
         var n = AuraLocker(threshold: 1_000_000, knownPages: [a])
         t.check("a page that changed: its auras are checked", n.next(screen(changed)) == .click(tiles[0]))
@@ -315,5 +317,30 @@ func shopScreenshotChecks(_ t: CheckRunner) {
         var on = MerchantConfig(); on.shopScreenshots = true
         let back = try JSONDecoder().decode(MerchantConfig.self, from: try JSONEncoder().encode(on))
         t.check("the toggle is saved", back.shopScreenshots)
+    }
+}
+
+
+/// Owner 2026-12-02: every 20 minutes; a storage with many auras is scrolled through to the end (not 5 pages),
+/// and the list is always scrolled back up before it is closed.
+@MainActor
+func auraLockPagesChecks(_ t: CheckRunner) {
+    t.run("auto-lock: every 20 minutes, every page, back to the top") {
+        t.check("every 20 minutes", AuraLocker.everyMinutes == 20)
+        let tiles = (0..<2).map { CGPoint(x: 0.4 + Double($0) * 0.04, y: 0.42) }
+        func screen(_ id: Int) -> AuraLockObservation {
+            .storage(AuraStorageScreen(isOpen: true, rarity: 9_000_000, rolledAt: id, lock: nil, isLocked: true, close: nil, tiles: tiles))
+        }
+        var l = AuraLocker(threshold: 1_000_000)
+        var id = 0, scrolls = 0, last: AuraLockCommand = .wait(0)
+        // 12 pages of rare, already-locked auras: every page is gone through.
+        for _ in 0..<200 {
+            let page = scrolls
+            last = l.next(page < 12 ? screen(page * 10 + id) : screen(-1))
+            if last == .scroll { scrolls += 1; id = 0 } else { id += 1 }
+            if last == .toTop || last == .close { break }
+        }
+        t.check("12 pages scrolled through (was 4)", scrolls >= 11, "\(scrolls)")
+        t.check("ends by going back to the top", last == .toTop)
     }
 }

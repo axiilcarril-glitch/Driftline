@@ -180,6 +180,8 @@ public enum AuraLockObservation: Equatable, Sendable {
 
 public enum AuraLockCommand: Equatable, Sendable {
     case open, click(CGPoint), scroll, wait(Int), close, finished(String)
+    /// Scroll the list back to its first page (always before closing, owner 2026-12-02).
+    case toTop
 }
 
 /// Clicks each aura of the storage and presses Lock on the unlocked ones at least `threshold` rare
@@ -202,6 +204,11 @@ public struct AuraLocker: Sendable {
     private var closing = false
     public private(set) var lockedCount = 0
 
+    /// Minutes between two passes (owner 2026-12-02: every 20 minutes).
+    public static let everyMinutes = 20
+    /// Pages scrolled at most in one pass; the pass also ends when scrolling no longer moves the list.
+    static let maxPages = 40
+
     public init(threshold: Int, knownPages: [[UInt8]] = []) { self.threshold = threshold; self.knownPages = knownPages }
 
     private var summary: String { lockedCount == 0 ? "No aura to lock" : "Locked \(lockedCount) aura\(lockedCount == 1 ? "" : "s")" }
@@ -218,11 +225,11 @@ public struct AuraLocker: Sendable {
         if index < 0 {
             if let sig = s.signature, !sig.isEmpty {
                 // Scrolled but the grid didn't move: the last page is done.
-                if let last = lastSig, pageNumber > 0, AuraGridSignature.same(sig, last) { closing = true; return .close }
+                if let last = lastSig, pageNumber > 0, AuraGridSignature.same(sig, last) { return finish() }
                 // The same page as after the last pass: nothing new to lock there.
                 if pageNumber < knownPages.count, AuraGridSignature.same(sig, knownPages[pageNumber]) {
                     pages.append(sig); lastSig = sig; pageNumber += 1
-                    if pageNumber >= 5 { closing = true; return .close }
+                    if pageNumber >= Self.maxPages { return finish() }
                     return .scroll
                 }
                 // Kept as seen before any click: later the pointer and the selection sit on the grid.
@@ -243,7 +250,7 @@ public struct AuraLocker: Sendable {
         if let id = s.rolledAt, seen.insert(id).inserted { newOnPage += 1 }
         // The storage lists the rarest first: the first aura below the chosen rarity ends the pass (owner,
         // 2026-12-02). A rarity not read is never taken as too common.
-        if let r = s.rarity, r < threshold { lockSeen = nil; closing = true; return .close }
+        if let r = s.rarity, r < threshold { lockSeen = nil; return finish() }
         if let b = s.lock, !s.isLocked, let r = s.rarity, r >= threshold, let id = s.rolledAt {
             // "Lock" (no Unlock) on two frames in a row for the same aura before clicking.
             if lockSeen != id { lockSeen = id; return .wait(400) }
@@ -254,12 +261,15 @@ public struct AuraLocker: Sendable {
         return advance(s)
     }
 
+    /// The pass is over: back to the top of the list, then close.
+    private mutating func finish() -> AuraLockCommand { closing = true; return .toTop }
+
     private mutating func advance(_ s: AuraStorageScreen) -> AuraLockCommand {
         prev = s.rolledAt; waits = 0
         index += 1
         if index < s.tiles.count { return .click(s.tiles[index]) }
         // End of the visible grid: scroll for more, until a page brings nothing new.
-        if newOnPage == 0 || pageNumber >= 4 { closing = true; return .close }
+        if newOnPage == 0 || pageNumber >= Self.maxPages { return finish() }
         pageNumber += 1; newOnPage = 0; index = -1
         return .scroll
     }

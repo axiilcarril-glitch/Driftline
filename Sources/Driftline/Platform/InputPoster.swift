@@ -134,14 +134,15 @@ final class InputPoster {
         postMouse(.mouseMoved, at: try screenPoint(p))
     }
 
-    /// Scroll down `lines` wheel lines over a point of the Roblox window (shop grid, owner 18:45).
+    /// Scroll `lines` wheel lines over a point of the Roblox window (shop grid, owner 18:45): down, or up
+    /// when `lines` is negative (Aura Storage back to the top, owner 2026-12-02).
     func scroll(atNormalized p: CGPoint, lines: Int) async throws {
         try checkMayPress()
         let pt = try screenPoint(p)
         postMouse(.mouseMoved, at: pt)
         try await Task.sleep(for: .milliseconds(80))
-        for _ in 0..<max(1, lines) {
-            guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0) else { return }
+        for _ in 0..<max(1, abs(lines)) {
+            guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: lines < 0 ? 1 : -1, wheel2: 0, wheel3: 0) else { return }
             ev.location = pt
             ev.flags = []
             SyntheticInputClock.shared.mark()

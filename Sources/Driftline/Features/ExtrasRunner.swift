@@ -50,7 +50,11 @@ final class ExtrasRunner {
             try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
             try await Task.sleep(for: .milliseconds(700))
             let (_, boxes, aspect) = try await frame()
-            if AuraStorageReader.read(boxes, aspect: aspect).isOpen { RunLog.log("aura storage: open"); return true }
+            if AuraStorageReader.read(boxes, aspect: aspect).isOpen {
+                RunLog.log("aura storage: open")
+                try await scrollAurasToTop()   // the game may keep the list where it was left
+                return true
+            }
             // Something else opened: close it again with the same icon.
             if boxes.contains(where: { foldTitle($0.text) }) { try await click(icon, wait: 700) }
         }
@@ -63,7 +67,24 @@ final class ExtrasRunner {
         return f == "inventory" || f == "collection" || f == "achievements" || f == "settings" || f == "quests"
     }
 
+    /// Scrolls the aura list up until it stops moving (owner 2026-12-02: always back to the top).
+    func scrollAurasToTop() async throws {
+        var last: [UInt8]?
+        for _ in 0..<15 {
+            let (image, boxes, aspect) = try await frame()
+            let s = AuraStorageReader.read(boxes, aspect: aspect)
+            guard s.isOpen, let mid = s.tiles.dropFirst(s.tiles.count / 2).first else { return }
+            let sig = AuraGridSignature.make(RGBAImage(cgImage: image), tiles: s.tiles)
+            if let last, AuraGridSignature.same(sig, last) { RunLog.log("aura storage: at the top"); return }
+            last = sig
+            try await InputPoster.shared.scroll(atNormalized: mid, lines: -10)
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+            try await Task.sleep(for: .milliseconds(600))
+        }
+    }
+
     func closeAuraStorage() async throws {
+        try? await scrollAurasToTop()
         for _ in 0..<3 {
             let (_, boxes, aspect) = try await frame()
             let s = AuraStorageReader.read(boxes, aspect: aspect)
@@ -170,6 +191,7 @@ final class ExtrasRunner {
                     try await Task.sleep(for: .milliseconds(700))
                 }
             case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .toTop: try await scrollAurasToTop()
             case .close: try await closeAuraStorage()
             case .finished(let summary): return summary
             }

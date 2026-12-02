@@ -323,7 +323,7 @@ final class FishingRunner {
         }
         let wantCapture = captures.due(nowS: nowS, everyMinutes: x.captureMinutes)
             && model.config.webhooks.contains { $0.enabled && $0.screenshots }
-        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? 60 : 0)
+        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? AuraLocker.everyMinutes : 0)
         guard wantCapture || wantLock else { return false }
         if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
         if wantLock {
