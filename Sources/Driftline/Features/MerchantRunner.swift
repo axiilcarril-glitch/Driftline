@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import DriftlineCore
 
-/// Merchants during a fishing run: peek at the chat every 20 s, visit Mari, walk back to fishing.
+/// Merchants during a fishing run: peek at the chat after each catch (every 20 s with fishing off), visit Mari, walk back to fishing.
 @MainActor
 final class MerchantRunner {
     /// The chat collapses; hovering it unfolds it (owner: hovering is fine). Every 20 s, idle only.
@@ -36,6 +36,9 @@ final class MerchantRunner {
     func peekDue() -> Bool {
         Date().timeIntervalSince(lastPeek) >= Self.peekEverySeconds && !watch.isCoolingDown(at: Date().timeIntervalSince(started))
     }
+
+    /// Fishing on: no 20 s timer, only the 15 min pause after a merchant.
+    func peekAllowed() -> Bool { !watch.isCoolingDown(at: Date().timeIntervalSince(started)) }
 
     /// Unfolds the chat by hovering it, reads it, and returns a merchant that just arrived (once per visit).
     func peek() async throws -> Merchant? {

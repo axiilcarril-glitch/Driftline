@@ -197,6 +197,8 @@ public struct FishSaleTrip: Sendable {
     private var openingSince: Int?
     private var lastSkip: Int?
     public private(set) var sold: [String: Int] = [:]
+    /// Why fish were left unsold, for the run log (owner 2026-12-02 13:05).
+    public private(set) var notes: [String] = []
 
     private let route: FlargRoute?
 
@@ -323,7 +325,10 @@ public struct FishSaleTrip: Sendable {
             return .click(sell)
         }
         // Skipped after a second mismatch only: one misread mustn't keep a fish unsold.
-        if let p = pending { cancels[Self.key(p), default: 0] += 1; if cancels[Self.key(p)]! >= 2 { skipped.insert(Self.key(p)) } }
+        if let p = pending {
+            cancels[Self.key(p), default: 0] += 1
+            if cancels[Self.key(p)]! >= 2 { skipped.insert(Self.key(p)); notes.append("skipped \(p): the confirm named \"\(name)\" twice") }
+        }
         pending = nil
         return cancel.map { .click($0) } ?? .wait(400)
     }
@@ -352,7 +357,14 @@ public struct FishSaleTrip: Sendable {
         }
         if let p = pending {
             pendingClicks += 1
-            if pendingClicks > 3 { skipped.insert(Self.key(p)); pending = nil; pendingClicks = 0 }   // selecting it doesn't work: skip
+            if pendingClicks > 3 {      // selecting it doesn't work: skip
+                notes.append("skipped \(p): the panel read \(shop.selected.map { "\"\($0)\"" } ?? "nothing")")
+                skipped.insert(Self.key(p)); pending = nil; pendingClicks = 0
+            } else if pendingClicks == 2, shop.selected == nil, let b = shop.sellButton {
+                // The panel's name isn't read for some fish (owner 13:05: Sunfish, Squibby, Emberfin never
+                // sold). Sell anyway: the confirm dialog names the fish and is checked.
+                return .click(b)
+            }
         }
         if pending == nil,
            let tile = shop.tiles.first(where: { config.decision(for: $0.text) == .sell && !skipped.contains(Self.key($0.text)) }) {

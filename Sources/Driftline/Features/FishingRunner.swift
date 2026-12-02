@@ -43,6 +43,7 @@ final class FishingRunner {
         var castWatch = CastWatch()
         var auraFeed = IntervalTimer()
         var lostPanel = 0
+        var peekGate = CatchPeekGate()
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -155,9 +156,12 @@ final class FishingRunner {
                     continue
                 }
 
-                // Merchants: peek at the chat every 20 s, only while idle at the spot (never mid-reel).
+                // Merchants: read the chat once each time the Fish button comes back, between two minigames
+                // (owner 2026-12-02 13:05: every 20 s while waiting for a bite missed some).
                 let idle: Bool = { switch obs.screen { case .waiting: true; default: false } }()
-                if idle, model.config.merchants.alerts, merchants.peekDue(), let m = try await merchants.peek() {
+                let atFish: Bool = { if case .castPrompt = obs.screen { !full } else { false } }()
+                if peekGate.shouldPeek(atFishButton: atFish), model.config.merchants.alerts, merchants.peekAllowed(),
+                   let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
                     if model.config.merchants.goToMerchants, m == .mari {

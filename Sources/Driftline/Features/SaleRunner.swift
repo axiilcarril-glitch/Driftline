@@ -16,6 +16,7 @@ final class SaleRunner {
         var trip = FishSaleTrip(config: model.config.fishSale)
         let t0 = Date()
         var lastSeen = ""
+        var savedSkips = 0
         while model.running, Date().timeIntervalSince(t0) < 600 {     // room for 10 tries (owner 2026-12-02)
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
@@ -27,7 +28,19 @@ final class SaleRunner {
                 lastSeen = seen
                 RunLog.log("sale sees: \(obs)  text: \(boxes.map(\.text).filter { $0.count > 2 }.prefix(14).joined(separator: " | "))")
             }
+            let notesBefore = trip.notes.count
             let cmd = trip.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
+            if trip.notes.count > notesBefore, let note = trip.notes.last {
+                // A fish left unsold: say why, and keep a picture of the shop to look at (owner 13:05).
+                RunLog.log("sale: \(note)")
+                if savedSkips < 3, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
+                    savedSkips += 1
+                    let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+                    let name = "sale-skipped-\(stamp).png"
+                    try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent(name))
+                    RunLog.log("sale: saved \(name)")
+                }
+            }
             if case .wait = cmd {} else { RunLog.log("sale: \(cmd)") }
             switch cmd {
             case .reset:

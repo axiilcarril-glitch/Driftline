@@ -524,3 +524,38 @@ func saleMisreadChecks(_ t: CheckRunner) {
         t.check("…and Monk Fish is tried again later", w.next(.shop(shop), nowMs: 2_400) == .click(monk.center))
     }
 }
+
+/// Owner 2026-12-02 13:05: some fish (Sunfish, Squibby, Emberfin, Stonefish) stayed unsold every trip:
+/// their tile was clicked but the left panel's name wasn't read, so Sell was never pressed and the
+/// fish was skipped. When the panel can't be read, press Sell: the confirm dialog still checks the name.
+@MainActor
+func unreadPanelChecks(_ t: CheckRunner) {
+    t.run("left panel unreadable: press Sell, the confirm checks the fish") {
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Sunfish", "Octo"]
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        let sun = TextBox(text: "Sunfish", rect: CGRect(x: 0.40, y: 0.42, width: 0.05, height: 0.02))
+        let octo = TextBox(text: "Octo", rect: CGRect(x: 0.48, y: 0.42, width: 0.03, height: 0.02))
+        let sellB = CGPoint(x: 0.27, y: 0.75)
+        let shop = SaleObservation.shop(FishShopScreen(tiles: [sun, octo], selected: nil, sellButton: sellB, close: CGPoint(x: 0.76, y: 0.28)))
+        t.check("clicks Sunfish", v.next(shop, nowMs: 0) == .click(sun.center))
+        t.check("panel not read: clicks the tile once more", v.next(shop, nowMs: 900) == .click(sun.center))
+        t.check("still not read: Sell anyway", v.next(shop, nowMs: 1_800) == .click(sellB))
+        let sell = CGPoint(x: 0.42, y: 0.59)
+        t.check("confirm names Sunfish: sold", v.next(.confirm(name: "Sunfish", sell: sell, cancel: CGPoint(x: 0.58, y: 0.59)), nowMs: 2_700) == .click(sell))
+        t.check("counted", v.sold["Sunfish"] == 1)
+
+        var w = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = w.next(shop, nowMs: 0); _ = w.next(shop, nowMs: 900); _ = w.next(shop, nowMs: 1_800)
+        let cancel = CGPoint(x: 0.58, y: 0.59)
+        t.check("confirm names another fish: Cancel", w.next(.confirm(name: "Octo", sell: sell, cancel: cancel), nowMs: 2_700) == .click(cancel))
+
+        var k = FishSaleTrip(config: cfg, builtIn: nil)
+        var named = FishShopScreen(tiles: [sun, octo], selected: "Pelican Eel", sellButton: sellB, close: nil)
+        _ = k.next(.shop(named), nowMs: 0)
+        var pressed = false
+        for i in 1...6 { if k.next(.shop(named), nowMs: i * 900) == .click(sellB) { pressed = true } }
+        t.check("panel read as another fish: never Sell", !pressed)
+        named.selected = nil
+        t.check("why a fish was skipped is kept for the log", k.notes.contains { $0.contains("Sunfish") && $0.contains("Pelican Eel") })
+    }
+}

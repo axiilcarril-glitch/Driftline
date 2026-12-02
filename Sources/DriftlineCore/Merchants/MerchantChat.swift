@@ -161,3 +161,14 @@ public enum InventoryReader {
         return CGPoint(x: title.rect.midX + title.rect.width * 3.04, y: title.rect.midY)
     }
 }
+
+/// When to read the chat for merchants during fishing (owner 2026-12-02 13:05): once each time the Fish
+/// button comes back, i.e. between two minigames, instead of every 20 s while waiting for a bite.
+public struct CatchPeekGate: Sendable {
+    private var wasAtFishButton = false
+    public init() {}
+    public mutating func shouldPeek(atFishButton: Bool) -> Bool {
+        defer { wasAtFishButton = atFishButton }
+        return atFishButton && !wasAtFishButton
+    }
+}

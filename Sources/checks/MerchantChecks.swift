@@ -142,3 +142,18 @@ func leftoverWindowChecks(_ t: CheckRunner) {
         t.check("a real cast resets the count", !v.cast() && !v.cast())
     }
 }
+
+/// Owner 2026-12-02 13:05: merchants were missed (the chat was read only while waiting for a bite,
+/// gaps of 10-15 min). Now: once each time the Fish button comes back, after a minigame.
+@MainActor
+func peekAfterCatchChecks(_ t: CheckRunner) {
+    t.run("the chat is read once each time the Fish button comes back") {
+        var g = CatchPeekGate()
+        t.check("first Fish button of the run: read", g.shouldPeek(atFishButton: true))
+        t.check("still the Fish button: not again", !g.shouldPeek(atFishButton: true))
+        t.check("waiting for a bite: no", !g.shouldPeek(atFishButton: false))
+        t.check("reeling: no", !g.shouldPeek(atFishButton: false))
+        t.check("Fish button back after the minigame: read", g.shouldPeek(atFishButton: true))
+        t.check("and only once", !g.shouldPeek(atFishButton: true))
+    }
+}
