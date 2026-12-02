@@ -9,6 +9,12 @@
   you press (W A S D, Space, arrows). While it runs, it also notices *that* you clicked or typed (not
   what), to pause and let you take over.
 
+## What the extras do (all off by default)
+- **Discord captures:** pictures of the Roblox window only (inventory and Aura Storage), scaled down,
+  kept in memory and sent only to the webhooks where you ticked Screenshots.
+- **Auto-rejoin:** quits Roblox and opens your private server link. Only roblox.com server links are
+  accepted; the link is stored in your settings file like the webhooks and never written to the logs.
+
 ## Verifying a download
 Only download Driftline from this repository's **Releases** page. Each release lists the SHA-256
 checksum of its zip; compare it with:
