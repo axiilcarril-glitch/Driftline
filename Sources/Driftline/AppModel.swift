@@ -140,8 +140,9 @@ final class AppModel {
 
     func sendTestWebhook(_ hook: WebhookConfig) {
         var h = hook
-        h.enabled = true; h.biomes = true
-        Task { lastAlertResults = await webhookSender.send(.biome(BiomeChange(from: "NORMAL", to: "TEST")), to: [h]) }
+        h.enabled = true
+        // Names what this webhook will receive; it used to always say "Biome" (owner, 2026-12-02).
+        Task { lastAlertResults = await webhookSender.send(.test(h), to: [h]) }
     }
 
     private func saveConfig() {

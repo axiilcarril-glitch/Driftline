@@ -65,3 +65,25 @@ func webhookChecks(_ t: CheckRunner) async {
         t.check("second 429 gives up", r6 == [.failed("rl2", reason: "rate limited")] && ft6.calls.count == 2, "\(r6)")
     }
 }
+
+/// Owner 2026-12-02: "Send test" always said "Biome"; it must name what the webhook is set to receive.
+@MainActor
+func webhookTestMessageChecks(_ t: CheckRunner) {
+    t.run("Send test names the webhook's own message types") {
+        var h = WebhookConfig(name: "m", url: "https://discord.com/api/webhooks/1/x", biomes: false, merchants: true, errors: false)
+        t.check("merchants only", AlertEvent.test(h).title == "Test: Merchants" && !AlertEvent.test(h).title.lowercased().contains("biome"))
+        h.screenshots = true
+        t.check("merchants + screenshots", AlertEvent.test(h).title == "Test: Merchants, Screenshots")
+        let all = WebhookConfig(name: "a", url: "u", screenshots: true)
+        t.check("everything", AlertEvent.test(all).title == "Test: Biomes, Merchants, Errors, Screenshots")
+        let none = WebhookConfig(name: "n", url: "u", biomes: false, merchants: false, errors: false)
+        t.check("nothing ticked: says so", AlertEvent.test(none).detail.contains("nothing"))
+
+        let fake = FakeTransport([])
+        let sender = WebhookSender(transport: fake, sleep: { _ in })
+        let hook = WebhookConfig(name: "e", url: "https://discord.com/api/webhooks/2/y", biomes: false, merchants: false, errors: true)
+        let r = sem { await sender.send(.test(hook), to: [hook]) }
+        let body = fake.calls.first.map { String(decoding: $0.1, as: UTF8.self) } ?? ""
+        t.check("sent, saying Errors, not Biome", r == [.sent("e")] && body.contains("Test: Errors") && !body.contains("Biome"), "\(r) \(body)")
+    }
+}

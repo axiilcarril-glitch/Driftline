@@ -81,6 +81,7 @@ public actor WebhookSender {
             case .biomes: hook.biomes
             case .merchants: hook.merchants
             case .errors: hook.errors
+            case .test: true
             }
             guard hook.enabled, wanted else { results.append(.skipped(hook.name)); continue }
             guard Self.isValid(hook.url), let url = URL(string: hook.url) else {

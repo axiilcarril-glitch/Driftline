@@ -38,6 +38,10 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
     /// Inventory and aura captures (owner, 2026-12-02). Off for webhooks made before it existed.
     public var screenshots: Bool
     public var id: String { name }
+    /// The message types ticked, in the order they're shown.
+    public var kinds: [String] {
+        [(biomes, "Biomes"), (merchants, "Merchants"), (errors, "Errors"), (screenshots, "Screenshots")].filter(\.0).map(\.1)
+    }
     public init(name: String, url: String, enabled: Bool = true, biomes: Bool = true, merchants: Bool = true, errors: Bool = true,
                 screenshots: Bool = false) {
         self.name = name; self.url = url; self.enabled = enabled
