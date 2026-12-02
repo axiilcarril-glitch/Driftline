@@ -176,7 +176,8 @@ public struct FishSaleTrip: Sendable {
 
     public static let legMs = 1000
     public static let legsPerTry = 14
-    public static let tries = 3
+    /// Owner 2026-12-02: at least 10 tries before giving up (3 was too few).
+    public static let tries = 10
 
     private let config: FishSaleConfig
     private var phase = Phase.start
@@ -252,8 +253,8 @@ public struct FishSaleTrip: Sendable {
             return .wait(300)
 
         case .spawning:
-            // A recorded route is used for the first two tries, then the search walk.
-            if route != nil, tryNumber <= 2 { phase = .afterRoute(checks: -2) } else { phase = .walking(legs: 0) }
+            // The route on most tries; every third one a search walk, in case the route keeps missing.
+            if route != nil, tryNumber % 3 != 0 { phase = .afterRoute(checks: -2) } else { phase = .walking(legs: 0) }
             return .wait(3_000)
 
         case .afterRoute(let checks):
@@ -273,7 +274,7 @@ public struct FishSaleTrip: Sendable {
             if legs < Self.legsPerTry {
                 phase = .walking(legs: legs + 1)
                 // Try 1 straight ahead (owner's recording), then slightly left, then slightly right.
-                let turn: GameKey? = legs == 0 ? [nil, GameKey.left, GameKey.right][min(tryNumber - 1, 2)] : nil
+                let turn: GameKey? = legs == 0 ? [nil, GameKey.left, GameKey.right][(tryNumber - 1) % 3] : nil
                 return .walk(ms: Self.legMs, turn: turn, turnMs: 120)
             }
             guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }

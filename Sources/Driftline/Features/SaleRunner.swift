@@ -16,7 +16,7 @@ final class SaleRunner {
         var trip = FishSaleTrip(config: model.config.fishSale)
         let t0 = Date()
         var lastSeen = ""
-        while model.running, Date().timeIntervalSince(t0) < 300 {
+        while model.running, Date().timeIntervalSince(t0) < 600 {     // room for 10 tries (owner 2026-12-02)
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
             let boxes = try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))

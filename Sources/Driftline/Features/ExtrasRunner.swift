@@ -82,6 +82,14 @@ final class ExtrasRunner {
         let (img, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
         let inv = try await Task.detached(priority: .userInitiated) { try PotionInventoryReader.read(img) }.value
         if inv.isOpen, !inv.itemsActive, let tab = inv.itemsTab { try await click(tab, wait: 900) }
+        // Empty the search bar first: a word left by the potions ("controller") hid everything else
+        // (owner 2026-12-02).
+        if inv.isOpen, let search = inv.search {
+            try await click(search, wait: 250)
+            for _ in 0..<25 { try await InputPoster.shared.press(.delete, holdMs: 25) }
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+            try await Task.sleep(for: .milliseconds(900))
+        }
         if inv.isOpen, let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.jpeg(image) {
             files.append(("inventory.jpg", d))
         }

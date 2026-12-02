@@ -131,14 +131,16 @@ func routeChecks(_ t: CheckRunner) {
         var m = FishSaleTrip(config: cfg)
         var cmds: [SaleCommand] = []
         var now = 0
-        while cmds.count < 80 {
+        while cmds.count < 2_000 {
             let c = m.next(.nothing, nowMs: now); now += 600
             cmds.append(c)
             if case .giveUp = c { break }
         }
         let routes = cmds.filter { $0 == .followRoute }.count
         let walks = cmds.filter { if case .walk = $0 { true } else { false } }.count
-        t.check("route tried twice, then a search, then give up", routes == 2 && walks > 0 && { if case .giveUp = cmds.last! { true } else { false } }(),
+        // Owner 2026-12-02: 10 tries before giving up (it stopped after 3); every third one is a search walk.
+        let gaveUp = cmds.last.map { if case .giveUp(let r) = $0 { r.contains("10 tries") } else { false } } ?? false
+        t.check("10 tries: the route 7 times, a search walk 3 times, then give up", routes == 7 && walks > 0 && gaveUp,
                 "routes \(routes) walks \(walks) last \(cmds.last!)")
     }
 }
