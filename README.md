@@ -1,5 +1,7 @@
 # Driftline
 
+<img src="docs/logo/driftline-logo-1024.png" alt="Driftline logo" width="128">
+
 A macOS helper for the Roblox game **Sol's RNG**: AFK fishing, merchants, selling fish, biome
 potions and alerts. Built to never freeze, never close your game, and never sell or use anything you
 didn't choose.
@@ -76,8 +78,8 @@ minutes (never more often than the game allows), only while none of the ticked b
 ## Extras
 
 - **Discord captures:** every 30 min / 1 h / 2 h / 4 h, a picture of your inventory (Items) and of your
-  Aura Storage, posted to the webhooks with **Screenshots** ticked. New to webhooks? See
-  [docs/discord-webhooks-fr.md](docs/discord-webhooks-fr.md) (in French).
+  Aura Storage, posted to the webhooks with **Screenshots** ticked. New to webhooks? Follow
+  [the step-by-step guide](docs/discord-webhooks.md).
 - **Aura auto-lock:** pick a rarity (from 1 in 10,000 to 1 in 1,000,000,000); every 30 minutes Driftline
   presses **Lock** on the unlocked auras at least that rare. It never presses Remove or Unlock.
 - **Auto-rejoin:** paste your private server link; every day right after the game's day change

@@ -14,7 +14,6 @@ On crée **un salon par type de message**, puis un webhook dans chacun :
 
 | Salon | Ce que Driftline y envoie | Cases à cocher dans Driftline |
 |---|---|---|
-| `#biomes` | Les biomes qui commencent (Glitched, Dreamspace…) | **Biomes** |
 | `#marchands` | Mari, Jester, Rin… qui arrivent, et ce qui a été acheté ou vendu | **Merchants** |
 | `#captures` | Une photo de l'inventaire et des auras, de temps en temps | **Screenshots** |
 | `#erreurs` | Quand la macro s'arrête ou a un problème | **Errors** |
@@ -26,12 +25,12 @@ Tu peux aussi tout mettre dans un seul salon : un seul webhook avec toutes les c
 Sur ton serveur **solsrng/driftline** :
 
 1. Clique sur le **+** à côté de « Salons textuels ».
-2. Choisis **Textuel**, tape le nom (`biomes`), puis **Créer le salon**.
-3. Recommence pour `marchands`, `captures` et `erreurs`.
+2. Choisis **Textuel**, tape le nom (`marchands`), puis **Créer le salon**.
+3. Recommence pour `captures` et `erreurs`.
 
 ## Étape 2 : créer un webhook dans un salon
 
-Pour le salon `#biomes` :
+Pour le salon `#marchands` :
 
 1. Passe la souris sur le salon et clique sur la **roue dentée** (« Modifier le salon »).
 2. Va dans **Intégrations**.
@@ -43,13 +42,13 @@ Pour le salon `#biomes` :
 ## Étape 3 : le coller dans Driftline
 
 1. Ouvre Driftline, onglet **Settings**, partie **Discord webhooks**.
-2. Dans **Name**, écris le nom du salon (`biomes`).
+2. Dans **Name**, écris le nom du salon (`marchands`).
 3. Clique dans **Paste webhook URL** et colle avec **Cmd + V**.
 4. Clique sur **Add**.
-5. Sous le webhook ajouté, laisse cochée seulement la bonne case : pour `biomes`, uniquement **Biomes**.
+5. Sous le webhook ajouté, laisse cochée seulement la bonne case : pour `marchands`, uniquement **Merchants**. Décoche **Biomes** (les messages de biomes arriveront dans une prochaine version du guide).
 6. Clique sur **Send test**. Un message « test » doit apparaître dans le salon sur Discord. Si oui, c'est bon ✅.
 
-Recommence les étapes 2 et 3 pour `marchands`, `captures` et `erreurs`, en cochant à chaque fois la case du tableau.
+Recommence les étapes 2 et 3 pour `captures` et `erreurs`, en cochant à chaque fois la case du tableau.
 
 ## Si ça ne marche pas
 

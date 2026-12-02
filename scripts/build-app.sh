@@ -44,6 +44,7 @@ lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Driftline"
 BUILD="$(date +%Y%m%d.%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo local)"
 sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+[ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # the app icon (logo)
 
 # Finder info / resource forks break strict signature checks (and updates): strip them first.
 xattr -cr "$APP"
