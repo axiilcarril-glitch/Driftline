@@ -258,6 +258,15 @@ final class MerchantRunner {
     /// Owner's recipe: reset, straight 2 s, turn, straight + jump in 1 s legs, check for the Fish panel.
     func returnToFishing(model: AppModel, isAtSpot: () async throws -> Bool) async throws -> Bool {
         var budget = ResetBudget(ResetBudgetConfig(maxResets: model.config.merchants.returnResets, windowSeconds: 3600))
+        // The panel must still be there a moment later: the character can slide past the spot after
+        // the key is released (owner 2026-12-02 11:27: found, then lost 2 s later and the run ended).
+        func settled() async throws -> Bool {
+            guard try await isAtSpot() else { return false }
+            try await Task.sleep(for: .milliseconds(1200))
+            if try await isAtSpot() { return true }
+            RunLog.log("return: the Fishing panel showed, then went away: keep looking")
+            return false
+        }
         for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets).enumerated() {
             guard model.running, budget.request() else { break }
             model.phase = "Walking back to fishing (try \(n + 1))"
@@ -266,7 +275,7 @@ final class MerchantRunner {
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
             try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
-            if try await isAtSpot() { RunLog.log("return: Fishing panel found"); return true }
+            if try await settled() { RunLog.log("return: Fishing panel found"); return true }
             try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)
             let t0 = Date()
             while Date().timeIntervalSince(t0) * 1000 < Double(SearchWalk.attemptMs) {
@@ -275,7 +284,7 @@ final class MerchantRunner {
                 try await InputPoster.shared.press(.space, holdMs: 80)
                 try await Task.sleep(for: .milliseconds(SearchWalk.legMs - 80))
                 InputPoster.shared.up(.w)
-                if try await isAtSpot() { RunLog.log("return: Fishing panel found"); return true }
+                if try await settled() { RunLog.log("return: Fishing panel found"); return true }
             }
         }
         return false

@@ -42,6 +42,7 @@ final class FishingRunner {
         var captures = IntervalTimer(), auraLock = IntervalTimer()
         var castWatch = CastWatch()
         var auraFeed = IntervalTimer()
+        var lostPanel = 0
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -226,13 +227,26 @@ final class FishingRunner {
                     if case .waiting = obs.screen { model.phase = "Waiting for a bite" }
                     try await Task.sleep(for: .milliseconds(ms))
                 case .caught(let item):
+                    lostPanel = 0
                     model.catches += 1
                     model.lastCatch = item
                     model.phase = "Caught \(item)"
                     lastProgress = Date()
                     try await Task.sleep(for: .milliseconds(800))
                 case .needNavigation:
-                    model.stop(reason: "Lost the fishing panel. Walk back to the spot and press Start"); return
+                    // Walk back instead of stopping (owner 2026-12-02 11:27): at most 3 times between two catches.
+                    lostPanel += 1
+                    guard lostPanel <= 3 else {
+                        model.stop(reason: "Lost the fishing panel 3 times without a catch. Walk back to the spot and press Start"); return
+                    }
+                    RunLog.log("fishing: lost the Fishing panel, walking back (\(lostPanel)/3)")
+                    model.phase = "Lost the fishing spot: walking back"
+                    let back = try await merchants.returnToFishing(model: model) { [unowned self] in
+                        try await self.observe(withText: true).screen.isFishingPanel
+                    }
+                    guard back else { model.stop(reason: "Lost the fishing panel and couldn't find the spot again"); return }
+                    fishing = FishingLoop(bitePoint: Self.reelClickPoint)
+                    lastProgress = Date()
                 case .recover(let why):
                     model.stop(reason: why); return
                 }
