@@ -157,3 +157,62 @@ func peekAfterCatchChecks(_ t: CheckRunner) {
         t.check("and only once", !g.shouldPeek(atFishButton: true))
     }
 }
+
+/// Owner 2026-12-02 12:29: an old "Mari has arrived" was taken for a new one (OCR read "[Merchantj:" the
+/// second time, so the line wasn't recognised) and Driftline left fishing for nothing.
+@MainActor
+func oldAnnouncementChecks(_ t: CheckRunner) {
+    t.run("an old announcement misread differently isn't a new merchant") {
+        let mari = "[Merchant]: Mari has arrived on the island..."
+        var w = MerchantWatch()
+        _ = w.newArrivals(in: ["[Tip]: Craft better gear", mari, "[Tip]: Merchants appear periodically"], at: 0)
+        t.check("bracket misread: not new", w.newArrivals(in: ["[Merchantj: Mari has arrived on the island...",
+                                                              "[Tip]: Merchants appear periodically", "[Snowy]: White snow"], at: 10).isEmpty)
+        var v = MerchantWatch()
+        _ = v.newArrivals(in: ["[Tip]: Craft better gear", mari, "[Tip]: Merchants appear periodically"], at: 0)
+        t.check("nothing else recognised, same Mari line: not new",
+                v.newArrivals(in: ["lerchant]: Mari has arrived on the islond...", "[Rainy]: Strong winds", "[Tip]: Thank you"], at: 10).isEmpty)
+        var g = MerchantWatch()
+        _ = g.newArrivals(in: ["[Tip]: Craft better gear", "[Tip]: Merchants appear periodically"], at: 0)
+        t.check("a real new arrival still seen", g.newArrivals(in: ["[Tip]: Craft better gear", "[Tip]: Merchants appear periodically", mari], at: 10) == [.mari])
+        var h = MerchantWatch()
+        _ = h.newArrivals(in: ["[Tip]: one", mari, "[Tip]: two"], at: 0)
+        t.check("a second Mari line below the first: new",
+                h.newArrivals(in: [mari, "[Tip]: two", "[Snowy]: snow", mari], at: 2_000) == [.mari])
+    }
+}
+
+/// Owner 2026-12-02 12:29: no teleporter in the inventory, the visit waited 2 minutes.
+@MainActor
+func noTeleporterChecks(_ t: CheckRunner) {
+    t.run("searched the inventory, no teleporter: give up quickly") {
+        var v = MerchantVisit(wishlist: [], bought: [:], minCoins: 0)
+        t.check("opens the inventory", v.next(.nothing, nowMs: 0) == .openInventory)
+        let search = CGPoint(x: 0.4, y: 0.37)
+        let inv = VisitObservation.inventory(itemsTab: nil, searchField: search, teleporter: nil, useButton: nil, itemsActive: true)
+        t.check("clicks search", v.next(inv, nowMs: 1_000) == .click(search))
+        t.check("types", v.next(inv, nowMs: 2_000) == .type([.m, .e, .r]))
+        t.check("waits a little", v.next(inv, nowMs: 5_000) == .wait(300))
+        t.check("nothing found after a while: no merchant", v.next(inv, nowMs: 13_000) == .noMerchant)
+    }
+}
+
+/// Owner 2026-12-02: walking back to the spot took up to 10 tries (37 s each). The way that worked last
+/// time is tried first, and remembered.
+@MainActor
+func learnedReturnChecks(_ t: CheckRunner) {
+    t.run("walk back: the way that worked last time first") {
+        let plain = SearchWalk.attempts(count: 5)
+        let won = SearchAttempt(turnKey: .left, turnMs: 700)
+        let a = SearchWalk.attempts(count: 5, first: won)
+        t.check("it goes first", a.first == won)
+        t.check("not tried twice, same count", a.count == 5 && a.filter { $0 == won }.count == 1)
+        t.check("no hint: unchanged", SearchWalk.attempts(count: 5, first: nil) == plain)
+        var cfg = MerchantConfig()
+        t.check("nothing remembered at first", cfg.returnHint == nil)
+        cfg.returnHint = won
+        t.check("remembered", cfg.returnHint == won)
+        let back = try? JSONDecoder().decode(MerchantConfig.self, from: JSONEncoder().encode(cfg))
+        t.check("kept across restarts", back?.returnHint == won)
+    }
+}

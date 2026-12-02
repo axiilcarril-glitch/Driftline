@@ -263,6 +263,10 @@ final class MerchantRunner {
         var budget = ResetBudget(ResetBudgetConfig(maxResets: model.config.merchants.returnResets, windowSeconds: 3600))
         // The panel must still be there a moment later: the character can slide past the spot after
         // the key is released (owner 2026-12-02 11:27: found, then lost 2 s later and the run ended).
+        func found(_ a: SearchAttempt) {
+            RunLog.log("return: Fishing panel found (turn \(a.turnKey) \(a.turnMs) ms, tried first next time)")
+            model.config.merchants.returnHint = a
+        }
         func settled() async throws -> Bool {
             guard try await isAtSpot() else { return false }
             try await Task.sleep(for: .milliseconds(1200))
@@ -270,15 +274,19 @@ final class MerchantRunner {
             RunLog.log("return: the Fishing panel showed, then went away: keep looking")
             return false
         }
-        for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets).enumerated() {
+        // The way that worked last time first; the camera turned to the red portal first, so the same
+        // turn means the same direction every time (owner 2026-12-02: up to 10 tries of 37 s).
+        let hint = model.config.merchants.returnHint
+        for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets, first: hint).enumerated() {
             guard model.running, budget.request() else { break }
             model.phase = "Walking back to fishing (try \(n + 1))"
             RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")
             try await UserActivity.yield(to: model)
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
+            if !(try await RouteRecording.alignToPortal()) { RunLog.log("return: red portal not found, walking from the spawn view") }
             try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
-            if try await settled() { RunLog.log("return: Fishing panel found"); return true }
+            if try await settled() { found(a); return true }
             try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)
             let t0 = Date()
             while Date().timeIntervalSince(t0) * 1000 < Double(SearchWalk.attemptMs) {
@@ -287,7 +295,7 @@ final class MerchantRunner {
                 try await InputPoster.shared.press(.space, holdMs: 80)
                 try await Task.sleep(for: .milliseconds(SearchWalk.legMs - 80))
                 InputPoster.shared.up(.w)
-                if try await settled() { RunLog.log("return: Fishing panel found"); return true }
+                if try await settled() { found(a); return true }
             }
         }
         return false

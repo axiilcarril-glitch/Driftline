@@ -33,11 +33,13 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
     public var returnResets = 20
     /// Send a picture of the merchant's shop to the Merchants webhooks (owner 2026-12-02).
     public var shopScreenshots = false
+    /// The way back to the spot that worked last time, tried first (owner 2026-12-02).
+    public var returnHint: SearchAttempt?
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots
+        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots, returnHint
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -52,6 +54,7 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         minDarkPoints = c.lenient(.minDarkPoints, d.minDarkPoints)
         returnResets = c.lenient(.returnResets, d.returnResets)
         shopScreenshots = c.lenient(.shopScreenshots, d.shopScreenshots)
+        returnHint = (try? c.decodeIfPresent(SearchAttempt.self, forKey: .returnHint)) ?? nil
     }
 }
 

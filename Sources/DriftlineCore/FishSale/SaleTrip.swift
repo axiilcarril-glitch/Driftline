@@ -336,11 +336,8 @@ public struct FishSaleTrip: Sendable {
     private mutating func shopping(_ shop: FishShopScreen, nowMs: Int) -> SaleCommand {
         if case .closing = phase { return .finished(summary) }
         phase = .shopping
-        // Everything set to sell: one click on Sell All (owner 18:32).
-        if config.sellsEverything, !usedSellAll, let all = shop.sellAllButton {
-            usedSellAll = true; confirmingAll = true; sellAllAt = nowMs
-            return .click(all)
-        }
+        // No Sell All (owner 2026-12-02): it never emptied the shop, and its confirm names no fish.
+        // Always one by one, each fish checked.
         // Waiting for Sell All's confirm; none within 3 s: it did nothing, sell one by one (owner 23:03).
         if confirmingAll {
             if nowMs - sellAllAt < 3_000 { return .wait(400) }

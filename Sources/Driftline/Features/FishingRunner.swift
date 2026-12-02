@@ -180,6 +180,7 @@ final class FishingRunner {
                         case .noMerchant:
                             // Nobody there: we haven't moved, so just fish again (walk back only if needed).
                             RunLog.log("visit: no merchant there, back to fishing")
+                            try await merchants.clearLeftovers()     // the inventory may still be open
                             if try await !isAtSpot() { back = try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) }
                         }
                         guard back else { model.stop(reason: "Couldn't find the fishing spot again after the merchant"); return }
@@ -427,6 +428,9 @@ final class FishingRunner {
                             RunLog.log("visit: \(summary)")
                             model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
                             try await merchants.clearLeftovers()
+                        } else {
+                            RunLog.log("visit: no merchant there")
+                            try await merchants.clearLeftovers()     // the inventory may still be open
                         }
                     }
                 }

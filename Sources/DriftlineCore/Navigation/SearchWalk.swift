@@ -1,8 +1,9 @@
 /// One way back to the fishing spot after a reset (owner's recipe): straight 2 s, turn the camera
 /// to one side, then straight while jumping in 1 s legs, checking for the Fish panel after each.
-public struct SearchAttempt: Equatable, Sendable {
+public struct SearchAttempt: Equatable, Codable, Sendable {
     public let turnKey: GameKey
     public let turnMs: Int
+    public init(turnKey: GameKey, turnMs: Int) { self.turnKey = turnKey; self.turnMs = turnMs }
 }
 
 public enum SearchWalk {
@@ -17,5 +18,12 @@ public enum SearchWalk {
             SearchAttempt(turnKey: i % 2 == 0 ? .right : .left,
                           turnMs: min(1500, amounts[(i / 2) % amounts.count] + (i / 20) * 7))
         }
+    }
+
+    /// The same, with the way that worked last time first (owner 2026-12-02: up to 10 tries of 37 s).
+    public static func attempts(count: Int, first: SearchAttempt?) -> [SearchAttempt] {
+        let plain = attempts(count: count)
+        guard let first, count > 0 else { return plain }
+        return Array(([first] + plain.filter { $0 != first }).prefix(count))
     }
 }

@@ -93,6 +93,9 @@ public struct MerchantVisit: Sendable {
             if !itemsActive, let tab { return .click(tab) }
             if !searchClicked, let search { phase = .inventory(searchClicked: true, typed: false, since: since); return .click(search) }
             if searchClicked && !typed { phase = .inventory(searchClicked: true, typed: true, since: since); return .type([.m, .e, .r]) }
+            // Searched, and no teleporter shows: the merchant isn't around (or it's used up). Don't wait
+            // the whole visit out (owner 12:29: 2 minutes on an open inventory).
+            if typed, nowMs - since > 12_000 { return .noMerchant }
             return .wait(300)
 
         case .teleporting:

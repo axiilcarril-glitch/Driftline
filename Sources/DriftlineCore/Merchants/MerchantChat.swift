@@ -56,6 +56,14 @@ public struct MerchantWatch: Sendable {
     /// The chat as read last time (letters only), to know where new messages begin.
     private var previous: [String] = []
     private var hasStart = false
+    /// How many times each merchant was announced in the chat as read last time.
+    private var previousCounts: [Merchant: Int] = [:]
+
+    static func counts(_ lines: [String]) -> [Merchant: Int] {
+        var c: [Merchant: Int] = [:]
+        for l in lines { for m in MerchantChat.arrivals(in: [l]) { c[m, default: 0] += 1 } }
+        return c
+    }
     public init(suppressSeconds: Double = 900) { self.suppressSeconds = suppressSeconds }
 
     public func isCoolingDown(at t: Double) -> Bool { pauseFrom.map { t - $0 < suppressSeconds } ?? false }
@@ -63,7 +71,12 @@ public struct MerchantWatch: Sendable {
     /// The merchant's own timer: the next one can't come before 15 min after this one leaves.
     public mutating func merchantLeaves(inSeconds s: Int, at t: Double) { pauseFrom = t + Double(s) }
 
-    static func key(_ line: String) -> String { line.lowercased().filter { $0.isLetter } }
+    /// The tag before ":" ("[Merchant]") is misread now and then ("[Merchantj", "lerchant]", owner 12:29):
+    /// compare what follows it, with "o" and "a" folded like the rest of the chat.
+    static func key(_ line: String) -> String {
+        let body = line.firstIndex(of: ":").map { String(line[line.index(after: $0)...]) } ?? line
+        return body.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter }
+    }
     static func isAnnouncement(_ line: String) -> Bool { !MerchantChat.arrivals(in: [line]).isEmpty }
 
     /// Where the new messages start in `keys`: right after the end of what was read last time.
@@ -95,9 +108,18 @@ public struct MerchantWatch: Sendable {
             hasStart = true
             fresh = lines.last.map { Self.isAnnouncement($0) ? [$0] : [] } ?? []
         } else {
-            fresh = Array(lines[Self.newStart(keys, previous: previous)...]).filter(Self.isAnnouncement)
+            let start = Self.newStart(keys, previous: previous)
+            var f = Array(lines[start...]).filter(Self.isAnnouncement)
+            if start == 0, !previous.isEmpty {
+                // Nothing from last time recognised (misread, or the chat moved a lot): a merchant is new
+                // only if it's announced more times than last time (owner 12:29: an old Mari line, re-read).
+                let now = Self.counts(lines)
+                f = f.filter { line in MerchantChat.arrivals(in: [line]).contains { (now[$0] ?? 0) > (previousCounts[$0] ?? 0) } }
+            }
+            fresh = f
         }
         previous = keys
+        previousCounts = Self.counts(lines)
         let found = MerchantChat.arrivals(in: fresh)
         // Mari and Jester share the merchant timer; Rin (announced only) doesn't pause the watch.
         if found.contains(where: { $0 != .rin }) { pauseFrom = t }
@@ -105,7 +127,7 @@ public struct MerchantWatch: Sendable {
     }
 
     /// The visit happened: after the pause, take a fresh starting point (same text will mean a new merchant).
-    public mutating func visitDone() { hasStart = false; previous = [] }
+    public mutating func visitDone() { hasStart = false; previous = []; previousCounts = [:] }
 
     /// Teleported but no merchant there: no pause; the lines already read stay behind the starting point.
     public mutating func noMerchant() { pauseFrom = nil }

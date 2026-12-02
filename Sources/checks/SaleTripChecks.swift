@@ -326,8 +326,10 @@ func sellAllChecks(_ t: CheckRunner) {
         t.check("everything ticked = sell all", all.sellsEverything && !FishSaleConfig().sellsEverything)
         var a = FishSaleTrip(config: all, builtIn: nil)
         var withAll = shop; withAll.sellAllButton = CGPoint(x: 0.35, y: 0.75)
-        t.check("everything ticked: Sell All", a.next(.shop(withAll), nowMs: 0) == .click(CGPoint(x: 0.35, y: 0.75)))
-        t.check("its confirm: Sell", a.next(.confirm(name: "", sell: CGPoint(x: 0.42, y: 0.59), cancel: CGPoint(x: 0.58, y: 0.59)), nowMs: 800) == .click(CGPoint(x: 0.42, y: 0.59)))
+        // Owner 2026-12-02: Sell All never emptied the shop (no confirm, or a confirm and nothing sold):
+        // one by one, each fish checked, even with everything ticked.
+        t.check("everything ticked: one by one, never Sell All", a.next(.shop(withAll), nowMs: 0) == .click(tile.center))
+        t.check("a confirm naming no fish is never accepted", a.next(.confirm(name: "", sell: CGPoint(x: 0.42, y: 0.59), cancel: CGPoint(x: 0.58, y: 0.59)), nowMs: 800) == .click(CGPoint(x: 0.58, y: 0.59)))
         var notAll = FishSaleTrip(config: cfg, builtIn: nil)
         t.check("not everything ticked: never Sell All", notAll.next(.shop(withAll), nowMs: 0) == .click(tile.center))
     }
@@ -401,16 +403,13 @@ func sellAllNoConfirmChecks(_ t: CheckRunner) {
             .shop(FishShopScreen(tiles: tiles, selected: sel, sellButton: sellB, close: CGPoint(x: 0.76, y: 0.29), sellAllButton: allB))
         }
         var v = FishSaleTrip(config: all, builtIn: nil)
-        t.check("Sell All first", v.next(shop([sun, marlin]), nowMs: 0) == .click(allB))
-        t.check("no confirm yet: wait for it, don't click a fish", v.next(shop([sun, marlin]), nowMs: 900) == .wait(400))
-        t.check("still none after 3 s: sell one by one", v.next(shop([sun, marlin]), nowMs: 3_200) == .click(sun.center))
+        t.check("one by one from the start", v.next(shop([sun, marlin]), nowMs: 0) == .click(sun.center))
         t.check("Sunfish selected: Sell", v.next(shop([sun, marlin], "Sunfish"), nowMs: 4_000) == .click(sellB))
         t.check("its confirm: Sell", v.next(.confirm(name: "Sunfish", sell: okB, cancel: nil), nowMs: 4_800) == .click(okB))
         t.check("Sunfish gone: next fish, not the end", v.next(shop([marlin]), nowMs: 5_600) == .click(marlin.center))
 
-        var ok = FishSaleTrip(config: all, builtIn: nil)
-        _ = ok.next(shop([sun, marlin]), nowMs: 0)
-        t.check("Sell All's confirm in time: Sell", ok.next(.confirm(name: "", sell: okB, cancel: nil), nowMs: 900) == .click(okB))
+        t.check("nothing counted as 'everything'", v.sold["everything (Sell All)"] == nil && v.sold["Sunfish"] == 1)
+        _ = okB
 
         var cfg = FishSaleConfig(); cfg.sellFish = ["Sunfish", "Marlin"]
         var p = FishSaleTrip(config: cfg, builtIn: nil)
