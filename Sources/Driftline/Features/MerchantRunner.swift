@@ -244,16 +244,36 @@ final class MerchantRunner {
     /// Reset (Esc, R), then click "Respawn" on the game's "Are you sure you want to respawn your
     /// character?" prompt (owner's recording 2026-12-01 12:10).
     func respawn() async throws {
-        try await InputPoster.shared.runReset()
-        for _ in 0..<6 {
-            try await Task.sleep(for: .milliseconds(500))
-            if case .respawnPrompt(let p) = SaleScreenReader.read(try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))) {
-                RunLog.log("respawn: click Respawn")
-                try await InputPoster.shared.click(atNormalized: p)
-                return
+        // Escape opens Roblox's menu and R asks to respawn. When the R is missed the menu stays open and
+        // every key meant for the game presses its buttons (owner 13:48: Space on "Unmute All"): close it
+        // and try again; never walk away with the menu open.
+        // Only a menu found open is retried: with no prompt and no menu, the reset may have gone through.
+        for attempt in 1...3 {
+            try await InputPoster.shared.runReset()
+            var menuClosed = false
+            for _ in 0..<6 {
+                try await Task.sleep(for: .milliseconds(500))
+                let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                if case .respawnPrompt(let p) = SaleScreenReader.read(boxes) {
+                    RunLog.log("respawn: click Respawn")
+                    try await InputPoster.shared.click(atNormalized: p)
+                    return
+                }
+                if RobloxMenu.isOpen(boxes) {
+                    RunLog.log("respawn: the Roblox menu is open without the respawn question, close it (try \(attempt))")
+                    try await InputPoster.shared.press(.escape, holdMs: 60)
+                    try await Task.sleep(for: .milliseconds(800))
+                    menuClosed = true
+                    break
+                }
             }
+            if !menuClosed { break }
         }
         RunLog.log("respawn: no prompt seen")
+        if RobloxMenu.isOpen(try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))) {
+            try await InputPoster.shared.press(.escape, holdMs: 60)
+            RunLog.log("respawn: closed the Roblox menu")
+        }
     }
 
     // MARK: Back to fishing

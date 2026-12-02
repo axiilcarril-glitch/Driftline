@@ -19,7 +19,7 @@ public struct ResetStep: Equatable, Sendable {
 /// Roblox character reset: Esc opens the menu, R is its "Respawn" shortcut. (Enter would open the chat.)
 public enum ResetSequence {
     public static let steps: [ResetStep] = [
-        ResetStep(key: .escape, holdMs: 60, gapMs: 250),
+        ResetStep(key: .escape, holdMs: 60, gapMs: 600),   // the menu takes a moment to open (owner 13:48)
         ResetStep(key: .r, holdMs: 60, gapMs: 250),
     ]
 }
