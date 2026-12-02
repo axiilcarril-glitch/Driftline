@@ -10,7 +10,7 @@ struct FishingView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle("Fishing", isOn: $model.config.fishingEnabled).font(.headline).disabled(model.running)
                     Text(model.config.fishingEnabled
-                         ? "On: Start fishes at your spot, and walks back to it after a merchant or a sale."
+                         ? "On: Start walks to the fishing spot by itself and fishes there, and walks back to it after a merchant or a sale."
                          : "Off: Start only watches the chat for merchants and visits them (Merchants tab). No fishing spot needed.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -45,9 +45,9 @@ struct FishingView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Label("How to fish", systemImage: "info.circle").font(.headline)
-                    Text("1. In Roblox, walk to a fishing spot until the Fishing panel with the Fish button shows.")
+                    Text("1. Open Roblox and join the game. You can be anywhere: Driftline resets you and walks to the fishing spot by itself.")
                     Text("2. Press Start (F1) and leave the keyboard alone. Driftline casts, hooks, plays the minigame, closes the result and repeats.")
-                    Text("3. If the fishing panel disappears, Driftline stops and alerts you instead of wandering off.")
+                    Text("3. If the fishing panel disappears, Driftline walks back to the spot; if it can't get there, it stops and alerts you.")
                 }
                 .font(.callout)
                 .glassCard()

@@ -61,3 +61,17 @@ func spotRouteChecks(_ t: CheckRunner) {
         t.check("side steps after a miss", !SpotSearch.sideSteps.isEmpty && SpotSearch.sideSteps.allSatisfy { [.w, .a, .s, .d].contains($0.key) && $0.ms <= 600 })
     }
 }
+
+/// Owner 2026-12-02 23:05: the owner's route to the fishing spot ships with the app; everyone follows it.
+@MainActor
+func shippedSpotRouteChecks(_ t: CheckRunner) {
+    t.run("the owner's fishing-spot route ships with the app") {
+        guard let r = SpotRoute.builtIn else { t.check("a built-in route exists", false); return }
+        t.check("movement keys only", r.steps.allSatisfy { RouteRecorder.allowed.contains($0.key) })
+        let held = r.steps.reduce(into: [GameKey: Int]()) { $0[$1.key, default: 0] += $1.down ? 1 : -1 }
+        t.check("every key pressed is released", held.values.allSatisfy { $0 == 0 })
+        t.check("in time order, within its length", zip(r.steps, r.steps.dropFirst()).allSatisfy { $0.atMs <= $1.atMs }
+                && (r.steps.last?.atMs ?? 0) <= r.durationMs)
+        t.check("a new user (no own route) follows it", MerchantConfig().effectiveSpotRoute() == r)
+    }
+}

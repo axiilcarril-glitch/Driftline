@@ -43,13 +43,13 @@ itself. Your settings and permissions are kept. An update signed by anyone else 
 
 ## Fishing
 
-1. In Roblox (windowed or fullscreen), walk to a fishing spot until the **Fishing** panel with the
-   **Fish** button shows.
+1. Open Roblox (windowed or fullscreen) and join the game. You can be anywhere: Driftline resets
+   your character and walks to the fishing spot by itself (the same route for everyone).
 2. Press **Start** (F1) and leave the keyboard and mouse buttons alone. Driftline casts, hooks,
    plays the reel minigame, closes the result window ("Fish Caught" or "Fishing Failed") and
    starts again.
-3. Clicking or typing pauses it; **F2** stops it. If the fishing panel disappears (you moved,
-   disconnected, a game event), Driftline stops and alerts you instead of wandering off.
+3. Clicking or typing pauses it; **F2** stops it. If the fishing panel disappears (you moved, a game
+   event), Driftline walks back to the spot; if it can't get there, it stops and alerts you.
 
 ## Merchants
 
