@@ -21,7 +21,7 @@ struct SettingsView: View {
                 ForEach($model.config.webhooks) { $hook in
                     VStack(alignment: .leading) {
                         HStack {
-                            Toggle(hook.name, isOn: $hook.enabled).bold()
+                            Toggle(hook.name, isOn: $hook.enabled).bold().toggleStyle(.checkbox)
                             Spacer()
                             Button("Send test") { model.sendTestWebhook(hook) }
                             Button(role: .destructive) {
@@ -32,13 +32,17 @@ struct SettingsView: View {
                             } label: { Image(systemName: "trash") }
                         }
                         SecureField("Webhook URL (kept private)", text: $hook.url).textFieldStyle(.roundedBorder)
-                        HStack {
+                        // Box first, then its name, with room before the next one: the box used to sit
+                        // right after its name and look like it belonged to the next (owner 2026-12-02).
+                        HStack(spacing: 18) {
                             Toggle("Biomes", isOn: $hook.biomes)
                             Toggle("Merchants", isOn: $hook.merchants)
                             Toggle("Errors", isOn: $hook.errors)
                             Toggle("Screenshots", isOn: $hook.screenshots)
                             Toggle("Auras", isOn: $hook.auras)
                         }
+                        .toggleStyle(.checkbox)
+                        .fixedSize()
                         if let r = model.lastAlertResults.first(where: { resultName($0) == hook.name }) {
                             Text(describe(r)).font(.caption).foregroundStyle(isSent(r) ? .green : .red)
                         }
