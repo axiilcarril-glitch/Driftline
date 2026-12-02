@@ -222,7 +222,10 @@ public struct FishSaleTrip: Sendable {
     private static func key(_ name: String) -> String { FishSaleConfig.parse(name).map { "\($0.mutation?.rawValue ?? "")|\($0.fish.name)" } ?? name }
 
     /// Side steps after the route, each followed by a look: left, right, back to the middle, back, then the same.
-    static let lookAround: [(key: GameKey, ms: Int)] = [(.a, 300), (.d, 600), (.a, 300), (.s, 600), (.a, 300), (.d, 600)]
+    /// Then the camera tilted up, more up, down past the start, and back (Page Up / Page Down): the
+    /// player often aims it high over the head, which keeps Flarg's "Talk" out of view (owner 2026-12-02 22:10).
+    static let lookAround: [(key: GameKey, ms: Int)] = [(.a, 300), (.d, 600), (.a, 300), (.s, 600), (.a, 300), (.d, 600),
+                                                       (.pageUp, 250), (.pageUp, 250), (.pageDown, 750), (.pageUp, 250)]
 
     public mutating func next(_ obs: SaleObservation, nowMs: Int) -> SaleCommand {
         actions += 1

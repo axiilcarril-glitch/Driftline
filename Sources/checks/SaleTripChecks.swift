@@ -601,7 +601,7 @@ func nearFlargChecks(_ t: CheckRunner) {
         _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = v.next(.nothing, nowMs: 800)
         _ = v.next(.nothing, nowMs: 4000); _ = v.next(.nothing, nowMs: 5000)   // align, route
         var cmds: [SaleCommand] = []
-        for i in 0..<20 {
+        for i in 0..<40 {
             let c = v.next(.nothing, nowMs: 9_000 + i * 700)
             cmds.append(c)
             if c == .reset { break }
@@ -609,6 +609,17 @@ func nearFlargChecks(_ t: CheckRunner) {
         t.check("steps to the left", cmds.contains(.step(.a, ms: 300)), "\(cmds)")
         t.check("and to the right", cmds.contains(.step(.d, ms: 600)), "\(cmds)")
         t.check("and back", cmds.contains(.step(.s, ms: 600)), "\(cmds)")
+        // Owner 2026-12-02 22:10: the camera is often aimed high over the head, so Flarg's "Talk" is out
+        // of view. After the side steps, tilt the camera up and down (Page Up / Page Down), looking each time.
+        let ups = cmds.compactMap { if case .step(.pageUp, let ms) = $0 { ms } else { nil } }.reduce(0, +)
+        let downs = cmds.compactMap { if case .step(.pageDown, let ms) = $0 { ms } else { nil } }.reduce(0, +)
+        t.check("then tilts the camera up and down", ups > 0 && downs > 0, "\(cmds)")
+        t.check("and leaves it as it was before the reset", ups == downs, "up \(ups) down \(downs)")
+        let firstTilt = cmds.firstIndex { if case .step(.pageUp, _) = $0 { true } else if case .step(.pageDown, _) = $0 { true } else { false } } ?? 0
+        let lastSide = cmds.lastIndex { if case .step(let k, _) = $0 { [.a, .d, .s].contains(k) } else { false } } ?? 99
+        t.check("tilts only after all the side steps", firstTilt > lastSide, "\(cmds)")
+        t.check("still resets after that", cmds.last == .reset, "\(cmds)")
+        t.check("Page Up and Page Down key codes", GameKey.pageUp.keyCode == 116 && GameKey.pageDown.keyCode == 121)
         var w = FishSaleTrip(config: cfg, builtIn: shipped)
         _ = w.next(.nothing, nowMs: 0); _ = w.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = w.next(.nothing, nowMs: 800)
         _ = w.next(.nothing, nowMs: 4000); _ = w.next(.nothing, nowMs: 5000)
