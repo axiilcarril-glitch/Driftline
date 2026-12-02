@@ -16,7 +16,8 @@ final class SaleRunner {
         var trip = FishSaleTrip(config: model.config.fishSale)
         let t0 = Date()
         var lastSeen = ""
-        var savedSkips = 0
+        var savedSkips = 0, savedMisses = 0
+        var previousCmd: SaleCommand?
         while model.running, Date().timeIntervalSince(t0) < 600 {     // room for 10 tries (owner 2026-12-02)
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
@@ -42,8 +43,16 @@ final class SaleRunner {
                 }
             }
             if case .wait = cmd {} else { RunLog.log("sale: \(cmd)") }
+            defer { if case .wait = cmd {} else { previousCmd = cmd } }
             switch cmd {
             case .reset:
+                // The route and the side steps missed Flarg: keep a picture of where it ended (2 at most).
+                if case .step? = previousCmd, savedMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
+                    savedMisses += 1
+                    let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+                    try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("flarg-missed-\(stamp).png"))
+                    RunLog.log("sale: saved flarg-missed-\(stamp).png")
+                }
                 model.phase = "Going to Captain Flarg"
                 try await merchants.respawn()
             case .click(let p):
@@ -52,6 +61,9 @@ final class SaleRunner {
                 // panel (selected fish, Sell button) and nothing can be checked (owner 18:54).
                 try? InputPoster.shared.hover(atNormalized: Self.restPoint)
                 try await Task.sleep(for: .milliseconds(700))
+            case .step(let key, let ms):
+                try await InputPoster.shared.press(key, holdMs: ms)
+                try await Task.sleep(for: .milliseconds(300))
             case .walk(let ms, let turn, let turnMs):
                 if let turn { try await InputPoster.shared.press(turn, holdMs: turnMs) }
                 try await InputPoster.shared.press(.w, holdMs: ms)

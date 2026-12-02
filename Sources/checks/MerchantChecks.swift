@@ -216,3 +216,40 @@ func learnedReturnChecks(_ t: CheckRunner) {
         t.check("kept across restarts", back?.returnHint == won)
     }
 }
+
+/// Owner 2026-12-02 16:31: Mari came while the search bar still read "controller" (left by the potions): no
+/// search field was read, and the visit sat on the open inventory for 2 minutes.
+@MainActor
+func stuckInventoryChecks(_ t: CheckRunner) {
+    t.run("inventory open, nothing usable read: give up after 15 s") {
+        var v = MerchantVisit(wishlist: [], bought: [:], minCoins: 0)
+        _ = v.next(.nothing, nowMs: 0)
+        let inv = VisitObservation.inventory(itemsTab: nil, searchField: nil, teleporter: nil, useButton: nil, itemsActive: true)
+        t.check("waits at first", v.next(inv, nowMs: 2_000) == .wait(300))
+        t.check("15 s with nothing to click: no merchant (not 2 minutes)", v.next(inv, nowMs: 16_000) == .noMerchant)
+    }
+}
+
+/// Owner 2026-12-02 18:08: the remembered turn (right 1100 ms) failed, "left 150 ms" worked after 10 tries.
+/// Roblox seems to respawn at a few different spots: the last few turns that worked are all tried first.
+@MainActor
+func severalReturnHintsChecks(_ t: CheckRunner) {
+    t.run("walk back: the last few turns that worked, first") {
+        let r1100 = SearchAttempt(turnKey: .right, turnMs: 1100), l150 = SearchAttempt(turnKey: .left, turnMs: 150)
+        var hints = SearchWalk.remember(r1100, in: [])
+        hints = SearchWalk.remember(l150, in: hints)
+        t.check("newest first", hints == [l150, r1100])
+        t.check("worked again: moves to the front, not twice", SearchWalk.remember(r1100, in: hints) == [r1100, l150])
+        var many: [SearchAttempt] = []
+        for ms in [100, 200, 300, 400, 500, 600] { many = SearchWalk.remember(SearchAttempt(turnKey: .left, turnMs: ms), in: many) }
+        t.check("4 kept at most", many.count == 4)
+        let a = SearchWalk.attempts(count: 10, firsts: [l150, r1100])
+        t.check("both tried first", Array(a.prefix(2)) == [l150, r1100])
+        t.check("same count, none twice", a.count == 10 && Set(a.map { "\($0.turnKey)\($0.turnMs)" }).count == 10)
+        var cfg = MerchantConfig(); cfg.returnHints = [l150, r1100]
+        let back = try? JSONDecoder().decode(MerchantConfig.self, from: JSONEncoder().encode(cfg))
+        t.check("saved in the settings", back?.returnHints == [l150, r1100])
+        let old = try? JSONDecoder().decode(MerchantConfig.self, from: Data(#"{"returnHint":{"turnKey":"left","turnMs":150}}"#.utf8))
+        t.check("the single remembered turn of 0.2.5 is kept", old?.returnHints == [l150])
+    }
+}

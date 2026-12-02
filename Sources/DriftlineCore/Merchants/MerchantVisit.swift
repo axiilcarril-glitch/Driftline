@@ -96,6 +96,8 @@ public struct MerchantVisit: Sendable {
             // Searched, and no teleporter shows: the merchant isn't around (or it's used up). Don't wait
             // the whole visit out (owner 12:29: 2 minutes on an open inventory).
             if typed, nowMs - since > 12_000 { return .noMerchant }
+            // Nothing usable read at all (owner 16:31: the search bar still read "controller"): never sit there.
+            if nowMs - since > 15_000 { return .noMerchant }
             return .wait(300)
 
         case .teleporting:

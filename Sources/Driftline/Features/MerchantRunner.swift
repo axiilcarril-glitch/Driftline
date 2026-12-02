@@ -144,7 +144,10 @@ final class MerchantRunner {
             switch cmd {
             case .openInventory: try await Self.clickInventoryIcon(); try await Task.sleep(for: .milliseconds(700))
             case .click(let p): try await InputPoster.shared.click(atNormalized: p); try await Task.sleep(for: .milliseconds(500))
-            case .type(let keys): try await InputPoster.shared.typeText(keys.map(\.rawValue).joined())
+            case .type(let keys):
+                // Empty the bar first: a word left by the potions would be typed in front of "mer".
+                for _ in 0..<15 { try await InputPoster.shared.press(.delete, holdMs: 25) }
+                try await InputPoster.shared.typeText(keys.map(\.rawValue).joined())
                 try await Task.sleep(for: .milliseconds(600))
             case .press(let k): try await InputPoster.shared.press(k, holdMs: 80); try await Task.sleep(for: .milliseconds(1200))
             case .turnCamera(let k, let ms): try await InputPoster.shared.press(k, holdMs: ms); try await Task.sleep(for: .milliseconds(250))
@@ -207,7 +210,9 @@ final class MerchantRunner {
     }
 
     private func observeVisit() async throws -> VisitObservation {
-        let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        let boxes = try await Task.detached(priority: .userInitiated) { try TextReader.read(image) }.value
+        let aspect = Double(image.width) / Double(image.height)
         if let left = MerchantChat.leavesIn(boxes.map(\.text)) {
             watch.merchantLeaves(inSeconds: left, at: Date().timeIntervalSince(started))
         }
@@ -219,7 +224,10 @@ final class MerchantRunner {
         if box({ $0.contains("inventory") }) != nil {
             let items = box { $0 == "items" }?.center
             let active = box { ["potion", "tool", "material"].contains($0) } != nil || box { $0.contains("teleporter") } != nil
+            // A word left in the search bar hides "Search" (owner 16:31: "controller"): then the bar's place
+            // from the tabs, as the potions find it.
             let search = box { $0.contains("search") || $0 == "mer" }?.center
+                ?? PotionInventoryReader.layout(boxes, aspect: aspect).search
             let tele = box { $0.contains("teleporter") && !$0.contains("teleports") }?.center
             let use = box { $0.contains("teleports you") } != nil ? box({ $0 == "use" })?.center : nil
             return .inventory(itemsTab: items, searchField: search, teleporter: use == nil ? tele : nil, useButton: use, itemsActive: active)
@@ -286,6 +294,7 @@ final class MerchantRunner {
         func found(_ a: SearchAttempt) {
             RunLog.log("return: Fishing panel found (turn \(a.turnKey) \(a.turnMs) ms, tried first next time)")
             model.config.merchants.returnHint = a
+            model.config.merchants.returnHints = SearchWalk.remember(a, in: model.config.merchants.returnHints)
         }
         func settled() async throws -> Bool {
             guard try await isAtSpot() else { return false }
@@ -296,8 +305,8 @@ final class MerchantRunner {
         }
         // The way that worked last time first; the camera turned to the red portal first, so the same
         // turn means the same direction every time (owner 2026-12-02: up to 10 tries of 37 s).
-        let hint = model.config.merchants.returnHint
-        for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets, first: hint).enumerated() {
+        let hints = model.config.merchants.returnHints
+        for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets, firsts: hints).enumerated() {
             guard model.running, budget.request() else { break }
             model.phase = "Walking back to fishing (try \(n + 1))"
             RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")

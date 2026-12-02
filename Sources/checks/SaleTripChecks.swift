@@ -558,3 +558,63 @@ func unreadPanelChecks(_ t: CheckRunner) {
         t.check("why a fish was skipped is kept for the log", k.notes.contains { $0.contains("Sunfish") && $0.contains("Pelican Eel") })
     }
 }
+
+/// Owner 2026-12-02 16:29: the tile reads "Zebream", the confirm "Ruffled Zebream weighing 14.7": the tile
+/// hides the mutation, so the fish was skipped. The owner sells mutated fish (their settings allow it).
+@MainActor
+func mutatedConfirmChecks(_ t: CheckRunner) {
+    t.run("confirm adds the mutation the tile hides") {
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Zebream", "Sharko"]
+        cfg.sellMutations = [FishSaleConfig.noMutation, "Ruffled", "Tainted"]
+        let zeb = TextBox(text: "Zebream", rect: CGRect(x: 0.40, y: 0.42, width: 0.05, height: 0.02))
+        let sellB = CGPoint(x: 0.27, y: 0.75), sell = CGPoint(x: 0.42, y: 0.59), cancel = CGPoint(x: 0.58, y: 0.59)
+        func trip() -> FishSaleTrip {
+            var v = FishSaleTrip(config: cfg, builtIn: nil)
+            let shop = SaleObservation.shop(FishShopScreen(tiles: [zeb], selected: "Zebream", sellButton: sellB, close: nil))
+            for i in 0..<4 { if v.next(shop, nowMs: i * 900) == .click(sellB) { break } }
+            return v
+        }
+        var a = trip()
+        t.check("'Ruffled Zebream' for a 'Zebream' tile, Ruffled allowed: Sell",
+                a.next(.confirm(name: "Ruffled Zebream", sell: sell, cancel: cancel), nowMs: 4_000) == .click(sell))
+        t.check("counted with its mutation", a.sold["Ruffled Zebream"] == 1, "\(a.sold)")
+
+        var noRuffled = cfg; noRuffled.sellMutations = [FishSaleConfig.noMutation]
+        var b = FishSaleTrip(config: noRuffled, builtIn: nil)
+        let shop = SaleObservation.shop(FishShopScreen(tiles: [zeb], selected: "Zebream", sellButton: sellB, close: nil))
+        for i in 0..<4 { if b.next(shop, nowMs: i * 900) == .click(sellB) { break } }
+        t.check("Ruffled not allowed in the settings: Cancel",
+                b.next(.confirm(name: "Ruffled Zebream", sell: sell, cancel: cancel), nowMs: 4_000) == .click(cancel))
+
+        var c = trip()
+        t.check("another species, even mutated: Cancel",
+                c.next(.confirm(name: "Tainted Sharko", sell: sell, cancel: cancel), nowMs: 4_000) == .click(cancel))
+    }
+}
+
+/// Owner 2026-12-02 16:08: the route missed Captain Flarg 5 times out of 7, each miss a full reset (~25 s).
+/// After the forward steps, short side steps (left, right, back) look for "Talk" before resetting.
+@MainActor
+func nearFlargChecks(_ t: CheckRunner) {
+    t.run("route ended near Flarg: look around before resetting") {
+        let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 8000)], durationMs: 8000)
+        var cfg = FishSaleConfig(); cfg.route = nil
+        var v = FishSaleTrip(config: cfg, builtIn: shipped)
+        _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = v.next(.nothing, nowMs: 800)
+        _ = v.next(.nothing, nowMs: 4000); _ = v.next(.nothing, nowMs: 5000)   // align, route
+        var cmds: [SaleCommand] = []
+        for i in 0..<20 {
+            let c = v.next(.nothing, nowMs: 9_000 + i * 700)
+            cmds.append(c)
+            if c == .reset { break }
+        }
+        t.check("steps to the left", cmds.contains(.step(.a, ms: 300)), "\(cmds)")
+        t.check("and to the right", cmds.contains(.step(.d, ms: 600)), "\(cmds)")
+        t.check("and back", cmds.contains(.step(.s, ms: 600)), "\(cmds)")
+        var w = FishSaleTrip(config: cfg, builtIn: shipped)
+        _ = w.next(.nothing, nowMs: 0); _ = w.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = w.next(.nothing, nowMs: 800)
+        _ = w.next(.nothing, nowMs: 4000); _ = w.next(.nothing, nowMs: 5000)
+        for i in 0..<5 { _ = w.next(.nothing, nowMs: 9_000 + i * 700) }
+        t.check("Talk after a side step: E", w.next(.talk, nowMs: 14_000) == .press(.e))
+    }
+}

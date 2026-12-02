@@ -148,6 +148,8 @@ public enum SaleCommand: Equatable, Sendable {
     case click(CGPoint)
     /// Hold W for `ms`, after turning the camera (`turn`) on the first leg of a try.
     case walk(ms: Int, turn: GameKey?, turnMs: Int)
+    /// Hold one movement key (A, D, S) for `ms`: a short side step to look for Captain Flarg.
+    case step(GameKey, ms: Int)
     /// Turn the camera until the red portal is centred (the route was recorded from there).
     case alignCamera
     /// Replay the owner's recorded route to Captain Flarg.
@@ -212,7 +214,15 @@ public struct FishSaleTrip: Sendable {
         return n == 0 ? "Nothing sold" : "Sold \(n) fish (" + sold.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ") + ")"
     }
 
+    static func sameFish(tile: String, confirm: String) -> Bool {
+        guard let t = FishSaleConfig.parse(tile), let c = FishSaleConfig.parse(confirm) else { return key(tile) == key(confirm) }
+        return t.fish.name == c.fish.name && (t.mutation == nil || t.mutation == c.mutation)
+    }
+
     private static func key(_ name: String) -> String { FishSaleConfig.parse(name).map { "\($0.mutation?.rawValue ?? "")|\($0.fish.name)" } ?? name }
+
+    /// Side steps after the route, each followed by a look: left, right, back to the middle, back, then the same.
+    static let lookAround: [(key: GameKey, ms: Int)] = [(.a, 300), (.d, 600), (.a, 300), (.s, 600), (.a, 300), (.d, 600)]
 
     public mutating func next(_ obs: SaleObservation, nowMs: Int) -> SaleCommand {
         actions += 1
@@ -266,7 +276,14 @@ public struct FishSaleTrip: Sendable {
             // Route over and no Talk yet: look once, then a few short steps forward (a slower walker
             // than the one who recorded the route stops a little short).
             if checks == 0 { phase = .afterRoute(checks: 1); return .wait(500) }
-            if checks <= 4 { phase = .afterRoute(checks: checks + 1); return .walk(ms: 500, turn: nil, turnMs: 0) }
+            if checks <= 2 { phase = .afterRoute(checks: checks + 1); return .walk(ms: 500, turn: nil, turnMs: 0) }
+            // Still no Talk: a few short side steps around the route's end (owner 16:08: 5 misses out of 7,
+            // each a full reset).
+            if checks - 3 < Self.lookAround.count {
+                let m = Self.lookAround[checks - 3]
+                phase = .afterRoute(checks: checks + 1)
+                return .step(m.key, ms: m.ms)
+            }
             guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }
             phase = .start
             return .wait(300)
@@ -314,12 +331,16 @@ public struct FishSaleTrip: Sendable {
         // A name OCR can't place ("Fish" for Monk Fish, owner 23:49): the fish we selected (checked before
         // Sell) is the one being sold.
         // No fish named at all (Sell All's own question): never trusted (review 2026-12-02).
+        // The tile may hide the mutation ("Zebream" → "Ruffled Zebream", owner 2026-12-02 16:29): same species,
+        // and the confirm's mutation, if the tile showed one, must be the same; the settings decide on the
+        // confirm's full name.
         let readable = FishSaleConfig.parse(name) != nil
         let ok = name.trimmingCharacters(in: .whitespaces).isEmpty ? false : readable
-            ? pending.map { Self.key($0) == Self.key(name) } == true && config.decision(for: name) == .sell
+            ? pending.map { Self.sameFish(tile: $0, confirm: name) } == true && config.decision(for: name) == .sell
             : pending.map { config.decision(for: $0) == .sell } == true
         if ok, let p = pending {
-            let n = FishSaleConfig.parse(p).map { ($0.mutation.map { "\($0.rawValue) " } ?? "") + $0.fish.name } ?? p
+            let full = readable ? name : p
+            let n = FishSaleConfig.parse(full).map { ($0.mutation.map { "\($0.rawValue) " } ?? "") + $0.fish.name } ?? p
             sold[n, default: 0] += 1
             pending = nil; pendingClicks = 0
             return .click(sell)

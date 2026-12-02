@@ -35,11 +35,13 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
     public var shopScreenshots = false
     /// The way back to the spot that worked last time, tried first (owner 2026-12-02).
     public var returnHint: SearchAttempt?
+    /// The last few turns that worked, newest first (one per spawn spot, owner 2026-12-02 18:08).
+    public var returnHints: [SearchAttempt] = []
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots, returnHint
+        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots, returnHint, returnHints
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -55,6 +57,8 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         returnResets = c.lenient(.returnResets, d.returnResets)
         shopScreenshots = c.lenient(.shopScreenshots, d.shopScreenshots)
         returnHint = (try? c.decodeIfPresent(SearchAttempt.self, forKey: .returnHint)) ?? nil
+        returnHints = (try? c.decodeIfPresent([SearchAttempt].self, forKey: .returnHints)) ?? []
+        if returnHints.isEmpty, let h = returnHint { returnHints = [h] }
     }
 }
 

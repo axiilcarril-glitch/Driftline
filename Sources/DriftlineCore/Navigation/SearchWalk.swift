@@ -20,6 +20,20 @@ public enum SearchWalk {
         }
     }
 
+    /// The same, with the turns that worked lately first, newest first (owner 2026-12-02 18:08: Roblox seems
+    /// to respawn at a few spots, each needing its own turn).
+    public static func attempts(count: Int, firsts: [SearchAttempt]) -> [SearchAttempt] {
+        let plain = attempts(count: count)
+        var front: [SearchAttempt] = []
+        for f in firsts where !front.contains(f) { front.append(f) }
+        return Array((front + plain.filter { !front.contains($0) }).prefix(count))
+    }
+
+    /// Adds a turn that just worked to the front of the list, 4 kept at most.
+    public static func remember(_ a: SearchAttempt, in hints: [SearchAttempt]) -> [SearchAttempt] {
+        Array(([a] + hints.filter { $0 != a }).prefix(4))
+    }
+
     /// The same, with the way that worked last time first (owner 2026-12-02: up to 10 tries of 37 s).
     public static func attempts(count: Int, first: SearchAttempt?) -> [SearchAttempt] {
         let plain = attempts(count: count)
