@@ -163,7 +163,22 @@ public enum ReelBarDetector {
                 if t * 2 > n { tealCols.append(x) }
             }
             // gap = bar height: the timer digits written over the box must not split it.
-            guard let zone = largestCluster(zoneCols, gap: max(3, barH)), zone.1 - zone.0 >= max(3, (barRight - barLeft) / 50) else { continue }
+            var zoneFound = largestCluster(zoneCols, gap: max(3, barH))
+            // A box the same colour as the line (teal in a windy fog, 2026-12-02 13:58): the fill touches the
+            // left edge; a stretch of that colour further right, with only dark bar between them, is the box.
+            let tealRuns = clusters(tealCols, gap: max(3, barH)), edge = barLeft + max(4, barH / 3)
+            if let fillRun = tealRuns.first, fillRun.0 <= edge {
+                let zoneSet = Set(zoneCols)
+                let detached = tealRuns.dropFirst().filter { r in
+                    r.1 - r.0 >= max(3, (barRight - barLeft) / 50)
+                        && ((fillRun.1 + 1)..<r.0).filter { zoneSet.contains($0) }.count < max(3, barH)
+                }.max { $0.1 - $0.0 < $1.1 - $1.0 }
+                if let d = detached {
+                    if let z = zoneFound, z.0 <= d.1 + barH, z.1 >= d.0 - barH { zoneFound = (min(z.0, d.0), max(z.1, d.1)) }
+                    else if zoneFound.map({ $0.1 - $0.0 < d.1 - d.0 }) ?? true { zoneFound = d }
+                }
+            }
+            guard let zone = zoneFound, zone.1 - zone.0 >= max(3, (barRight - barLeft) / 50) else { continue }
             // Inside the real bar every column is line, box or the dark empty part (plus the timer
             // digits); a rectangle drawn by scenery shows a tile pattern instead.
             var barLike = 0
@@ -256,6 +271,18 @@ public enum ReelBarDetector {
             if curW > bestW { bestW = curW; best = (s, x) }
         }
         return best
+    }
+
+    /// Every run of nearby columns, left to right.
+    static func clusters(_ xs: [Int], gap: Int) -> [(Int, Int)] {
+        guard var s = xs.first else { return [] }
+        var out: [(Int, Int)] = [], last = s
+        for x in xs.dropFirst() {
+            if x - last > gap { out.append((s, last)); s = x }
+            last = x
+        }
+        out.append((s, last))
+        return out
     }
 
     static func largestCluster(_ xs: [Int], gap: Int) -> (Int, Int)? {

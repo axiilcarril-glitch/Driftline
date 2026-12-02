@@ -25,3 +25,11 @@ public enum ActivityEstimate {
         return min(keyTerm, others.min() ?? .infinity)
     }
 }
+
+/// Tells the user's input from Driftline's own by the process that posted each event (owner 2026-12-02:
+/// timing-based guessing paused the macro ~0.4 s after nearly every one of its own clicks).
+public enum ForeignInput {
+    public static func isUsers(sourcePID: Int64, myPID: Int64, isKeyRepeat: Bool) -> Bool {
+        !isKeyRepeat && sourcePID != myPID
+    }
+}

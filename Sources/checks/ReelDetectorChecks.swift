@@ -172,3 +172,15 @@ func walkBackChecks(_ t: CheckRunner) {
         t.check("the Fishing panel is", FishingScreen.waiting.isFishingPanel && FishingScreen.castPrompt(fishButton: .zero).isFishingPanel)
     }
 }
+
+/// 2026-12-02 13:58: a teal box, the same colour as the line, in a windy fog. The box was read as a
+/// sliver (0.55–0.56) and the fish got away. The fill touching the bar's left edge is the line; a
+/// separate stretch of the same colour further right is the box.
+@MainActor
+func tealBoxChecks(_ t: CheckRunner) {
+    t.run("box the same colour as the line") {
+        let r = ReelBarDetector.read(Fixtures.load("live-teal-box"))
+        t.check("teal box ~0.496–0.561", r.map { abs($0.zoneStart - 0.496) < 0.012 && abs($0.zoneEnd - 0.561) < 0.012 } ?? false, "\(String(describing: r))")
+        t.check("line ~0.36, outside the box", r.map { abs($0.marker - 0.36) < 0.012 && !$0.markerInZone } ?? false, "\(String(describing: r))")
+    }
+}

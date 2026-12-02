@@ -9,7 +9,12 @@ enum UserActivity {
     /// Our own synthetic key presses are excluded; nothing else is.
     /// - ignoringLeftClicks: during the reel minigame Driftline itself clicks ~30 times a second,
     ///   so only keys, modifiers, scrolling and right clicks count as the user taking over.
-    static func secondsSinceUserInput(ignoringLeftClicks: Bool = false) -> Double {
+    @MainActor static func secondsSinceUserInput() -> Double {
+        UserInputMonitor.shared.start()
+        return UserInputMonitor.shared.secondsSinceUser
+    }
+
+    static func secondsSinceUserInput(ignoringLeftClicks: Bool) -> Double {
         func since(_ t: CGEventType) -> Double { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: t) }
         let others: [CGEventType] = ignoringLeftClicks
             ? [.flagsChanged, .rightMouseDown, .scrollWheel, .otherMouseDown]
@@ -45,19 +50,29 @@ enum UserActivity {
 final class UserInputMonitor {
     static let shared = UserInputMonitor()
     private var monitor: Any?
+    private var localMonitor: Any?
     private var last = Date.distantPast
 
     var secondsSinceUser: Double { Date().timeIntervalSince(last) }
 
+    /// Global: clicks and keys in other apps (Roblox). Local: the same in Driftline's own window, so
+    /// changing a setting mid-run pauses instead of Roblox being brought back under the pointer.
     func start() {
         guard monitor == nil else { return }
         let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]
-        let me = Int64(getpid())
         monitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { e in
-            if e.type == .keyDown && e.isARepeat { return }
-            if let cg = e.cgEvent, cg.getIntegerValueField(.eventSourceUnixProcessID) == me { return }
-            if let cg = e.cgEvent, e.type == .keyDown, cg.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
+            guard Self.isUsers(e) else { return }
             MainActor.assumeIsolated { UserInputMonitor.shared.last = Date() }
         }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { e in
+            if Self.isUsers(e) { MainActor.assumeIsolated { UserInputMonitor.shared.last = Date() } }
+            return e
+        }
+    }
+
+    nonisolated private static func isUsers(_ e: NSEvent) -> Bool {
+        let repeatKey = e.type == .keyDown && (e.isARepeat || e.cgEvent?.getIntegerValueField(.keyboardEventAutorepeat) ?? 0 != 0)
+        return ForeignInput.isUsers(sourcePID: e.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0,
+                                    myPID: Int64(getpid()), isKeyRepeat: repeatKey)
     }
 }

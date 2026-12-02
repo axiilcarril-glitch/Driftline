@@ -24,3 +24,15 @@ func ownClickChecks(_ t: CheckRunner) {
         t.check("a click half a second earlier is the user", u == 0.9, "\(u)")
     }
 }
+
+@MainActor
+func foreignInputChecks(_ t: CheckRunner) {
+    t.run("whose input is it (by the event's source)") {
+        // 2026-12-02: 346 pauses, most ~0.4 s after Driftline's own Fish click. Events are now told apart
+        // by the process that posted them, not by timing.
+        t.check("our own click is not the user", !ForeignInput.isUsers(sourcePID: 500, myPID: 500, isKeyRepeat: false))
+        t.check("a click from the mouse (pid 0) is the user", ForeignInput.isUsers(sourcePID: 0, myPID: 500, isKeyRepeat: false))
+        t.check("another app's event is the user", ForeignInput.isUsers(sourcePID: 77, myPID: 500, isKeyRepeat: false))
+        t.check("a key auto-repeat is never the user", !ForeignInput.isUsers(sourcePID: 0, myPID: 500, isKeyRepeat: true))
+    }
+}
