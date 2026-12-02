@@ -55,6 +55,20 @@ final class MerchantRunner {
         return nil
     }
 
+    /// The merchants and biomes are announced in the chat's Here tab: select it at Start, in case the
+    /// chat was left on Server (owner, 2026-12-02).
+    func selectHereTab() async throws {
+        try InputPoster.shared.hover(atNormalized: Self.chatHover)
+        try await Task.sleep(for: .milliseconds(450))
+        defer { try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45)) }
+        guard let here = ServerFeed.tab("here", in: try await readText(in: Self.chatRegion)) else {
+            RunLog.log("chat: the Here tab wasn't found at start"); return
+        }
+        RunLog.log("chat: select the Here tab")
+        try await InputPoster.shared.click(atNormalized: here)
+        try await Task.sleep(for: .milliseconds(400))
+    }
+
     /// Aura feed (owner, 2026-12-02): open the chat's Server tab, read the auras, go back to the Here tab
     /// (where the merchants are watched). Returns only the auras below the bookmark.
     func readServerAuras() async throws -> [AuraFound] {

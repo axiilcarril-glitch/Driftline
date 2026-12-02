@@ -53,6 +53,7 @@ final class FishingRunner {
                 model.stop(reason: "Walk to the fishing spot first (the Fishing panel must be showing), then press Start")
                 return
             }
+            try await merchants.selectHereTab()
 
             while model.running {
                 try Task.checkCancellation()
@@ -361,6 +362,8 @@ final class FishingRunner {
         let started = Date()
         var auraFeed = IntervalTimer()
         do {
+            try await Task.sleep(for: .milliseconds(600))   // let Roblox come to the front
+            try await merchants.selectHereTab()
             while model.running {
                 try Task.checkCancellation()
                 let decision = policy.decide(SupervisorInput(
