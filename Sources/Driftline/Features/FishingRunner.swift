@@ -40,6 +40,7 @@ final class FishingRunner {
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
         var captures = IntervalTimer(), auraLock = IntervalTimer()
+        var equipPending = false, lastRareRoll = Date.distantPast
         var castWatch = CastWatch()
         var auraFeed = IntervalTimer()
         var lostPanel = 0
@@ -86,6 +87,13 @@ final class FishingRunner {
 
                 // 2. Look.
                 let obs = try await observe(withText: true)
+                // A rare roll's cutscene ("1 in N" at least the lock rarity): the aura got equipped (owner 2026-12-02).
+                // One cutscene stays on screen a few seconds: one handling per minute at most.
+                if !equipPending, Date().timeIntervalSince(lastRareRoll) > 60,
+                   let n = AuraRollWatch.rareRoll(obs.texts, threshold: model.config.extras.auraLockFrom) {
+                    equipPending = true; lastRareRoll = Date()
+                    RunLog.log("rare roll seen: 1 in \(n), will lock and unequip it")
+                }
                 if obs.screen != lastScreen {
                     lastScreen = obs.screen; lastProgress = Date()
                     RunLog.log("screen: \(obs.screen)  reel: \(obs.reel.map { String(format: "marker %.2f zone %.2f-%.2f", $0.marker, $0.zoneStart, $0.zoneEnd) } ?? "none")  text: \(obs.texts.prefix(8).joined(separator: " | "))")
@@ -149,7 +157,7 @@ final class FishingRunner {
 
                 // Auto-rejoin, Discord captures, aura auto-lock (owner, 2026-12-02): at a calm moment.
                 if calm, try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: true,
-                                          captures: &captures, auraLock: &auraLock) {
+                                          captures: &captures, auraLock: &auraLock, equipPending: &equipPending) {
                     guard model.running else { return }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
@@ -297,7 +305,7 @@ final class FishingRunner {
     /// Does the extras that are due. True when something was done (fishing must restart).
     /// Stops the run if it couldn't get back to the game or the spot.
     private func extras(model: AppModel, merchants: MerchantRunner, nowS: Int, fishingOn: Bool,
-                        captures: inout IntervalTimer, auraLock: inout IntervalTimer) async throws -> Bool {
+                        captures: inout IntervalTimer, auraLock: inout IntervalTimer, equipPending: inout Bool) async throws -> Bool {
         let x = model.config.extras
         let runner = ExtrasRunner(merchants: merchants)
         let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
@@ -324,13 +332,21 @@ final class FishingRunner {
         let wantCapture = captures.due(nowS: nowS, everyMinutes: x.captureMinutes)
             && model.config.webhooks.contains { $0.enabled && $0.screenshots }
         let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? AuraLocker.everyMinutes : 0)
-        guard wantCapture || wantLock else { return false }
+        let wantEquip = equipPending && x.auraLockFrom > 0
+        guard wantCapture || wantLock || wantEquip else { return false }
         if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
         if wantLock {
             auraLock.done(nowS: nowS)
             model.phase = "Locking rare auras"
             let s = try await runner.lockAuras(model: model)
             RunLog.log("aura lock: \(s)")
+        }
+        // After a cutscene, and on every lock pass (an aura kept by the game's filter may be equipped too).
+        if wantEquip || wantLock {
+            equipPending = false
+            model.phase = "Locking and unequipping the new aura"
+            let s = try await runner.handleEquippedAura(model: model)
+            RunLog.log("equipped aura: \(s)")
         }
         if wantCapture {
             captures.done(nowS: nowS)
@@ -378,6 +394,7 @@ final class FishingRunner {
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
         var captures = IntervalTimer(), auraLock = IntervalTimer()
+        var equipPending = false
         let started = Date()
         var auraFeed = IntervalTimer()
         do {
@@ -415,7 +432,7 @@ final class FishingRunner {
                     model.biomeAlerts.notify(.merchant(name: "Biome items: \(summary)"), model: model)
                 }
                 _ = try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: false,
-                                     captures: &captures, auraLock: &auraLock)
+                                     captures: &captures, auraLock: &auraLock, equipPending: &equipPending)
                 guard model.running else { return }
                 model.phase = "Watching the chat for merchants (fishing off)"
                 _ = try await feedAuras(model: model, merchants: merchants, nowS: nowS, timer: &auraFeed)

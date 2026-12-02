@@ -200,6 +200,67 @@ final class ExtrasRunner {
         return "Aura lock took too long (\(locker.lockedCount) locked)"
     }
 
+    // MARK: Equipped aura (after a rare roll's cutscene)
+
+    /// Mean brightness around each tile, on `frames` captures ~250 ms apart: the equipped tile strobes white.
+    private func flashingTile(_ tiles: [CGPoint], frames: Int = 4) async throws -> CGPoint? {
+        guard tiles.count > 1 else { return nil }
+        let half = abs(tiles[1].x - tiles[0].x) * 0.3
+        var samples: [[Double]] = []
+        for k in 0..<frames {
+            if k > 0 { try await Task.sleep(for: .milliseconds(250)) }
+            let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+            let row = try await Task.detached(priority: .userInitiated) { () -> [Double] in
+                let img = RGBAImage(cgImage: image)
+                let aspect = Double(img.width) / Double(img.height)
+                return tiles.map { t in
+                    var sum = 0, n = 0
+                    for sy in -4...4 {
+                        for sx in -4...4 {
+                            let x = Int((t.x + half * Double(sx) / 4) * Double(img.width))
+                            let y = Int((t.y + half * aspect * Double(sy) / 4) * Double(img.height))
+                            guard x >= 0, y >= 0, x < img.width, y < img.height else { continue }
+                            let p = img[x, y]; sum += (p.r * 3 + p.g * 6 + p.b) / 10; n += 1
+                        }
+                    }
+                    return n == 0 ? 0 : Double(sum) / Double(n)
+                }
+            }.value
+            samples.append(row)
+        }
+        return FlashingTile.find(samples).map { tiles[$0] }
+    }
+
+    /// Finds the equipped aura, locks it when rare enough, unequips it (owner 2026-12-02).
+    func handleEquippedAura(model: AppModel) async throws -> String {
+        var handler = EquippedAuraLocker(threshold: model.config.extras.auraLockFrom)
+        let t0 = Date()
+        while model.running, Date().timeIntervalSince(t0) < 90 {
+            try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
+            let s = try await storageFrame()
+            let flashing = s.isOpen ? try await flashingTile(s.tiles) : nil
+            let cmd = handler.next(s.isOpen ? .storage(s, flashing: flashing) : .closed)
+            RunLog.log("equipped aura: \(cmd)  rarity: \(s.rarity.map(String.init) ?? "—")  locked: \(s.isLocked)  unequip: \(s.unequip != nil)")
+            switch cmd {
+            case .open: _ = try await openAuraStorage()
+            case .click(let p): try await click(p, wait: 500)
+            case .scroll:
+                if let mid = s.tiles.dropFirst(s.tiles.count / 2).first {
+                    try await InputPoster.shared.scroll(atNormalized: mid, lines: 5)
+                    try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+                    try await Task.sleep(for: .milliseconds(700))
+                }
+            case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .toTop: try await scrollAurasToTop()
+            case .close: try await closeAuraStorage()
+            case .finished(let summary): return summary
+            }
+        }
+        try? await closeAuraStorage()
+        return "Equipped aura: took too long"
+    }
+
     // MARK: Auto-rejoin
 
     /// Quits Roblox, opens the private server, waits for Play and clicks it. True once in the game.

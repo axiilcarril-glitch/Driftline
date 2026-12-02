@@ -65,6 +65,8 @@ public struct AuraStorageScreen: Equatable, Sendable {
     public var lock: CGPoint?
     public var isLocked: Bool
     public var close: CGPoint?
+    /// The "Unequip" button: shows when the selected aura is the one equipped.
+    public var unequip: CGPoint?
     /// The visible grid, row by row.
     public var tiles: [CGPoint]
     /// A small picture of the visible grid (AuraGridSignature), to recognise a page seen before.
@@ -153,8 +155,10 @@ public enum AuraStorageReader {
                                      y: title.rect.midY + dx * aspect * (0.3015 + 0.1837 * Double(row))))
             }
         }
-        return AuraStorageScreen(isOpen: true, rarity: rarity, rolledAt: rolled, lock: unlock ? nil : lock,
-                                 isLocked: unlock, close: close, tiles: tiles)
+        var screen = AuraStorageScreen(isOpen: true, rarity: rarity, rolledAt: rolled, lock: unlock ? nil : lock,
+                                       isLocked: unlock, close: close, tiles: tiles)
+        screen.unequip = boxes.first { f($0).hasPrefix("unequ") }?.center
+        return screen
     }
 
     /// "1 in 570,000,000" → 570000000. The game's stylised font: OCR reads "1 in" as "1 ln" or "1 h", and
