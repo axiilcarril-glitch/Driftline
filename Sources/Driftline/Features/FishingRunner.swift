@@ -52,9 +52,18 @@ final class FishingRunner {
             try await Task.sleep(for: .milliseconds(600))   // let Roblox come to the front
             let first = try await observe(withText: true)
             RunLog.log("start screen: \(first.screen)  text: \(first.texts.prefix(8).joined(separator: " | "))")
-            guard first.screen.isAtFishingSpot else {
-                model.stop(reason: "Walk to the fishing spot first (the Fishing panel must be showing), then press Start")
-                return
+            if !first.screen.isAtFishingSpot {
+                // With a route, Start works from anywhere: walk there first (owner 2026-12-02 22:55).
+                guard model.config.merchants.effectiveSpotRoute() != nil else {
+                    model.stop(reason: "Walk to the fishing spot first (the Fishing panel must be showing), then press Start")
+                    return
+                }
+                RunLog.log("start: not at the fishing spot, taking the route there")
+                let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
+                guard try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) else {
+                    model.stop(reason: "Couldn't reach the fishing spot with the route")
+                    return
+                }
             }
             try await merchants.selectHereTab()
 

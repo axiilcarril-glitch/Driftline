@@ -4,6 +4,10 @@ import DriftlineCore
 
 /// Records the owner's way from the spawn to Captain Flarg: reset + Respawn, then the movement keys
 /// they press, until "Captain Flarg · Talk" shows (owner, 2026-12-01). Replayed by sale trips.
+/// Which route is being recorded: to Captain Flarg (from the red portal) or to the fishing spot
+/// (from the "MOST ROLLED" leaderboard, owner 2026-12-02 22:55).
+enum RouteTarget { case flarg, fishingSpot }
+
 @MainActor
 final class RouteRecording {
     static let shared = RouteRecording()
@@ -12,12 +16,18 @@ final class RouteRecording {
     private var monitor: Any?
     private var recorder = RouteRecorder()
     private var started = Date()
+    private var target = RouteTarget.flarg
     var isActive: Bool { task != nil }
 
-    func start(model: AppModel) {
+    private func say(_ text: String, _ model: AppModel) {
+        if target == .flarg { model.routeStatus = text } else { model.spotRouteStatus = text }
+    }
+
+    func start(model: AppModel, target: RouteTarget = .flarg) {
         guard task == nil else { return }
-        guard !model.running else { model.routeStatus = "Stop fishing first, then record the route."; return }
-        guard model.robloxRunning else { model.routeStatus = "Open Roblox first."; return }
+        self.target = target
+        guard !model.running else { say("Stop fishing first, then record the route.", model); return }
+        guard model.robloxRunning else { say("Open Roblox first.", model); return }
         model.routeRecording = true
         let id = UUID()
         current = id
@@ -33,26 +43,28 @@ final class RouteRecording {
         model.routeRecording = false
         endMonitor()
         InputPoster.shared.disarm()
-        model.routeStatus = "Recording cancelled: nothing saved."
+        say("Recording cancelled: nothing saved.", model)
     }
 
     private func run(model: AppModel) async {
         let runner = MerchantRunner()
         RunLog.begin()
-        RunLog.log("route recording started")
-        defer { RunLog.log("route recording ended: \(model.routeStatus ?? "-")"); RunLog.end() }
+        let toSpot = target == .fishingSpot
+        RunLog.log("route recording started (\(toSpot ? "fishing spot" : "Captain Flarg"))")
+        defer { RunLog.log("route recording ended: \((toSpot ? model.spotRouteStatus : model.routeStatus) ?? "-")"); RunLog.end() }
         do {
-            model.routeStatus = "Resetting your character…"
+            say("Resetting your character…", model)
             RobloxWindow.activate()
             try await Task.sleep(for: .milliseconds(800))
             InputPoster.shared.arm()
             try await runner.respawn()
             try await Task.sleep(for: .milliseconds(3500))
-            model.routeStatus = "Turning the camera to the red portal…"
-            let aligned = try await Self.alignToPortal()
+            say(toSpot ? "Turning the camera to the MOST ROLLED board…" : "Turning the camera to the red portal…", model)
+            let aligned = toSpot ? try await Self.alignToLeaderboard() : try await Self.alignToPortal()
             InputPoster.shared.disarm()
             guard aligned else {
-                model.routeStatus = "The red portal wasn't found from the spawn: nothing recorded. Try again."
+                say(toSpot ? "The MOST ROLLED board wasn't found from the spawn: nothing recorded. Try again."
+                           : "The red portal wasn't found from the spawn: nothing recorded. Try again.", model)
                 return
             }
 
@@ -64,31 +76,36 @@ final class RouteRecording {
                     RouteRecording.shared.recorder.key(code: e.keyCode, down: e.type == .keyDown, isRepeat: e.isARepeat, atMs: ms)
                 }
             }
-            model.routeStatus = "Recording — walk to Captain Flarg with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when “Talk” appears."
+            say(toSpot ? "Recording — walk to the fishing spot with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when the Fishing panel appears."
+                       : "Recording — walk to Captain Flarg with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when “Talk” appears.", model)
+            let place = toSpot ? "The fishing spot" : "Captain Flarg"
             while Date().timeIntervalSince(started) < 180 {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .milliseconds(400))
-                if case .talk = SaleScreenReader.read(try await runner.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))) {
+                let arrived = toSpot
+                    ? Self.atFishingSpot(try await runner.readText(in: FishingRunner.textRegion))
+                    : { if case .talk = SaleScreenReader.read($0) { true } else { false } }(try await runner.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
+                if arrived {
                     let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
                     endMonitor()
                     guard route.presses > 0 else {
-                        model.routeStatus = "Captain Flarg reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again."
+                        say("\(place) reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again.", model)
                         return
                     }
-                    model.config.fishSale.route = route
+                    if toSpot { model.config.merchants.spotRoute = route } else { model.config.fishSale.route = route }
                     RunLog.log("route recorded: \(route.presses) presses, \(route.durationMs) ms")
-                    model.routeStatus = "Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses."
+                    say("Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses.", model)
                     return
                 }
             }
             endMonitor()
-            model.routeStatus = "Captain Flarg wasn't reached within 3 minutes: nothing saved."
+            say("\(place) wasn't reached within 3 minutes: nothing saved.", model)
         } catch is CancellationError {
             endMonitor()
         } catch {
             endMonitor()
             InputPoster.shared.disarm()
-            model.routeStatus = "Recording failed: \(error)"
+            say("Recording failed: \(error)", model)
         }
     }
 
@@ -119,16 +136,51 @@ final class RouteRecording {
         return false
     }
 
+    /// The Fishing panel (Fish button, or waiting for a bite), read from text alone.
+    static func atFishingSpot(_ boxes: [TextBox]) -> Bool {
+        FishingScreenClassifier.classify(texts: boxes, reel: nil).isFishingPanel
+    }
+
+    /// Turns the camera with ← → until the "MOST ROLLED" board's title is on its spot. Found by its
+    /// text, so a biome's colours don't matter; the aimer gives up by itself if it's never read
+    /// (about 30 looks), and the loop has a hard cap too, so this never gets stuck (owner 22:55).
+    static func alignToLeaderboard() async throws -> Bool {
+        var aimer = CameraAimer(target: LeaderboardFinder.target, tolerance: LeaderboardFinder.tolerance)
+        let reader = MerchantRunner()
+        for _ in 0..<45 {
+            try Task.checkCancellation()
+            let x = LeaderboardFinder.find(try await reader.readText(in: LeaderboardFinder.region))
+            switch aimer.next(portalX: x) {
+            case .done(let centred):
+                RunLog.log("camera: \(centred ? "board on its spot" : "board not on its spot") at \(x.map { String(format: "%.3f", $0) } ?? "—")")
+                return centred
+            case .turn(let key, let ms):
+                RunLog.log("camera: board at \(x.map { String(format: "%.3f", $0) } ?? "not in view") → \(key) \(ms) ms")
+                try await InputPoster.shared.press(key, holdMs: ms)
+                try await Task.sleep(for: .milliseconds(350))
+            }
+        }
+        RunLog.log("camera: board not on its spot after 45 steps")
+        return false
+    }
+
     /// Replays a recorded route (sale trips). A watcher reads the screen meanwhile and the replay stops
     /// as soon as "Captain Flarg · Talk" shows (a faster walker arrives early). Every key is released
     /// at the end, whatever happens. Returns true if Talk was seen.
     static func play(_ route: FlargRoute, reader: MerchantRunner) async throws -> Bool {
+        try await play(route, reader: reader, region: CGRect(x: 0, y: 0, width: 1, height: 1)) {
+            if case .talk = SaleScreenReader.read($0) { true } else { false }
+        }
+    }
+
+    /// The same for any destination: stops early as soon as `arrived` says so from the text in `region`.
+    static func play(_ route: FlargRoute, reader: MerchantRunner, region: CGRect,
+                     arrived: @escaping @MainActor ([TextBox]) -> Bool) async throws -> Bool {
         final class Flag { var talk = false }
         let flag = Flag()
         let watcher = Task { @MainActor in
             while !Task.isCancelled && !flag.talk {
-                if let boxes = try? await reader.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)),
-                   case .talk = SaleScreenReader.read(boxes) { flag.talk = true }
+                if let boxes = try? await reader.readText(in: region), arrived(boxes) { flag.talk = true }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
@@ -136,7 +188,7 @@ final class RouteRecording {
         defer { watcher.cancel(); InputPoster.shared.releaseAll() }
         for step in route.steps {
             while true {
-                if flag.talk { RunLog.log("route: Talk seen, stopping early"); return true }
+                if flag.talk { RunLog.log("route: arrived, stopping early"); return true }
                 let wait = Double(step.atMs) / 1000 - Date().timeIntervalSince(t0)
                 if wait <= 0 { break }
                 try await Task.sleep(for: .milliseconds(Int(min(0.05, wait) * 1000) + 1))

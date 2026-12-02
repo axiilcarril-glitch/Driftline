@@ -303,6 +303,32 @@ final class MerchantRunner {
             RunLog.log("return: the Fishing panel showed, then went away: keep looking")
             return false
         }
+        // The recorded route (owner 2026-12-02 22:55): camera to the MOST ROLLED board, replay, done when
+        // the Fishing panel shows; a few short steps around its end if not, then reset and replay again.
+        if let route = model.config.merchants.effectiveSpotRoute() {
+            for n in 0..<max(1, model.config.merchants.returnResets) {
+                guard model.running, budget.request() else { break }
+                model.phase = "Walking to the fishing spot (try \(n + 1))"
+                RunLog.log("return: route try \(n + 1)")
+                try await UserActivity.yield(to: model)
+                try await respawn()
+                try await Task.sleep(for: .milliseconds(3500))
+                guard try await RouteRecording.alignToLeaderboard() else {
+                    RunLog.log("return: MOST ROLLED board not lined up, resetting again")
+                    continue
+                }
+                _ = try await RouteRecording.play(route, reader: self, region: FishingRunner.textRegion) { RouteRecording.atFishingSpot($0) }
+                if try await settled() { RunLog.log("return: Fishing panel found after the route"); return true }
+                for step in SpotSearch.sideSteps {
+                    try await UserActivity.yield(to: model)
+                    try await InputPoster.shared.press(step.key, holdMs: step.ms)
+                    try await Task.sleep(for: .milliseconds(300))
+                    if try await settled() { RunLog.log("return: Fishing panel found after a short \(step.key) step"); return true }
+                }
+            }
+            return false
+        }
+        // No route yet: the old search walk.
         // The way that worked last time first; the camera turned to the red portal first, so the same
         // turn means the same direction every time (owner 2026-12-02: up to 10 tries of 37 s).
         let hints = model.config.merchants.returnHints

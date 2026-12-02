@@ -89,7 +89,10 @@ public struct CameraAimer: Sendable {
     private var maxMs = 200
     private var flips = 0
     private var searching = 0
-    public init() {}
+    /// Where the landmark is brought, and how close is close enough (the portal's by default).
+    private let aimAt: Double
+    private let within: Double
+    public init(target: Double = CameraAimer.target, tolerance: Double = CameraAimer.tolerance) { aimAt = target; within = tolerance }
 
     public mutating func next(portalX x: Double?) -> Step {
         guard let x else {
@@ -107,12 +110,12 @@ public struct CameraAimer: Sendable {
             lastMs = 0
             return .turn(lastKey ?? .right, 150)
         }
-        let dx = x - Self.target
+        let dx = x - aimAt
         if let lx = lastX, lastMs > 0, abs(x - lx) > 0.003 { rate = abs(x - lx) / Double(lastMs) }
-        if abs(dx) <= Self.tolerance { return .done(centred: true) }
+        if abs(dx) <= within { return .done(centred: true) }
         let sign = dx < 0 ? -1 : 1
         if lastSign != 0, sign != lastSign { flips += 1; maxMs = max(10, lastMs / 2) }
-        if flips >= 8 { return .done(centred: abs(dx) <= 0.08) }
+        if flips >= 8 { return .done(centred: abs(dx) <= within * 2) }
         var ms = rate.map { Int(abs(dx) / $0 * 0.7) } ?? Int(abs(dx) * 300)
         ms = min(maxMs, max(10, ms))
         // Portal left of the spot: turn the camera left (the portal moves right on screen).

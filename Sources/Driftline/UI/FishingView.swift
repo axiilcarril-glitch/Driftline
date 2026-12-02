@@ -17,6 +17,33 @@ struct FishingView: View {
                 .glassCard()
 
                 VStack(alignment: .leading, spacing: 8) {
+                    Label("Route to the fishing spot", systemImage: "point.topleft.down.to.point.bottomright.curvepath").font(.headline)
+                    if let r = model.config.merchants.spotRoute {
+                        Text("Recorded: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s, \(r.presses) key presses. Start works from anywhere, and every walk back replays it.")
+                    } else if SpotRoute.builtIn != nil {
+                        Text("Using Driftline's built-in route: Start works from anywhere. Record your own only if it doesn't work for you.").foregroundStyle(.secondary)
+                    } else {
+                        Text("Not recorded: start at the spot yourself; after a merchant or a sale, Driftline searches its way back.").foregroundStyle(.secondary)
+                    }
+                    Text("Press Record: Driftline resets you and turns the camera to the MOST ROLLED board, then walk to the fishing spot with W A S D, Space and the ← → arrows (turning the camera with the mouse isn't recorded). Recording ends by itself when the Fishing panel appears.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        if model.routeRecording {
+                            Button("Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
+                        } else {
+                            Button(model.config.merchants.spotRoute == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model, target: .fishingSpot) }
+                                .disabled(model.running)
+                        }
+                        if model.config.merchants.spotRoute != nil, !model.routeRecording {
+                            Button("Delete route", role: .destructive) { model.config.merchants.spotRoute = nil }
+                        }
+                    }
+                    if let s = model.spotRouteStatus { Text(s).font(.callout) }
+                }
+                .font(.callout)
+                .glassCard()
+
+                VStack(alignment: .leading, spacing: 8) {
                     Label("How to fish", systemImage: "info.circle").font(.headline)
                     Text("1. In Roblox, walk to a fishing spot until the Fishing panel with the Fish button shows.")
                     Text("2. Press Start (F1) and leave the keyboard alone. Driftline casts, hooks, plays the minigame, closes the result and repeats.")

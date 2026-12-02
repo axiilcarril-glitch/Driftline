@@ -37,11 +37,13 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
     public var returnHint: SearchAttempt?
     /// The last few turns that worked, newest first (one per spawn spot, owner 2026-12-02 18:08).
     public var returnHints: [SearchAttempt] = []
+    /// The owner's recorded route from the spawn to the fishing spot (owner 2026-12-02 22:55).
+    public var spotRoute: FlargRoute?
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots, returnHint, returnHints
+        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots, returnHint, returnHints, spotRoute
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -59,6 +61,7 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         returnHint = (try? c.decodeIfPresent(SearchAttempt.self, forKey: .returnHint)) ?? nil
         returnHints = (try? c.decodeIfPresent([SearchAttempt].self, forKey: .returnHints)) ?? []
         if returnHints.isEmpty, let h = returnHint { returnHints = [h] }
+        spotRoute = (try? c.decodeIfPresent(FlargRoute.self, forKey: .spotRoute)) ?? nil
     }
 }
 
