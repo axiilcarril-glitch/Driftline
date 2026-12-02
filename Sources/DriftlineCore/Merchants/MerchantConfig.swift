@@ -31,11 +31,13 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
     public var minDarkPoints = 0
     /// Resets allowed when walking back to fishing.
     public var returnResets = 20
+    /// Send a picture of the merchant's shop to the Merchants webhooks (owner 2026-12-02).
+    public var shopScreenshots = false
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets
+        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -49,6 +51,7 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         jesterKeepAtLeast = c.lenient(.jesterKeepAtLeast, d.jesterKeepAtLeast)
         minDarkPoints = c.lenient(.minDarkPoints, d.minDarkPoints)
         returnResets = c.lenient(.returnResets, d.returnResets)
+        shopScreenshots = c.lenient(.shopScreenshots, d.shopScreenshots)
     }
 }
 

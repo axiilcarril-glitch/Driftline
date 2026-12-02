@@ -16,6 +16,7 @@ On crée **un salon par type de message**, puis un webhook dans chacun :
 |---|---|---|
 | `#marchands` | Mari, Jester, Rin… qui arrivent, et ce qui a été acheté ou vendu | **Merchants** |
 | `#captures` | Une photo de l'inventaire et des auras, de temps en temps | **Screenshots** |
+| `#auras` | Les nouvelles auras de l'onglet Server du chat, toutes les quelques minutes | **Auras** |
 | `#erreurs` | Quand la macro s'arrête ou a un problème | **Errors** |
 
 Tu peux aussi tout mettre dans un seul salon : un seul webhook avec toutes les cases cochées.
@@ -48,7 +49,9 @@ Pour le salon `#marchands` :
 5. Sous le webhook ajouté, laisse cochée seulement la bonne case : pour `marchands`, uniquement **Merchants**. Décoche **Biomes** (les messages de biomes arriveront dans une prochaine version du guide).
 6. Clique sur **Send test**. Un message « test » doit apparaître dans le salon sur Discord. Si oui, c'est bon ✅.
 
-Recommence les étapes 2 et 3 pour `captures` et `erreurs`, en cochant à chaque fois la case du tableau.
+Recommence les étapes 2 et 3 pour `captures`, `auras` et `erreurs`, en cochant à chaque fois la case du tableau.
+
+Pour les auras : onglet **Extras**, partie **New auras on Discord**, choisis tous les combien. Désactive toi-même les messages **Global** dans le chat Roblox, pour ne voir que les auras de ton serveur.
 
 ## Si ça ne marche pas
 

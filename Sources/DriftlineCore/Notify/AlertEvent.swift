@@ -1,6 +1,6 @@
 import Foundation
 
-public enum AlertCategory: Sendable { case biomes, merchants, errors, test }
+public enum AlertCategory: Sendable { case biomes, merchants, errors, auras, test }
 
 public enum AlertEvent: Equatable, Sendable {
     case biome(BiomeChange)
@@ -9,6 +9,8 @@ public enum AlertEvent: Equatable, Sendable {
     case error(String)
     /// "Send test": names the message types this webhook is set to receive (owner, 2026-12-02).
     case webhookTest(kinds: [String])
+    /// A new aura in the chat's Server tab (owner, 2026-12-02).
+    case aura(AuraFound)
 
     public static func test(_ hook: WebhookConfig) -> AlertEvent { .webhookTest(kinds: hook.kinds) }
 
@@ -18,6 +20,7 @@ public enum AlertEvent: Equatable, Sendable {
         case .merchant: .merchants
         case .stopped, .error: .errors
         case .webhookTest: .test
+        case .aura: .auras
         }
     }
 
@@ -28,6 +31,7 @@ public enum AlertEvent: Equatable, Sendable {
         case .stopped: "Driftline stopped"
         case .error: "Driftline error"
         case .webhookTest(let k): k.isEmpty ? "Test" : "Test: " + k.joined(separator: ", ")
+        case .aura(let a): "Aura: \(a.aura)"
         }
     }
 
@@ -39,6 +43,7 @@ public enum AlertEvent: Equatable, Sendable {
         case .error(let m): m
         case .webhookTest(let k): k.isEmpty ? "This webhook works, but nothing is ticked: it will receive nothing."
             : "This webhook works. It will receive: " + k.joined(separator: ", ") + "."
+        case .aura(let a): (a.player.isEmpty ? "" : "\(a.player) found ") + "\(a.aura), 1 in \(a.rarity.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US"))))"
         }
     }
 }

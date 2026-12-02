@@ -30,6 +30,7 @@ final class MerchantRunner {
 
     private var watch = MerchantWatch()
     private var lastPeek = Date.distantPast
+    private var auraBookmark = AuraBookmark()
     private let started = Date()
 
     func peekDue() -> Bool {
@@ -52,6 +53,31 @@ final class MerchantRunner {
             return m
         }
         return nil
+    }
+
+    /// Aura feed (owner, 2026-12-02): open the chat's Server tab, read the auras, go back to the Here tab
+    /// (where the merchants are watched). Returns only the auras below the bookmark.
+    func readServerAuras() async throws -> [AuraFound] {
+        try InputPoster.shared.hover(atNormalized: Self.chatHover)
+        try await Task.sleep(for: .milliseconds(450))
+        defer { try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45)) }
+        guard let server = ServerFeed.tab("server", in: try await readText(in: Self.chatRegion)) else {
+            RunLog.log("aura feed: the chat's Server tab wasn't found"); return []
+        }
+        try await InputPoster.shared.click(atNormalized: server)
+        try InputPoster.shared.hover(atNormalized: Self.chatHover)
+        try await Task.sleep(for: .milliseconds(800))
+        let boxes = try await readText(in: Self.chatRegion)
+        let found = ServerFeed.auras(boxes)
+        let new = auraBookmark.newer(found)
+        RunLog.log("aura feed: \(found.count) in view, \(new.count) new\(new.isEmpty ? "" : ": " + new.map { "\($0.aura) 1/\($0.rarity)" }.joined(separator: ", "))")
+        if let here = ServerFeed.tab("here", in: boxes) {
+            try await InputPoster.shared.click(atNormalized: here)
+            try await Task.sleep(for: .milliseconds(400))
+        } else {
+            RunLog.log("aura feed: the Here tab wasn't found, the chat stays on Server")
+        }
+        return new
     }
 
     // MARK: Visit
@@ -81,10 +107,21 @@ final class MerchantRunner {
         let cfg = model.config.merchants
         var v = MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
         let t0 = Date()
+        var shopSent = false
         while model.running, Date().timeIntervalSince(t0) < 120 {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
             let obs = try await observeVisit()
+            // A picture of what the merchant sells, once per visit, to the Merchants webhooks (owner 2026-12-02).
+            if case .shop = obs, cfg.shopScreenshots, !shopSent {
+                shopSent = true
+                try await Task.sleep(for: .milliseconds(400))   // let the shop finish drawing
+                if let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = ExtrasRunner.jpeg(image) {
+                    let results = await model.webhookSender.sendImages(content: "Driftline: \(m.rawValue)'s shop", files: [("shop.jpg", d)],
+                                                                       to: model.config.webhooks, kind: .merchants)
+                    RunLog.log("visit: shop picture \(results)")
+                }
+            }
             let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
             if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
             switch cmd {

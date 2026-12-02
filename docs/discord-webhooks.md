@@ -18,6 +18,7 @@ Make **one channel per kind of message**, then one webhook in each:
 |---|---|---|
 | `#merchants` | Mari, Jester, Rin… arriving, and what was bought or sold | **Merchants** |
 | `#screenshots` | A picture of your inventory and auras, now and then | **Screenshots** |
+| `#auras` | New auras from the chat's Server tab, every few minutes | **Auras** |
 | `#errors` | When the macro stops or runs into a problem | **Errors** |
 
 You can also put everything in one channel: a single webhook with every box ticked.
@@ -50,9 +51,11 @@ For `#merchants`:
 5. Under the new webhook, keep only the right box ticked. For `merchants`, that's **Merchants** only, so untick **Biomes**: biome messages will come in a later version of this guide.
 6. Click **Send test**. A "test" message should appear in the channel on Discord. If it does, you're done ✅.
 
-Repeat steps 2 and 3 for `screenshots` and `errors`, ticking the box from the table each time.
+Repeat steps 2 and 3 for `screenshots`, `auras` and `errors`, ticking the box from the table each time.
 
 For pictures, also pick how often to send them: **Extras** tab, **Discord captures**.
+
+For new auras, pick how often to look: **Extras** tab, **New auras on Discord**. Turn off the **Global** messages in the Roblox chat yourself, so only your server's auras show.
 
 ## If it doesn't work
 

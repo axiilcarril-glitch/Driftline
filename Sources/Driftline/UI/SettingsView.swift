@@ -37,6 +37,7 @@ struct SettingsView: View {
                             Toggle("Merchants", isOn: $hook.merchants)
                             Toggle("Errors", isOn: $hook.errors)
                             Toggle("Screenshots", isOn: $hook.screenshots)
+                            Toggle("Auras", isOn: $hook.auras)
                         }
                         if let r = model.lastAlertResults.first(where: { resultName($0) == hook.name }) {
                             Text(describe(r)).font(.caption).foregroundStyle(isSent(r) ? .green : .red)

@@ -19,6 +19,8 @@ struct MerchantsView: View {
             }
             Section("Go to merchants") {
                 Toggle("Teleport and buy (needs the Merchant Controller pass)", isOn: $model.config.merchants.goToMerchants)
+                Toggle("Send a picture of the shop to Discord (webhooks with Merchants ticked)", isOn: $model.config.merchants.shopScreenshots)
+                    .disabled(!model.config.merchants.goToMerchants)
                 LabeledContent("Never go below (coins)") {
                     TextField("0", value: $model.config.merchants.minCoins, format: .number).frame(width: 120)
                 }

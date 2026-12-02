@@ -81,6 +81,7 @@ public actor WebhookSender {
             case .biomes: hook.biomes
             case .merchants: hook.merchants
             case .errors: hook.errors
+            case .auras: hook.auras
             case .test: true
             }
             guard hook.enabled, wanted else { results.append(.skipped(hook.name)); continue }
@@ -92,13 +93,18 @@ public actor WebhookSender {
         return results
     }
 
-    /// Images (inventory, aura storage) to the webhooks with Screenshots on.
-    public func sendImages(content: String, files: [(name: String, data: Data)], to hooks: [WebhookConfig]) async -> [WebhookResult] {
+    /// Which webhooks get a picture: Screenshots (inventory, aura storage) or Merchants (the shop).
+    public enum ImageKind: Sendable { case screenshots, merchants }
+
+    /// Images to the webhooks with that kind ticked.
+    public func sendImages(content: String, files: [(name: String, data: Data)], to hooks: [WebhookConfig],
+                           kind: ImageKind = .screenshots) async -> [WebhookResult] {
         var results: [WebhookResult] = []
         let boundary = "driftline-\(UUID().uuidString)"
         let body = DiscordPayload.multipart(content: content, files: files, boundary: boundary)
         for hook in hooks {
-            guard hook.enabled, hook.screenshots else { results.append(.skipped(hook.name)); continue }
+            let wanted = kind == .screenshots ? hook.screenshots : hook.merchants
+            guard hook.enabled, wanted else { results.append(.skipped(hook.name)); continue }
             guard Self.isValid(hook.url), let url = URL(string: hook.url) else {
                 results.append(.failed(hook.name, reason: "invalid URL")); continue
             }

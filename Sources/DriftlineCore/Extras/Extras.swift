@@ -18,10 +18,12 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
     /// is skipped next time (owner, 2026-12-02).
     public var auraPages: [Data] = []
     public var auraPagesThreshold = 0
+    /// Minutes between two looks at the chat's Server tab for new auras; 0 = off (owner, 2026-12-02: 5).
+    public var auraFeedMinutes = 0
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay, auraPages, auraPagesThreshold }
+    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay, auraPages, auraPagesThreshold, auraFeedMinutes }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ExtrasConfig()
@@ -33,6 +35,7 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
         rejoinLastDay = c.lenient(.rejoinLastDay, d.rejoinLastDay)
         auraPages = c.lenient(.auraPages, d.auraPages)
         auraPagesThreshold = c.lenient(.auraPagesThreshold, d.auraPagesThreshold)
+        auraFeedMinutes = c.lenient(.auraFeedMinutes, d.auraFeedMinutes)
     }
 }
 

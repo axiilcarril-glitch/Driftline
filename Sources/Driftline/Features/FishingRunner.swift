@@ -41,6 +41,7 @@ final class FishingRunner {
         var items = BiomeItemTimer()
         var captures = IntervalTimer(), auraLock = IntervalTimer()
         var castWatch = CastWatch()
+        var auraFeed = IntervalTimer()
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -180,6 +181,12 @@ final class FishingRunner {
                         lastProgress = Date()
                         continue
                     }
+                }
+
+                // Aura feed (owner, 2026-12-02): every N minutes, new auras from the chat's Server tab.
+                if idle, try await feedAuras(model: model, merchants: merchants, nowS: nowS, timer: &auraFeed) {
+                    lastProgress = Date()
+                    continue
                 }
 
                 // 3. Act.
@@ -352,6 +359,7 @@ final class FishingRunner {
         var items = BiomeItemTimer()
         var captures = IntervalTimer(), auraLock = IntervalTimer()
         let started = Date()
+        var auraFeed = IntervalTimer()
         do {
             while model.running {
                 try Task.checkCancellation()
@@ -388,6 +396,7 @@ final class FishingRunner {
                                      captures: &captures, auraLock: &auraLock)
                 guard model.running else { return }
                 model.phase = "Watching the chat for merchants (fishing off)"
+                _ = try await feedAuras(model: model, merchants: merchants, nowS: nowS, timer: &auraFeed)
                 if merchants.peekDue(), let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
@@ -407,6 +416,17 @@ final class FishingRunner {
             RunLog.log("error: \(error)")
             if model.running, !(error is CancellationError) { model.stop(reason: "Stopped: \(error)") }
         }
+    }
+
+    // MARK: Aura feed
+
+    /// True when it looked (the chat was clicked). Only with a webhook that has Auras ticked.
+    private func feedAuras(model: AppModel, merchants: MerchantRunner, nowS: Int, timer: inout IntervalTimer) async throws -> Bool {
+        guard timer.due(nowS: nowS, everyMinutes: model.config.extras.auraFeedMinutes),
+              model.config.webhooks.contains(where: { $0.enabled && $0.auras }) else { return false }
+        timer.done(nowS: nowS)
+        for a in try await merchants.readServerAuras() { model.biomeAlerts.notify(.aura(a), model: model) }
+        return true
     }
 
     // MARK: Looking

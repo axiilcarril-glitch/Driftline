@@ -37,17 +37,19 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
     public var errors: Bool
     /// Inventory and aura captures (owner, 2026-12-02). Off for webhooks made before it existed.
     public var screenshots: Bool
+    /// New auras from the chat's Server tab (owner, 2026-12-02). Off for older webhooks.
+    public var auras: Bool = false
     public var id: String { name }
     /// The message types ticked, in the order they're shown.
     public var kinds: [String] {
-        [(biomes, "Biomes"), (merchants, "Merchants"), (errors, "Errors"), (screenshots, "Screenshots")].filter(\.0).map(\.1)
+        [(biomes, "Biomes"), (merchants, "Merchants"), (errors, "Errors"), (screenshots, "Screenshots"), (auras, "Auras")].filter(\.0).map(\.1)
     }
     public init(name: String, url: String, enabled: Bool = true, biomes: Bool = true, merchants: Bool = true, errors: Bool = true,
                 screenshots: Bool = false) {
         self.name = name; self.url = url; self.enabled = enabled
         self.biomes = biomes; self.merchants = merchants; self.errors = errors; self.screenshots = screenshots
     }
-    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors, screenshots }
+    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors, screenshots, auras }
     /// name and url are required; every toggle defaults to on.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -58,6 +60,7 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
         merchants = c.lenient(.merchants, true)
         errors = c.lenient(.errors, true)
         screenshots = c.lenient(.screenshots, false)
+        auras = c.lenient(.auras, false)
     }
 }
 

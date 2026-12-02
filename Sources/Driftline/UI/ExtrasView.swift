@@ -5,6 +5,7 @@ import DriftlineCore
 struct ExtrasView: View {
     @Bindable var model: AppModel
     private let captureChoices = [0, 30, 60, 120, 240]
+    private let feedChoices = [0, 5, 10, 20, 30]
     private let lockChoices = [0, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000]
 
     var body: some View {
@@ -17,6 +18,17 @@ struct ExtrasView: View {
                     .font(.callout).foregroundStyle(.secondary)
                 if model.config.extras.captureMinutes > 0, !model.config.webhooks.contains(where: { $0.enabled && $0.screenshots }) {
                     Text("No webhook has “Screenshots” ticked yet: nothing will be sent.").font(.callout).foregroundStyle(.orange)
+                }
+            }
+
+            Section("New auras on Discord") {
+                Picker("Check the chat's Server tab", selection: $model.config.extras.auraFeedMinutes) {
+                    ForEach(feedChoices, id: \.self) { m in Text(m == 0 ? "Off" : "Every \(m) min").tag(m) }
+                }
+                Text("While waiting for a bite, Driftline opens the chat's Server tab, posts the auras found since its last look to the webhooks with “Auras” ticked (Settings tab), then goes back to the Here tab. The first look only remembers where it is, so old auras aren't sent. Turn off the Global messages in the chat yourself, so only your server's auras show.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if model.config.extras.auraFeedMinutes > 0, !model.config.webhooks.contains(where: { $0.enabled && $0.auras }) {
+                    Text("No webhook has “Auras” ticked yet: nothing will be read or sent.").font(.callout).foregroundStyle(.orange)
                 }
             }
 

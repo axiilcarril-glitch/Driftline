@@ -297,3 +297,23 @@ func auraPageMemoryChecks(_ t: CheckRunner) {
         t.check("a page that changed: its auras are checked", n.next(screen(changed)) == .click(tiles[0]))
     }
 }
+
+/// Owner 2026-12-02: a toggle to send a picture of what the merchant sells.
+@MainActor
+func shopScreenshotChecks(_ t: CheckRunner) {
+    t.run("merchant shop pictures") {
+        let fake = FakeTransport([])
+        let sender = WebhookSender(transport: fake, sleep: { _ in })
+        var shots = WebhookConfig(name: "captures", url: "https://discord.com/api/webhooks/1/x", merchants: false); shots.screenshots = true
+        let merch = WebhookConfig(name: "merchants", url: "https://discord.com/api/webhooks/2/y", biomes: false, errors: false)
+        let hooks = [shots, merch]
+        let results = sem { await sender.sendImages(content: "x", files: [("shop.jpg", Data([1]))], to: hooks, kind: .merchants) }
+        t.check("the shop picture goes to the Merchants webhook", results == [.skipped("captures"), .sent("merchants")], "\(results)")
+        t.check("off by default", MerchantConfig().shopScreenshots == false)
+        let old = try JSONDecoder().decode(MerchantConfig.self, from: Data(#"{"alerts":true,"goToMerchants":true}"#.utf8))
+        t.check("older settings still load, toggle off", old.goToMerchants && !old.shopScreenshots)
+        var on = MerchantConfig(); on.shopScreenshots = true
+        let back = try JSONDecoder().decode(MerchantConfig.self, from: try JSONEncoder().encode(on))
+        t.check("the toggle is saved", back.shopScreenshots)
+    }
+}
