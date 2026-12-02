@@ -310,8 +310,9 @@ public struct FishSaleTrip: Sendable {
         // review 2026-12-01).
         // A name OCR can't place ("Fish" for Monk Fish, owner 23:49): the fish we selected (checked before
         // Sell) is the one being sold.
+        // No fish named at all (Sell All's own question): never trusted (review 2026-12-02).
         let readable = FishSaleConfig.parse(name) != nil
-        let ok = readable
+        let ok = name.trimmingCharacters(in: .whitespaces).isEmpty ? false : readable
             ? pending.map { Self.key($0) == Self.key(name) } == true && config.decision(for: name) == .sell
             : pending.map { config.decision(for: $0) == .sell } == true
         if ok, let p = pending {

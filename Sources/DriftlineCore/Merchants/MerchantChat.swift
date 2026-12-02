@@ -18,9 +18,11 @@ public enum MerchantChat {
             guard t.contains("arrived") || t.contains("arrive") else { continue }
             guard t.contains("island") || t.contains("isl") else { continue }
             for m in Merchant.allCases {
-                // Whole word only: "rin" is inside "bring", "during"…
+                // "rin" is inside "bring", "during"…: a whole word for Rin only. Mari and Jester by
+                // substring, OCR sometimes drops the space ("Marihas", review 2026-12-02).
                 let name = m.rawValue.lowercased().replacingOccurrences(of: "o", with: "a")
-                if t.range(of: "\\b\(name)\\b", options: .regularExpression) != nil, !found.contains(m) { found.append(m) }
+                let hit = m == .rin ? t.range(of: "\\b\(name)\\b", options: .regularExpression) != nil : t.contains(name)
+                if hit, !found.contains(m) { found.append(m) }
             }
         }
         return found
@@ -97,7 +99,8 @@ public struct MerchantWatch: Sendable {
         }
         previous = keys
         let found = MerchantChat.arrivals(in: fresh)
-        if !found.isEmpty { pauseFrom = t }
+        // Mari and Jester share the merchant timer; Rin (announced only) doesn't pause the watch.
+        if found.contains(where: { $0 != .rin }) { pauseFrom = t }
         return found
     }
 

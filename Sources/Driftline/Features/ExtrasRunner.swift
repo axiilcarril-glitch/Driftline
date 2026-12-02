@@ -26,8 +26,16 @@ final class ExtrasRunner {
         try await Task.sleep(for: .milliseconds(ms))
     }
 
-    static func png(_ image: CGImage) -> Data? {
-        NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    /// At most 1600 px wide, JPEG: two Retina PNGs went over Discord's 10 MB per message (review 2026-12-02).
+    static func jpeg(_ image: CGImage) -> Data? {
+        let scale = min(1, 1600 / Double(image.width))
+        let w = Int(Double(image.width) * scale), h = Int(Double(image.height) * scale)
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let small = ctx.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: small).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
     }
 
     // MARK: Aura Storage
@@ -37,7 +45,10 @@ final class ExtrasRunner {
         for icon in Self.auraIcons {
             try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)   // the chat folds away
             try await Task.sleep(for: .milliseconds(600))
-            try await click(icon, wait: 1_000)
+            try await click(icon, wait: 300)
+            // Off the icon: its tooltip mustn't be read as the panel's title (review 2026-12-02).
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+            try await Task.sleep(for: .milliseconds(700))
             let (_, boxes, aspect) = try await frame()
             if AuraStorageReader.read(boxes, aspect: aspect).isOpen { RunLog.log("aura storage: open"); return true }
             // Something else opened: close it again with the same icon.
@@ -71,12 +82,12 @@ final class ExtrasRunner {
         let (img, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
         let inv = try await Task.detached(priority: .userInitiated) { try PotionInventoryReader.read(img) }.value
         if inv.isOpen, !inv.itemsActive, let tab = inv.itemsTab { try await click(tab, wait: 900) }
-        if inv.isOpen, let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.png(image) {
-            files.append(("inventory.png", d))
+        if inv.isOpen, let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.jpeg(image) {
+            files.append(("inventory.jpg", d))
         }
         try await merchants.closeInventory()
-        if try await openAuraStorage(), let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.png(image) {
-            files.append(("auras.png", d))
+        if try await openAuraStorage(), let (image, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame(), let d = Self.jpeg(image) {
+            files.append(("auras.jpg", d))
         }
         try await closeAuraStorage()
         guard !files.isEmpty else { return "Capture: nothing could be opened" }
@@ -91,7 +102,8 @@ final class ExtrasRunner {
     func lockAuras(model: AppModel) async throws -> String {
         var locker = AuraLocker(threshold: model.config.extras.auraLockFrom)
         let t0 = Date()
-        while model.running, Date().timeIntervalSince(t0) < 240 {
+        // ~2 s per aura: a 100-aura storage needs a few minutes (review 2026-12-02).
+        while model.running, Date().timeIntervalSince(t0) < 480 {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
             let (_, boxes, aspect) = try await frame()

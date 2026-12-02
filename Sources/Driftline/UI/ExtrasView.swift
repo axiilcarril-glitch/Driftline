@@ -24,7 +24,7 @@ struct ExtrasView: View {
                 Picker("Lock auras from", selection: $model.config.extras.auraLockFrom) {
                     ForEach(lockChoices, id: \.self) { n in Text(n == 0 ? "Off" : "1 in \(n.formatted())").tag(n) }
                 }
-                Text("Every 30 minutes Driftline opens the Aura Storage, clicks each aura and presses Lock on the unlocked ones at least this rare, so a new roll can't replace them. It never presses Remove or Unlock.")
+                Text("Every hour Driftline opens the Aura Storage, clicks each aura and presses Lock on the unlocked ones at least this rare, so a new roll can't replace them. It never presses Remove or Unlock.")
                     .font(.callout).foregroundStyle(.secondary)
             }
 

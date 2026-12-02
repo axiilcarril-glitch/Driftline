@@ -80,7 +80,7 @@ minutes (never more often than the game allows), only while none of the ticked b
 - **Discord captures:** every 30 min / 1 h / 2 h / 4 h, a picture of your inventory (Items) and of your
   Aura Storage, posted to the webhooks with **Screenshots** ticked. New to webhooks? Follow
   [the step-by-step guide](docs/discord-webhooks.md).
-- **Aura auto-lock:** pick a rarity (from 1 in 10,000 to 1 in 1,000,000,000); every 30 minutes Driftline
+- **Aura auto-lock:** pick a rarity (from 1 in 10,000 to 1 in 1,000,000,000); every hour Driftline
   presses **Lock** on the unlocked auras at least that rare. It never presses Remove or Unlock.
 - **Auto-rejoin:** paste your private server link; every day right after the game's day change
   (midnight UTC, shown in your own time) Driftline quits Roblox, opens your server, clicks **Play** and

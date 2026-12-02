@@ -224,7 +224,12 @@ public struct PotionPopper: Sendable {
     /// Is the selected item this potion?
     private func confirmed(_ name: String, _ d: String, before: String) -> Bool {
         guard !d.isEmpty, PotionCatalog.isVersion(name, description: d) else { return false }
-        if PotionCatalog.isSignature(name, description: d) { return true }   // a biome item's own text
+        // A biome item's own text: enough alone when it's a phrase no other item has; otherwise the text must
+        // also have changed since the click (or match what was learned).
+        if PotionCatalog.isSignature(name, description: d),
+           PotionCatalog.isStrongSignature(name) || !PotionScreen.similar(d, before)
+            || learned[name].map({ PotionScreen.similar(d, $0) }) == true { return true }
+        if PotionCatalog.signatures[name] != nil, !PotionCatalog.isSignature(name, description: d) { return false }
         if let known = learned[name] { return PotionScreen.similar(d, known) }
         // Another potion's known text (not a version of the same tile): that one is selected.
         let tile = PotionCatalog.tileName(name)

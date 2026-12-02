@@ -38,6 +38,10 @@ public enum PotionCatalog {
         "Biome Randomizer": ("biome", "dimensionmanipulating"),
     ]
 
+    /// A strong signature is a phrase no other item has: enough on its own, even if the text didn't change
+    /// since the click. The Randomizer's ("biome") is weak (review 2026-12-02).
+    public static func isStrongSignature(_ name: String) -> Bool { name == "Strange Controller" }
+
     /// Whether the selected item's description is this item's own (false for names without one).
     public static func isSignature(_ name: String, description: String) -> Bool {
         guard let sig = signatures[name] else { return false }

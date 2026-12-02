@@ -6,6 +6,9 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     var responses: [Result<(status: Int, headers: [String: String], body: Data), Error>]
     private(set) var calls: [(URL, Data)] = []
     init(_ r: [Result<(status: Int, headers: [String: String], body: Data), Error>]) { responses = r }
+    func post(_ url: URL, body: Data, contentType: String) async throws -> (status: Int, headers: [String: String], body: Data) {
+        try await post(url, body: body)
+    }
     func post(_ url: URL, body: Data) async throws -> (status: Int, headers: [String: String], body: Data) {
         let r = lock.withLock { () -> Result<(status: Int, headers: [String: String], body: Data), Error> in
             calls.append((url, body))

@@ -99,12 +99,28 @@ func auraLockerChecks(_ t: CheckRunner) {
         var l = AuraLocker(threshold: 1_000_000)
         t.check("storage closed: open it", l.next(.closed) == .open)
         t.check("first tile", l.next(screen(rarity: nil, rolledAt: nil, lock: false)) == .click(tiles[0]))
-        t.check("1 in 5,000,000 not locked: Lock", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: true)) == .click(lockB))
+        t.check("Lock seen once: look again before clicking", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: true)) == .wait(400))
+        t.check("Lock seen twice: Lock", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: true)) == .click(lockB))
+        t.check("then let the game redraw", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: true)) == .wait(1_500))
         t.check("now locked: next tile", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: false)) == .click(tiles[1]))
         t.check("1 in 2,000 (too common): next tile", l.next(screen(rarity: 2_000, rolledAt: 12, lock: true)) == .click(tiles[2]))
         t.check("already locked: done with the view → scroll", l.next(screen(rarity: 9_000_000, rolledAt: 13, lock: false)) == .scroll)
         t.check("after the scroll only known auras: close", l.next(screen(rarity: 9_000_000, rolledAt: 13, lock: false)) != .click(lockB))
         t.check("locked 1", l.lockedCount == 1)
+
+        var slow = AuraLocker(threshold: 1_000_000)
+        _ = slow.next(screen(rarity: nil, rolledAt: nil, lock: false))
+        _ = slow.next(screen(rarity: 5_000_000, rolledAt: 21, lock: true))
+        _ = slow.next(screen(rarity: 5_000_000, rolledAt: 21, lock: true))       // Lock
+        _ = slow.next(screen(rarity: 5_000_000, rolledAt: 21, lock: true))       // wait 1.5 s
+        t.check("still reads Lock after the click: never a second click (it could be Unlock by now)",
+                slow.next(screen(rarity: 5_000_000, rolledAt: 21, lock: true)) == .click(tiles[1]) && slow.lockedCount == 0)
+
+        let split = [TextBox(text: "Aura Storage", rect: CGRect(x: 0.45, y: 0.29, width: 0.12, height: 0.02)),
+                     TextBox(text: "Un", rect: CGRect(x: 0.30, y: 0.66, width: 0.02, height: 0.02)),
+                     TextBox(text: "lock", rect: CGRect(x: 0.322, y: 0.66, width: 0.03, height: 0.02))]
+        let sp = AuraStorageReader.read(split, aspect: 1.72)
+        t.check("'Un' + 'lock' read apart is Unlock: no Lock button", sp.lock == nil && sp.isLocked)
 
         var off = AuraLocker(threshold: 0)
         t.check("threshold off: nothing", off.next(.closed) == .finished("Aura lock is off"))
@@ -164,5 +180,65 @@ func extrasFixtureChecks(_ t: CheckRunner) {
         let loading = (try? TextReader.read(Fixtures.cgImage("rejoin-loading", folder: "extras"))) ?? []
         let ls = RejoinScreen.read(loading)
         if case .loading(let skip) = ls { t.check("loading, with its skip link", skip != nil, "\(loading.map(\.text))") } else { t.check("loading", false, "\(ls) \(loading.map(\.text))") }
+    }
+}
+
+
+/// Independent review 2026-12-02 (before v0.2.0).
+@MainActor
+func reviewFixChecks0202(_ t: CheckRunner) {
+    t.run("review fixes 2026-12-02") {
+        // Sell All's confirm (no fish named) outside Sell All: Cancel, never sell everything.
+        var cfg = FishSaleConfig(); cfg.sellFish = ["Monk Fish"]
+        let ok = CGPoint(x: 0.43, y: 0.58), cancel = CGPoint(x: 0.57, y: 0.58)
+        let monk = TextBox(text: "Monk Fish", rect: CGRect(x: 0.40, y: 0.43, width: 0.06, height: 0.02))
+        let shop = FishShopScreen(tiles: [monk], selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: nil)
+        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = v.next(.shop(shop), nowMs: 0)
+        var sel = shop; sel.selected = "Monk Fish"
+        _ = v.next(.shop(sel), nowMs: 800)
+        t.check("confirm with no fish name: Cancel", v.next(.confirm(name: "", sell: ok, cancel: cancel), nowMs: 1_600) == .click(cancel))
+
+        // Biome Randomizer: "biome" alone isn't enough when the text didn't change since the click.
+        t.check("Randomizer's signature is weak", !PotionCatalog.isStrongSignature("Biome Randomizer")
+                && PotionCatalog.isStrongSignature("Strange Controller"))
+        let search = CGPoint(x: 0.73, y: 0.37), tileP = CGPoint(x: 0.44, y: 0.46), use = CGPoint(x: 0.3, y: 0.7)
+        let potionText = "Gives you luck in the Glitched biome"
+        func inv(_ d: String, _ tiles: [PotionTile]) -> PotionObservation {
+            .inventory(PotionScreen(isOpen: true, itemsActive: true, itemsTab: nil, search: search, tiles: tiles,
+                                    description: d, use: use, quantity: nil, quantityIsOne: false))
+        }
+        let rnd = PotionTile(name: "Biome Randomizer", count: 1, center: tileP)
+        var p = PotionPopper(plan: [("Biome Randomizer", 1)])
+        _ = p.next(inv(potionText, []))
+        _ = p.next(inv(potionText, [rnd]))
+        t.check("another item's biome text still selected: never Use", p.next(inv(potionText, [rnd])) != .use(use))
+        var q = PotionPopper(plan: [("Biome Randomizer", 1)])
+        _ = q.next(inv(potionText, []))
+        _ = q.next(inv(potionText, [rnd]))
+        t.check("its own new text after the click: Use", q.next(inv("Changes the current biome at random.", [rnd])) == .use(use))
+
+        // Mari without a space ("Marihas"): still Mari. Rin stays a whole word.
+        t.check("'Marihas arrived' is Mari", MerchantChat.arrivals(in: ["[Merchant]: Marihas arrived on the island..."]) == [.mari])
+        // Rin doesn't pause the chat watch (Mari can still be seen right after).
+        var w = MerchantWatch()
+        _ = w.newArrivals(in: ["[Tip]: hello"], at: 0)
+        _ = w.newArrivals(in: ["[Tip]: hello", "[Merchant]: Rin has arrived on the island!!"], at: 10)
+        t.check("Rin, then Mari a minute later: Mari seen", w.newArrivals(in: ["[Tip]: hello", "[Merchant]: Rin has arrived on the island!!",
+                                                                             "[Merchant]: Mari has arrived on the island..."], at: 70) == [.mari])
+
+        // Discord: JPEG parts say so.
+        let body = String(decoding: DiscordPayload.multipart(content: "x", files: [("a.jpg", Data([1]))], boundary: "B"), as: UTF8.self)
+        t.check("JPEG attachment typed image/jpeg", body.contains("filename=\"a.jpg\"\r\nContent-Type: image/jpeg"))
+
+        // Rejoin: remembered across app restarts; Play only for real spellings.
+        var x = ExtrasConfig(); x.rejoinLastDay = "2026-12-3"
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let d3 = cal.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 0, minute: 10))!
+        t.check("already rejoined today (saved): no", !RejoinSchedule(lastDay: x.rejoinLastDay).due(now: d3, minuteUTC: 2))
+        t.check("day key", RejoinSchedule.day(d3) == "2026-12-3")
+        func box(_ s: String) -> TextBox { TextBox(text: s, rect: CGRect(x: 0.1, y: 0.85, width: 0.1, height: 0.03)) }
+        t.check("'Plus' in the corner isn't Play", RejoinScreen.read([box("Plus")]) == .unknown)
+        t.check("'Plov' is Play", RejoinScreen.read([box("Plov")]) != .unknown)
     }
 }

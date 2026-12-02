@@ -33,7 +33,7 @@ Owner-approved ("pour le reste, oui, vas-y", 2026-12-02). Shipped together in th
 
 ## 2. Aura auto-lock
 - Setting: off, or a rarity "lock from 1 in N" (N picked from a list: 10k, 100k, 1M, 10M, 100M, 1B).
-- Every 30 min, at a calm moment:
+- Every hour (30 min at first; review 2026-12-02: a full storage takes minutes), at a calm moment:
   1. Open the Aura Storage.
   2. For each tile without a padlock: click it, read "1 in N".
   3. If N ≥ the threshold and the button reads **Lock**, click it.

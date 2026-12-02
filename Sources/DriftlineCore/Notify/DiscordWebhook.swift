@@ -21,7 +21,7 @@ public enum DiscordPayload {
         add("--\(boundary)\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n")
         d.append(json); add("\r\n")
         for (i, f) in files.enumerated() {
-            add("--\(boundary)\r\nContent-Disposition: form-data; name=\"files[\(i)]\"; filename=\"\(f.name)\"\r\nContent-Type: image/png\r\n\r\n")
+            add("--\(boundary)\r\nContent-Disposition: form-data; name=\"files[\(i)]\"; filename=\"\(f.name)\"\r\nContent-Type: \(f.name.hasSuffix(".jpg") ? "image/jpeg" : "image/png")\r\n\r\n")
             d.append(f.data); add("\r\n")
         }
         add("--\(boundary)--\r\n")
@@ -34,11 +34,6 @@ public protocol HTTPTransport: Sendable {
     func post(_ url: URL, body: Data, contentType: String) async throws -> (status: Int, headers: [String: String], body: Data)
 }
 
-extension HTTPTransport {
-    public func post(_ url: URL, body: Data, contentType: String) async throws -> (status: Int, headers: [String: String], body: Data) {
-        try await post(url, body: body)
-    }
-}
 
 public struct URLSessionTransport: HTTPTransport {
     public init() {}

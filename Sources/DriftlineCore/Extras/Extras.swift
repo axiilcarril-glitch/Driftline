@@ -12,10 +12,12 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
     public var rejoinLink = ""
     /// Minutes after 00:00 UTC (the game's day change) to rejoin.
     public var rejoinMinuteUTC = 2
+    /// The UTC day of the last rejoin, kept so an app restart doesn't rejoin twice (review 2026-12-02).
+    public var rejoinLastDay: String?
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC }
+    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ExtrasConfig()
@@ -24,6 +26,7 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
         rejoinEnabled = c.lenient(.rejoinEnabled, d.rejoinEnabled)
         rejoinLink = c.lenient(.rejoinLink, d.rejoinLink)
         rejoinMinuteUTC = c.lenient(.rejoinMinuteUTC, d.rejoinMinuteUTC)
+        rejoinLastDay = c.lenient(.rejoinLastDay, d.rejoinLastDay)
     }
 }
 
@@ -75,8 +78,15 @@ public enum AuraStorageReader {
             guard t.contains("rolled at") else { return nil }
             return number(in: t)
         }.first
-        let lock = boxes.first { foldText($0.text).replacingOccurrences(of: "o", with: "a") == "lack" }?.center
-        let unlock = boxes.contains { foldText($0.text).replacingOccurrences(of: "o", with: "a") == "unlack" }
+        let f = { (b: TextBox) in foldText(b.text).replacingOccurrences(of: "o", with: "a") }
+        let lockBox = boxes.first { f($0) == "lack" }
+        // Unlock, also when OCR splits it ("Un" + "lock"): a box ending in "un" just left of "lock" on its
+        // row means the button is Unlock — clicking it would unlock (review 2026-12-02).
+        let unlock = boxes.contains { f($0).contains("unlack") } || lockBox.map { l in
+            boxes.contains { $0 != l && f($0).hasSuffix("un") && abs($0.rect.midY - l.rect.midY) < l.rect.height
+                && $0.rect.maxX <= l.rect.minX + 0.01 && l.rect.minX - $0.rect.maxX < 0.03 }
+        } ?? false
+        let lock = lockBox?.center
         // Grid: measured on the owner's capture from the title (1000, 348) and its X (1471, 346). The X is
         // often missed by OCR: the Regular/Special tabs (975 and 1324, both read) give the same scale.
         var tiles: [CGPoint] = []
@@ -130,8 +140,8 @@ public struct AuraLocker: Sendable {
     private var index = -1
     private var prev: Int?
     private var waits = 0
-    private var locking = false
-    private var lockTries = 0
+    private var locking = 0          // 1: clicked, waiting for the redraw; 2: look at the result
+    private var lockSeen: Int?       // the aura whose Lock was read once already
     private var seen = Set<Int>()
     private var newOnPage = 0
     private var pages = 0
@@ -153,19 +163,24 @@ public struct AuraLocker: Sendable {
         if closing { return .close }
         guard !s.tiles.isEmpty else { return .wait(400) }
         if index < 0 { index = 0; waits = 0; return .click(s.tiles[0]) }
-        if locking {
-            if s.isLocked || s.lock == nil { lockedCount += 1; locking = false; return advance(s) }
-            if lockTries < 2, let b = s.lock { lockTries += 1; return .click(b) }
-            locking = false
+        // After a Lock click: give the game 1.5 s, then look once. Never a second click: by then the button
+        // may read Unlock (review 2026-12-02).
+        if locking == 1 { locking = 2; return .wait(1_500) }
+        if locking == 2 {
+            locking = 0
+            if s.isLocked { lockedCount += 1 }
             return advance(s)
         }
         // The selection may not have changed yet (or the tile was already selected).
         if (s.rolledAt == nil || s.rolledAt == prev) && waits < 2 { waits += 1; return .wait(300) }
         if let id = s.rolledAt, seen.insert(id).inserted { newOnPage += 1 }
-        if let b = s.lock, !s.isLocked, let r = s.rarity, r >= threshold {
-            locking = true; lockTries = 1
+        if let b = s.lock, !s.isLocked, let r = s.rarity, r >= threshold, let id = s.rolledAt {
+            // "Lock" (no Unlock) on two frames in a row for the same aura before clicking.
+            if lockSeen != id { lockSeen = id; return .wait(400) }
+            lockSeen = nil; locking = 1
             return .click(b)
         }
+        lockSeen = nil
         return advance(s)
     }
 
@@ -203,10 +218,11 @@ public enum RejoinLink {
 /// Once a day, right after the day change (00:00 UTC + a few minutes), within the following hour.
 public struct RejoinSchedule: Sendable {
     private var lastDay: String?
-    public init() {}
+    public init(lastDay: String? = nil) { self.lastDay = lastDay }
+    public var lastDayDone: String? { lastDay }
 
     static let utc: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }()
-    static func day(_ d: Date) -> String {
+    public static func day(_ d: Date) -> String {
         let c = utc.dateComponents([.year, .month, .day], from: d)
         return "\(c.year!)-\(c.month!)-\(c.day!)"
     }
@@ -236,8 +252,8 @@ public enum RejoinScreen: Equatable, Sendable {
 
     public static func read(_ boxes: [TextBox]) -> RejoinScreen {
         let f = boxes.map { (foldText($0.text), $0) }
-        // "Play" in the game's font: "Plav", "Plov" (owner's recording)…
-        if let play = f.first(where: { ($0.0.count == 4 && ($0.0.hasPrefix("pl") || $0.0.hasPrefix("pi"))) && $0.1.rect.midX < 0.4 && $0.1.rect.midY > 0.6 }) {
+        // "Play" in the game's font: "Plav", "Plov" (owner's recording)… only known spellings.
+        if let play = f.first(where: { ["play", "plav", "plov", "ploy", "piay", "plaw"].contains($0.0) && $0.1.rect.midX < 0.4 && $0.1.rect.midY > 0.6 }) {
             return .play(play.1.center)
         }
         let skip = f.first { $0.0.contains("clickheretoskip") || $0.0.contains("takingtoolong") }?.1.center

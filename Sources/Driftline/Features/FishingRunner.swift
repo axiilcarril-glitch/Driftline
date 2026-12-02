@@ -259,8 +259,15 @@ final class FishingRunner {
         let x = model.config.extras
         let runner = ExtrasRunner(merchants: merchants)
         let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
-        if x.rejoinEnabled, model.rejoinSchedule.due(now: Date(), minuteUTC: x.rejoinMinuteUTC) {
-            model.rejoinSchedule.done(now: Date())
+        if x.rejoinEnabled, RejoinSchedule(lastDay: x.rejoinLastDay).due(now: Date(), minuteUTC: x.rejoinMinuteUTC) {
+            // Saved in the settings: an app restart within the hour doesn't rejoin twice (review 2026-12-02).
+            model.config.extras.rejoinLastDay = RejoinSchedule.day(Date())
+            // A link that isn't a Roblox server link: say so once, keep fishing (no nightly stop).
+            guard RejoinLink.appURL(x.rejoinLink) != nil else {
+                RunLog.log("rejoin: skipped, the private server link isn't a Roblox server link")
+                model.biomeAlerts.notify(.merchant(name: "Rejoin skipped: the private server link isn't valid (Extras tab)"), model: model)
+                return false
+            }
             model.phase = "Rejoining the private server (new day)"
             guard try await runner.rejoin(model: model) else {
                 model.stop(reason: "Couldn't rejoin the private server"); return true
@@ -274,7 +281,7 @@ final class FishingRunner {
         }
         let wantCapture = captures.due(nowS: nowS, everyMinutes: x.captureMinutes)
             && model.config.webhooks.contains { $0.enabled && $0.screenshots }
-        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? 30 : 0)
+        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? 60 : 0)
         guard wantCapture || wantLock else { return false }
         if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
         if wantLock {
