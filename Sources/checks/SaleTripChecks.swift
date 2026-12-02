@@ -75,18 +75,16 @@ func saleTripChecks(_ t: CheckRunner) {
         _ = x.next(.shop(shop1), nowMs: 300); _ = x.next(.shop(shop2), nowMs: 400)
         t.check("confirm names another fish: Cancel", x.next(.confirm(name: "Starfish", sell: p, cancel: close), nowMs: 500) == .click(close))
 
-        // Never finds Flarg: 3 resets, then give up.
+        // Owner 2026-12-02 22:00: never stop looking for Flarg (a spawn a few studs off makes the route miss).
         var g = FishSaleTrip(config: cfg)
-        var last = VisitCommand.wait(0), steps = 0
-        var cmd = g.next(.nothing, nowMs: 0)
-        while steps < 300 {
-            if case .giveUp = cmd { break }
+        var resets = 0, gaveUp = false, steps = 0
+        while resets < 50 && steps < 20_000 {
+            let cmd = g.next(.nothing, nowMs: steps * 1000)
             steps += 1
-            cmd = g.next(.nothing, nowMs: steps * 1000)
-            last = .wait(0)
+            if case .giveUp = cmd { gaveUp = true; break }
+            if cmd == .reset { resets += 1 }
         }
-        _ = last
-        t.check("Flarg never found: give up after 3 tries", { if case .giveUp = cmd { true } else { false } }(), "\(cmd) after \(steps)")
+        t.check("Flarg never found: still trying after 50 tries", !gaveUp && resets == 50, "resets \(resets) gave up \(gaveUp)")
     }
 }
 
@@ -131,16 +129,16 @@ func routeChecks(_ t: CheckRunner) {
         var m = FishSaleTrip(config: cfg)
         var cmds: [SaleCommand] = []
         var now = 0
-        while cmds.count < 2_000 {
+        while cmds.filter({ $0 == .reset }).count < 31 {
             let c = m.next(.nothing, nowMs: now); now += 600
             cmds.append(c)
             if case .giveUp = c { break }
         }
         let routes = cmds.filter { $0 == .followRoute }.count
         let walks = cmds.filter { if case .walk = $0 { true } else { false } }.count
-        // Owner 2026-12-02: 10 tries before giving up (it stopped after 3); every third one is a search walk.
-        let gaveUp = cmds.last.map { if case .giveUp(let r) = $0 { r.contains("10 tries") } else { false } } ?? false
-        t.check("10 tries: the route 7 times, a search walk 3 times, then give up", routes == 7 && walks > 0 && gaveUp,
+        // Owner 2026-12-02 22:00: keep trying until Flarg is found; every third try is a search walk.
+        let gaveUp = cmds.contains { if case .giveUp = $0 { true } else { false } }
+        t.check("30 tries: the route 20 times, a search walk 10 times, never gives up", routes == 20 && walks > 0 && !gaveUp,
                 "routes \(routes) walks \(walks) last \(cmds.last!)")
     }
 }

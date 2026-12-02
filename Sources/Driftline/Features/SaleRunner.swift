@@ -18,7 +18,7 @@ final class SaleRunner {
         var lastSeen = ""
         var savedSkips = 0, savedMisses = 0
         var previousCmd: SaleCommand?
-        while model.running, Date().timeIntervalSince(t0) < 600 {     // room for 10 tries (owner 2026-12-02)
+        while model.running {     // no time limit: keep looking for Flarg until found (owner 2026-12-02 22:00)
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
             let boxes = try await merchants.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))

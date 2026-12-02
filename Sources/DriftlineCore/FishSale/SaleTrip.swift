@@ -178,8 +178,8 @@ public struct FishSaleTrip: Sendable {
 
     public static let legMs = 1000
     public static let legsPerTry = 14
-    /// Owner 2026-12-02: at least 10 tries before giving up (3 was too few).
-    public static let tries = 10
+    // Owner 2026-12-02 22:00: no try limit. A spawn a few studs off makes the route miss now and
+    // then; with a full inventory there's nothing else to do, so keep looking until Flarg is found.
 
     private let config: FishSaleConfig
     private var phase = Phase.start
@@ -256,6 +256,7 @@ public struct FishSaleTrip: Sendable {
         switch phase {
         case .start:
             tryNumber += 1
+            actions = 0   // the step limit guards one try (a stuck shop), not the search for Flarg
             phase = .resetting(since: nowMs)
             return .reset
 
@@ -284,7 +285,6 @@ public struct FishSaleTrip: Sendable {
                 phase = .afterRoute(checks: checks + 1)
                 return .step(m.key, ms: m.ms)
             }
-            guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }
             phase = .start
             return .wait(300)
 
@@ -296,7 +296,6 @@ public struct FishSaleTrip: Sendable {
                 let turn: GameKey? = legs == 0 ? [nil, GameKey.left, GameKey.right][(tryNumber - 1) % 3] : nil
                 return .walk(ms: Self.legMs, turn: turn, turnMs: 120)
             }
-            guard tryNumber < Self.tries else { return .giveUp("Couldn't find Captain Flarg after \(Self.tries) tries") }
             phase = .start
             return .wait(300)
 
