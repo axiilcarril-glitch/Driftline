@@ -238,6 +238,9 @@ public struct AuraLocker: Sendable {
         // The selection may not have changed yet (or the tile was already selected).
         if (s.rolledAt == nil || s.rolledAt == prev) && waits < 2 { waits += 1; return .wait(300) }
         if let id = s.rolledAt, seen.insert(id).inserted { newOnPage += 1 }
+        // The storage lists the rarest first: the first aura below the chosen rarity ends the pass (owner,
+        // 2026-12-02). A rarity not read is never taken as too common.
+        if let r = s.rarity, r < threshold { lockSeen = nil; closing = true; return .close }
         if let b = s.lock, !s.isLocked, let r = s.rarity, r >= threshold, let id = s.rolledAt {
             // "Lock" (no Unlock) on two frames in a row for the same aura before clicking.
             if lockSeen != id { lockSeen = id; return .wait(400) }

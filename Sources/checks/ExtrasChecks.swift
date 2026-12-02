@@ -103,10 +103,23 @@ func auraLockerChecks(_ t: CheckRunner) {
         t.check("Lock seen twice: Lock", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: true)) == .click(lockB))
         t.check("then let the game redraw", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: true)) == .wait(1_500))
         t.check("now locked: next tile", l.next(screen(rarity: 5_000_000, rolledAt: 11, lock: false)) == .click(tiles[1]))
-        t.check("1 in 2,000 (too common): next tile", l.next(screen(rarity: 2_000, rolledAt: 12, lock: true)) == .click(tiles[2]))
-        t.check("already locked: done with the view → scroll", l.next(screen(rarity: 9_000_000, rolledAt: 13, lock: false)) == .scroll)
-        t.check("after the scroll only known auras: close", l.next(screen(rarity: 9_000_000, rolledAt: 13, lock: false)) != .click(lockB))
+        t.check("already locked: next tile", l.next(screen(rarity: 9_000_000, rolledAt: 12, lock: false)) == .click(tiles[2]))
+        // Owner 2026-12-02: the storage is sorted rarest first, so the first aura below the chosen rarity
+        // ends the pass.
+        t.check("1 in 2,000 (below the chosen rarity): stop, close the storage", l.next(screen(rarity: 2_000, rolledAt: 13, lock: true)) == .close)
+        t.check("closed: finished", { if case .finished = l.next(.closed) { true } else { false } }())
         t.check("locked 1", l.lockedCount == 1)
+        var full = AuraLocker(threshold: 1_000_000)
+        _ = full.next(screen(rarity: nil, rolledAt: nil, lock: false))
+        _ = full.next(screen(rarity: 9_000_000, rolledAt: 31, lock: false))
+        _ = full.next(screen(rarity: 9_000_000, rolledAt: 32, lock: false))
+        t.check("all rare enough on the page: scroll for more", full.next(screen(rarity: 9_000_000, rolledAt: 33, lock: false)) == .scroll)
+        t.check("rarity not read: never taken as too common", { () -> Bool in
+            var u = AuraLocker(threshold: 1_000_000)
+            _ = u.next(screen(rarity: nil, rolledAt: nil, lock: false))
+            _ = u.next(screen(rarity: nil, rolledAt: 41, lock: true))
+            return u.next(screen(rarity: nil, rolledAt: 41, lock: true)) != .close
+        }())
 
         var slow = AuraLocker(threshold: 1_000_000)
         _ = slow.next(screen(rarity: nil, rolledAt: nil, lock: false))
