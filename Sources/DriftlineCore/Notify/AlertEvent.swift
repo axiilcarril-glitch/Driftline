@@ -14,6 +14,8 @@ public enum AlertEvent: Equatable, Sendable {
 
     public static func test(_ hook: WebhookConfig) -> AlertEvent { .webhookTest(kinds: hook.kinds) }
 
+    public var isStop: Bool { if case .stopped = self { true } else { false } }
+
     public var category: AlertCategory {
         switch self {
         case .biome: .biomes

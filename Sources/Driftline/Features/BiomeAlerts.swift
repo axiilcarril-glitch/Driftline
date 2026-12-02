@@ -48,7 +48,8 @@ final class BiomeAlerts {
     }
 
     func notify(_ event: AlertEvent, model: AppModel) {
-        if model.config.macNotifications { LocalNotifier.post(title: event.title, body: event.detail) }
+        // A stop is already shown on screen by AppModel.stop (AppNotice), not twice.
+        if model.config.macNotifications, !event.isStop { LocalNotifier.post(title: event.title, body: event.detail) }
         let hooks = model.config.webhooks
         guard !hooks.isEmpty else { return }
         Task {
@@ -64,7 +65,14 @@ enum LocalNotifier {
 
     static func requestPermission() {
         guard available else { return }
+        UNUserNotificationCenter.current().delegate = ShowWhileInFront.shared
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// Driftline's own notices: started, stopped, Roblox not found (owner 2026-12-02).
+    @MainActor static func post(_ notice: AppNotice, config: AppConfig) {
+        guard config.macNotifications else { return }
+        post(title: notice.title, body: notice.body)
     }
 
     static func post(title: String, body: String) {
@@ -73,5 +81,15 @@ enum LocalNotifier {
         content.title = title
         content.body = body
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+}
+
+/// macOS hides an app's notifications while that app is in front (pressing Start in Driftline):
+/// show them anyway.
+final class ShowWhileInFront: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = ShowWhileInFront()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound, .list])
     }
 }

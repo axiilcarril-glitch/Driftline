@@ -88,7 +88,11 @@ final class AppModel {
         guard !running, !potionTest, !routeRecording else { return }   // one thing sends input at a time
         guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
-        guard robloxRunning else { statusMessage = "Open Roblox first"; return }
+        guard robloxRunning else {
+            statusMessage = "Open Roblox first"
+            LocalNotifier.post(.robloxNotFound, config: config)
+            return
+        }
         running = true
         sessionBought = [:]
         InputPoster.shared.arm()
@@ -97,6 +101,7 @@ final class AppModel {
         statusMessage = "Running"
         phase = "Starting"
         runTask = Task { await FishingRunner.shared.run(model: self) }
+        LocalNotifier.post(.started, config: config)
     }
 
     /// Potions tab button: pop the chosen potions once now, without a biome (to try it out).
@@ -136,6 +141,7 @@ final class AppModel {
         statusMessage = reason
         phase = reason
         if wasRunning && reason != "Stopped" { biomeAlerts.notify(.stopped(reason: reason), model: self) }
+        if wasRunning { LocalNotifier.post(AppNotice.forStop(reason: reason), config: config) }
     }
 
     func sendTestWebhook(_ hook: WebhookConfig) {
