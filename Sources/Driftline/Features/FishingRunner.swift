@@ -40,6 +40,7 @@ final class FishingRunner {
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
         var captures = IntervalTimer(), auraLock = IntervalTimer()
+        var castWatch = CastWatch()
         guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
 
         do {
@@ -86,6 +87,7 @@ final class FishingRunner {
                     RunLog.log("screen: \(obs.screen)  reel: \(obs.reel.map { String(format: "marker %.2f zone %.2f-%.2f", $0.marker, $0.zoneStart, $0.zoneEnd) } ?? "none")  text: \(obs.texts.prefix(8).joined(separator: " | "))")
                 }
                 model.lastScreen = describe(obs.screen)
+                if case .waiting = obs.screen { castWatch.progressed() }   // the line went out
 
                 // Inventory full: casting does nothing and the game's "Cannot Fish" box shows in the
                 // bottom-right corner, outside the text area read above. So when the Fish button is
@@ -165,7 +167,9 @@ final class FishingRunner {
                         case .done(let summary):
                             RunLog.log("visit: \(summary)")
                             model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
+                            try await merchants.clearLeftovers()
                             back = try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)
+                            try await merchants.clearLeftovers()
                         case .noMerchant:
                             // Nobody there: we haven't moved, so just fish again (walk back only if needed).
                             RunLog.log("visit: no merchant there, back to fishing")
@@ -189,6 +193,17 @@ final class FishingRunner {
                     default: model.phase = "Casting / hooking"
                     }
                     try await InputPoster.shared.click(atNormalized: p)
+                    // Fish clicked three times in a row and the line never went out: a window left open
+                    // (Mari's dialog, the inventory) is in the way. Close it (owner 2026-12-02 10:14).
+                    if case .castPrompt = obs.screen, !full {
+                        if castWatch.cast() {
+                            RunLog.log("fishing: Fish clicked 3 times without casting, looking for a window in the way")
+                            try await Task.sleep(for: .milliseconds(1500))
+                            try await merchants.clearLeftovers()
+                        }
+                    } else {
+                        castWatch.progressed()
+                    }
                     if case .bite = obs.screen {
                         // The reel bar appears right after hooking: follow it immediately (no OCR delay).
                         model.phase = "Reeling"
@@ -381,6 +396,7 @@ final class FishingRunner {
                         if case .done(let summary) = try await merchants.visit(m, model: model) {
                             RunLog.log("visit: \(summary)")
                             model.biomeAlerts.notify(.merchant(name: "\(m.rawValue): \(summary)"), model: model)
+                            try await merchants.clearLeftovers()
                         }
                     }
                 }

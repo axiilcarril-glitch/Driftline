@@ -116,3 +116,29 @@ func rinChecks(_ t: CheckRunner) {
         t.check("'rin' inside another word isn't Rin", MerchantChat.arrivals(in: ["[Merchant]: Mari has arrived on the island, bring coins"]) == [.mari])
     }
 }
+
+/// Owner 2026-12-02 10:14: after a Mari visit the inventory and Mari's dialog stayed open, the Fish
+/// button did nothing for 20 minutes and the run ended.
+@MainActor
+func leftoverWindowChecks(_ t: CheckRunner) {
+    t.run("leftover windows after a visit") {
+        func find(_ n: String) throws -> LeftoverWindow? { LeftoverWindow.find(try TextReader.read(Fixtures.cgImage(n, folder: "merchant"))) }
+        if case .merchantDialog(let leave)? = try find("dialog") {
+            t.check("Mari's dialog: clicks Leave (right side, button row)", leave.x > 0.7 && leave.y > 0.6 && leave.y < 0.75)
+        } else { t.check("Mari's dialog is found", false) }
+        if case .inventory? = try find("inventory-open") { t.check("open inventory is found", true) }
+        else { t.check("open inventory is found", false) }
+        t.check("the shop alone is not a leftover dialog", try find("shop-1").map { if case .merchantDialog = $0 { return false }; return true } ?? true)
+        let fishing = [TextBox(text: "Fishing", rect: CGRect(x: 0.4, y: 0.7, width: 0.1, height: 0.03)),
+                       TextBox(text: "Fish", rect: CGRect(x: 0.42, y: 0.77, width: 0.04, height: 0.03))]
+        t.check("the fishing panel alone: nothing to close", LeftoverWindow.find(fishing) == nil)
+    }
+    t.run("Fish clicked again and again without casting") {
+        var w = CastWatch()
+        t.check("1st and 2nd cast clicks: keep trying", !w.cast() && !w.cast())
+        t.check("3rd in a row: look for a window in the way", w.cast())
+        t.check("starts counting again after that", !w.cast())
+        var v = CastWatch(); _ = v.cast(); _ = v.cast(); v.progressed()
+        t.check("a real cast resets the count", !v.cast() && !v.cast())
+    }
+}
