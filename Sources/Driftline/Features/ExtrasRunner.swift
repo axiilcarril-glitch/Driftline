@@ -99,15 +99,57 @@ final class ExtrasRunner {
 
     // MARK: Aura auto-lock
 
+    /// The Aura Storage read for the lock pass: the full frame, plus the selected aura's name and rarity read
+    /// again on a 3× enlargement (the stylised "1 in N" was mostly missed full-size, owner 2026-12-02), plus a
+    /// small picture of the grid.
+    private func storageFrame() async throws -> AuraStorageScreen {
+        let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        return try await Task.detached(priority: .userInitiated) {
+            let aspect = Double(image.width) / Double(image.height)
+            var boxes = try TextReader.read(image)
+            var s = AuraStorageReader.read(boxes, aspect: aspect)
+            guard s.isOpen, let title = boxes.first(where: { $0.text.lowercased().filter(\.isLetter).replacingOccurrences(of: "o", with: "a").contains("aurastarage") }) else { return s }
+            let r = CGRect(x: title.rect.midX - 0.27, y: title.rect.midY + 0.02, width: 0.18, height: 0.11)
+            if let crop = image.cropping(to: CGRect(x: r.minX * Double(image.width), y: r.minY * Double(image.height),
+                                                    width: r.width * Double(image.width), height: r.height * Double(image.height))),
+               let big = Self.enlarge(crop, 3) {
+                let zoomed = try TextReader.read(big).map { b in
+                    TextBox(text: b.text, rect: CGRect(x: r.minX + b.rect.minX * r.width, y: r.minY + b.rect.minY * r.height,
+                                                       width: b.rect.width * r.width, height: b.rect.height * r.height))
+                }
+                boxes = zoomed + boxes
+                s = AuraStorageReader.read(boxes, aspect: aspect)
+            }
+            s.signature = AuraGridSignature.make(RGBAImage(cgImage: image), tiles: s.tiles)
+            return s
+        }.value
+    }
+
+    nonisolated static func enlarge(_ img: CGImage, _ k: Int) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: img.width * k, height: img.height * k, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width * k, height: img.height * k))
+        return ctx.makeImage()
+    }
+
     func lockAuras(model: AppModel) async throws -> String {
-        var locker = AuraLocker(threshold: model.config.extras.auraLockFrom)
+        let x = model.config.extras
+        // Pages pictured after the last pass, if it used the same rarity: unchanged pages are skipped.
+        let known = x.auraPagesThreshold == x.auraLockFrom ? x.auraPages.map { [UInt8]($0) } : []
+        var locker = AuraLocker(threshold: x.auraLockFrom, knownPages: known)
         let t0 = Date()
-        // ~2 s per aura: a 100-aura storage needs a few minutes (review 2026-12-02).
+        defer {
+            if !locker.pages.isEmpty {
+                model.config.extras.auraPages = locker.pages.map { Data($0) }
+                model.config.extras.auraPagesThreshold = x.auraLockFrom
+            }
+        }
+        // ~2 s per aura checked: a 100-aura storage needs a few minutes the first time (review 2026-12-02).
         while model.running, Date().timeIntervalSince(t0) < 480 {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
-            let (_, boxes, aspect) = try await frame()
-            let s = AuraStorageReader.read(boxes, aspect: aspect)
+            let s = try await storageFrame()
             let cmd = locker.next(s.isOpen ? .storage(s) : .closed)
             RunLog.log("aura lock: \(cmd)  rarity: \(s.rarity.map(String.init) ?? "—")  locked: \(s.isLocked)")
             switch cmd {
@@ -116,6 +158,7 @@ final class ExtrasRunner {
             case .scroll:
                 if let mid = s.tiles.dropFirst(s.tiles.count / 2).first {
                     try await InputPoster.shared.scroll(atNormalized: mid, lines: 5)
+                    try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
                     try await Task.sleep(for: .milliseconds(700))
                 }
             case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))

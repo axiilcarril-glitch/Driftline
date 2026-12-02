@@ -242,3 +242,45 @@ func reviewFixChecks0202(_ t: CheckRunner) {
         t.check("'Plov' is Play", RejoinScreen.read([box("Plov")]) != .unknown)
     }
 }
+
+/// Owner 2026-12-02: every pass clicked every aura again. A picture of each page of the grid is kept;
+/// a page that looks the same as last time is skipped.
+@MainActor
+func auraPageMemoryChecks(_ t: CheckRunner) {
+    t.run("Aura Storage pages remembered by picture") {
+        let img = RGBAImage(cgImage: Fixtures.cgImage("aura-storage", folder: "extras"))
+        let boxes = (try? TextReader.read(Fixtures.cgImage("aura-storage", folder: "extras"))) ?? []
+        let s = AuraStorageReader.read(boxes, aspect: Double(img.width) / Double(img.height))
+        let a = AuraGridSignature.make(img, tiles: s.tiles)
+        t.check("a picture of the grid", a.count == AuraGridSignature.width * AuraGridSignature.height)
+        // Same page, a little shimmer (animated names): still the same.
+        var px = img.pixels
+        for i in stride(from: 0, to: px.count, by: 4 * 97) { px[i] = px[i] &+ 9 }
+        let shimmer = AuraGridSignature.make(RGBAImage(width: img.width, height: img.height, pixels: px), tiles: s.tiles)
+        t.check("shimmer: same page", AuraGridSignature.same(a, shimmer))
+        // A new aura in a tile: different.
+        var nx = img.pixels
+        let t0 = s.tiles[9]
+        for y in Int((t0.y - 0.03) * Double(img.height))..<Int((t0.y + 0.03) * Double(img.height)) {
+            for x in Int((t0.x - 0.018) * Double(img.width))..<Int((t0.x + 0.018) * Double(img.width)) {
+                let i = (y * img.width + x) * 4; nx[i] = 255; nx[i + 1] = 230; nx[i + 2] = 40
+            }
+        }
+        let changed = AuraGridSignature.make(RGBAImage(width: img.width, height: img.height, pixels: nx), tiles: s.tiles)
+        t.check("one tile changed: different page", !AuraGridSignature.same(a, changed))
+
+        let close = CGPoint(x: 0.73, y: 0.3)
+        let tiles = (0..<3).map { CGPoint(x: 0.4 + Double($0) * 0.04, y: 0.42) }
+        func screen(_ sig: [UInt8]) -> AuraLockObservation {
+            .storage(AuraStorageScreen(isOpen: true, rarity: nil, rolledAt: nil, lock: nil, isLocked: false, close: close,
+                                       tiles: tiles, signature: sig))
+        }
+        var l = AuraLocker(threshold: 1_000_000, knownPages: [a, changed])
+        t.check("page 1 as last time: skip it (scroll)", l.next(screen(a)) == .scroll)
+        t.check("page 2 as last time: skip it (scroll)", l.next(screen(changed)) == .scroll)
+        t.check("scrolling shows page 2 again: the end, close", l.next(screen(changed)) == .close)
+        t.check("pages kept for next time", l.pages.count == 2 && AuraGridSignature.same(l.pages[0], a))
+        var n = AuraLocker(threshold: 1_000_000, knownPages: [a])
+        t.check("a page that changed: its auras are checked", n.next(screen(changed)) == .click(tiles[0]))
+    }
+}

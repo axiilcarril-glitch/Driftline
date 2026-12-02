@@ -22,6 +22,10 @@ final class MerchantRunner {
         try InputPoster.shared.hover(atNormalized: inventoryIcon)
         try await Task.sleep(for: .milliseconds(150))
         try await InputPoster.shared.click(atNormalized: inventoryIcon)
+        // Leave the icon: with the pointer on it the inventory stayed half drawn until the owner moved the
+        // mouse (owner 2026-12-02, 27 s without the search bar).
+        try await Task.sleep(for: .milliseconds(100))
+        try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
     }
 
     private var watch = MerchantWatch()

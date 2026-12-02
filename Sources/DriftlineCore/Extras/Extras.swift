@@ -14,10 +14,14 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
     public var rejoinMinuteUTC = 2
     /// The UTC day of the last rejoin, kept so an app restart doesn't rejoin twice (review 2026-12-02).
     public var rejoinLastDay: String?
+    /// Pictures of the Aura Storage pages after the last lock pass, and the rarity it used: an unchanged page
+    /// is skipped next time (owner, 2026-12-02).
+    public var auraPages: [Data] = []
+    public var auraPagesThreshold = 0
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay }
+    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay, auraPages, auraPagesThreshold }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ExtrasConfig()
@@ -27,6 +31,8 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
         rejoinLink = c.lenient(.rejoinLink, d.rejoinLink)
         rejoinMinuteUTC = c.lenient(.rejoinMinuteUTC, d.rejoinMinuteUTC)
         rejoinLastDay = c.lenient(.rejoinLastDay, d.rejoinLastDay)
+        auraPages = c.lenient(.auraPages, d.auraPages)
+        auraPagesThreshold = c.lenient(.auraPagesThreshold, d.auraPagesThreshold)
     }
 }
 
@@ -58,9 +64,49 @@ public struct AuraStorageScreen: Equatable, Sendable {
     public var close: CGPoint?
     /// The visible grid, row by row.
     public var tiles: [CGPoint]
-    public init(isOpen: Bool, rarity: Int?, rolledAt: Int?, lock: CGPoint?, isLocked: Bool, close: CGPoint?, tiles: [CGPoint]) {
+    /// A small picture of the visible grid (AuraGridSignature), to recognise a page seen before.
+    public var signature: [UInt8]?
+    public init(isOpen: Bool, rarity: Int?, rolledAt: Int?, lock: CGPoint?, isLocked: Bool, close: CGPoint?, tiles: [CGPoint],
+                signature: [UInt8]? = nil) {
         self.isOpen = isOpen; self.rarity = rarity; self.rolledAt = rolledAt; self.lock = lock
-        self.isLocked = isLocked; self.close = close; self.tiles = tiles
+        self.isLocked = isLocked; self.close = close; self.tiles = tiles; self.signature = signature
+    }
+}
+
+/// A 32×20 grey picture of the aura grid: a page with the same auras and padlocks looks the same, a new aura
+/// or a new padlock changes several cells (owner 2026-12-02: "take a screenshot of the aura menu and compare").
+public enum AuraGridSignature {
+    public static let width = 32, height = 20
+
+    public static func make(_ img: RGBAImage, tiles: [CGPoint]) -> [UInt8] {
+        guard tiles.count > 1 else { return [] }
+        let half = abs(tiles[1].x - tiles[0].x) / 2
+        let x0 = (tiles.map(\.x).min()! - half) * Double(img.width), x1 = (tiles.map(\.x).max()! + half) * Double(img.width)
+        let rows = Set(tiles.map { Int($0.y * 1000) }).sorted()
+        let halfY = rows.count > 1 ? Double(rows[1] - rows[0]) / 2000 : half
+        let y0 = (tiles.map(\.y).min()! - halfY) * Double(img.height), y1 = (tiles.map(\.y).max()! + halfY) * Double(img.height)
+        var out = [UInt8](repeating: 0, count: width * height)
+        for cy in 0..<height {
+            for cx in 0..<width {
+                var sum = 0, n = 0
+                for sy in 0..<3 {
+                    for sx in 0..<3 {
+                        let x = Int(x0 + (x1 - x0) * (Double(cx) + (Double(sx) + 0.5) / 3) / Double(width))
+                        let y = Int(y0 + (y1 - y0) * (Double(cy) + (Double(sy) + 0.5) / 3) / Double(height))
+                        guard x >= 0, y >= 0, x < img.width, y < img.height else { continue }
+                        let p = img[x, y]; sum += (p.r * 3 + p.g * 6 + p.b) / 10; n += 1
+                    }
+                }
+                out[cy * width + cx] = UInt8(n == 0 ? 0 : sum / n)
+            }
+        }
+        return out
+    }
+
+    /// Same page: fewer than 6 cells changed a lot (animated names shimmer a little).
+    public static func same(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard a.count == b.count, !a.isEmpty else { return false }
+        return zip(a, b).filter { abs(Int($0) - Int($1)) > 40 }.count < 6
     }
 }
 
@@ -144,12 +190,16 @@ public struct AuraLocker: Sendable {
     private var lockSeen: Int?       // the aura whose Lock was read once already
     private var seen = Set<Int>()
     private var newOnPage = 0
-    private var pages = 0
+    private var pageNumber = 0
+    private let knownPages: [[UInt8]]
+    private var lastSig: [UInt8]?
+    /// This pass's page pictures, to keep for the next pass.
+    public private(set) var pages: [[UInt8]] = []
     private var opens = 0
     private var closing = false
     public private(set) var lockedCount = 0
 
-    public init(threshold: Int) { self.threshold = threshold }
+    public init(threshold: Int, knownPages: [[UInt8]] = []) { self.threshold = threshold; self.knownPages = knownPages }
 
     private var summary: String { lockedCount == 0 ? "No aura to lock" : "Locked \(lockedCount) aura\(lockedCount == 1 ? "" : "s")" }
 
@@ -162,7 +212,21 @@ public struct AuraLocker: Sendable {
         }
         if closing { return .close }
         guard !s.tiles.isEmpty else { return .wait(400) }
-        if index < 0 { index = 0; waits = 0; return .click(s.tiles[0]) }
+        if index < 0 {
+            if let sig = s.signature, !sig.isEmpty {
+                // Scrolled but the grid didn't move: the last page is done.
+                if let last = lastSig, pageNumber > 0, AuraGridSignature.same(sig, last) { closing = true; return .close }
+                // The same page as after the last pass: nothing new to lock there.
+                if pageNumber < knownPages.count, AuraGridSignature.same(sig, knownPages[pageNumber]) {
+                    pages.append(sig); lastSig = sig; pageNumber += 1
+                    if pageNumber >= 5 { closing = true; return .close }
+                    return .scroll
+                }
+                // Kept as seen before any click: later the pointer and the selection sit on the grid.
+                pages.append(sig); lastSig = sig
+            }
+            index = 0; waits = 0; return .click(s.tiles[0])
+        }
         // After a Lock click: give the game 1.5 s, then look once. Never a second click: by then the button
         // may read Unlock (review 2026-12-02).
         if locking == 1 { locking = 2; return .wait(1_500) }
@@ -189,8 +253,8 @@ public struct AuraLocker: Sendable {
         index += 1
         if index < s.tiles.count { return .click(s.tiles[index]) }
         // End of the visible grid: scroll for more, until a page brings nothing new.
-        if newOnPage == 0 || pages >= 4 { closing = true; return .close }
-        pages += 1; newOnPage = 0; index = -1
+        if newOnPage == 0 || pageNumber >= 4 { closing = true; return .close }
+        pageNumber += 1; newOnPage = 0; index = -1
         return .scroll
     }
 }
