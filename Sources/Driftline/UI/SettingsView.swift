@@ -24,7 +24,12 @@ struct SettingsView: View {
                             Toggle(hook.name, isOn: $hook.enabled).bold()
                             Spacer()
                             Button("Send test") { model.sendTestWebhook(hook) }
-                            Button(role: .destructive) { model.config.webhooks.removeAll { $0.name == hook.name } } label: { Image(systemName: "trash") }
+                            Button(role: .destructive) {
+                                // Name read first: reading it (through the binding) while the list is being
+                                // changed crashed the app (owner 2026-12-02, exclusivity violation).
+                                let name = hook.name
+                                model.config.webhooks.removeAll { $0.name == name }
+                            } label: { Image(systemName: "trash") }
                         }
                         SecureField("Webhook URL (kept private)", text: $hook.url).textFieldStyle(.roundedBorder)
                         HStack {

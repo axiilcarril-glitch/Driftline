@@ -35,7 +35,10 @@ struct MerchantsView: View {
                         }
                         Text("bought: \(model.sessionBought[item.name, default: 0])").font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button(role: .destructive) { model.config.merchants.mariWishlist.removeAll { $0.name == item.name } } label: { Image(systemName: "trash") }
+                        Button(role: .destructive) {
+                            let name = item.name      // read before changing the list (same crash as webhooks)
+                            model.config.merchants.mariWishlist.removeAll { $0.name == name }
+                        } label: { Image(systemName: "trash") }
                     }
                 }
                 HStack {
