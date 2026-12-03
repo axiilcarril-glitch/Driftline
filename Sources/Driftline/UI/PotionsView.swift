@@ -59,7 +59,7 @@ struct PotionsView: View {
                 }
             }
 
-            section("Potions", PotionCatalog.potions)
+            ForEach(PotionCatalog.groups, id: \.title) { g in section(g.title, g.names) }
 
             Section("Try it") {
                 HStack {

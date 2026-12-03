@@ -65,6 +65,24 @@ public enum PotionCatalog {
     /// Every potion once, alphabetical: the Potions tab's single list (owner 2026-12-03).
     /// "Heavenly Potion I" was the same potion as "Heavenly Potion" and is gone.
     public static let potions = (owners + others).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    /// The Potions tab's groups (owner 2026-12-03: one long list is hard to read). Each potion in one group,
+    /// alphabetical inside it; anything not placed below lands in Special.
+    public static var groups: [(title: String, names: [String])] {
+        let big: Set<String> = ["Oblivion Potion", "Heavenly Potion", "Godlike Potion", "Godly Potion (Zeus)",
+                                "Godly Potion (Poseidon)", "Godly Potion (Hades)", "Potion of Bound", "Miracle Rose",
+                                "Warp Potion", "Transcendent Potion", "Universe Potion I", "Huge Fortune Potion I",
+                                "Forbidden Potion I", "Forbidden Potion II", "Forbidden Potion III"]
+        let small: Set<String> = ["Lucky Potion", "Lucky Potion L", "Lucky Potion XL", "Fortune Potion I",
+                                  "Fortune Potion II", "Fortune Potion III", "Fortune Spoid I", "Fortune Spoid II",
+                                  "Fortune Spoid III", "Mixed Potion", "Strange Potion I", "Strange Potion II",
+                                  "Tutorial Potion"]
+        let speed: Set<String> = ["Speed Potion", "Speed Potion L", "Speed Potion XL",
+                                  "Haste Potion I", "Haste Potion II", "Haste Potion III"]
+        return [("Big luck", potions.filter(big.contains)),
+                ("Small luck", potions.filter(small.contains)),
+                ("Speed", potions.filter(speed.contains)),
+                ("Special", potions.filter { !big.contains($0) && !small.contains($0) && !speed.contains($0) })]
+    }
     /// Old names kept in saved settings → their name now.
     static let renamed = ["Heavenly Potion I": "Heavenly Potion"]
 
