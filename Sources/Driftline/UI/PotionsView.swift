@@ -28,19 +28,40 @@ struct PotionsView: View {
                 Toggle("Pop potions when one of these biomes starts", isOn: $model.config.potions.enabled)
                 Text("Driftline leaves fishing, opens the inventory, searches each chosen potion and uses it (1 at a time) up to the number you chose — or until it no longer shows. When the biome ends, it fishes again on the same spot.")
                     .font(.callout).foregroundStyle(.secondary)
-                Text("Biome now: \(model.currentBiome ?? "not seen yet")").font(.callout)
+                HStack(spacing: 6) {
+                    Text("Biome now:")
+                    if let b = model.currentBiome {
+                        Image(systemName: BiomeStyle.symbol(b)).foregroundStyle(BiomeStyle.color(b))
+                        Text(b.capitalized)
+                    } else {
+                        Text("not seen yet").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.callout)
             }
 
             Section("Biomes") {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                // Each biome with its own icon and colour; its box fills with that colour (owner 2026-12-03).
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                     ForEach(PotionConfig.allBiomes, id: \.self) { b in
-                        Toggle(b, isOn: biome(b)).toggleStyle(.checkbox)
+                        let on = model.config.potions.biomes.contains(b)
+                        Toggle(isOn: biome(b)) {
+                            HStack(spacing: 6) {
+                                Image(systemName: BiomeStyle.symbol(b)).foregroundStyle(BiomeStyle.color(b)).frame(width: 18)
+                                Text(b)
+                            }
+                        }
+                        .toggleStyle(.tick(BiomeStyle.color(b)))
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(BiomeStyle.color(b).opacity(on ? 0.14 : 0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(BiomeStyle.color(b).opacity(on ? 0.35 : 0.12), lineWidth: 0.8))
                     }
                 }
             }
 
-            section("Your potions", PotionCatalog.owners)
-            section("Other potions", PotionCatalog.others)
+            section("Potions", PotionCatalog.potions)
 
             Section("Try it") {
                 HStack {
@@ -59,9 +80,16 @@ struct PotionsView: View {
     private func section(_ title: String, _ names: [String]) -> some View {
         Section {
             ForEach(names, id: \.self) { n in
-                Picker(n, selection: pops(n)) {
+                Picker(selection: pops(n)) {
                     ForEach(choices, id: \.self) { c in
                         Text(c == 0 ? "Off" : c == PotionConfig.max ? "Max" : "\(c) per biome").tag(c)
+                    }
+                } label: {
+                    let used = (model.config.potions.pops[n] ?? 0) > 0
+                    HStack(spacing: 8) {
+                        Image(systemName: used ? "flask.fill" : "flask")
+                            .foregroundStyle(used ? AppTab.potions.color : .secondary).frame(width: 16)
+                        Text(n)
                     }
                 }
             }

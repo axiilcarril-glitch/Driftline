@@ -31,7 +31,7 @@ struct MerchantsView: View {
                 ForEach($model.config.merchants.mariWishlist) { $item in
                     HStack {
                         Text(item.name).frame(width: 150, alignment: .leading)
-                        Toggle("Max", isOn: $item.max).toggleStyle(.checkbox)
+                        Toggle("Max", isOn: $item.max).toggleStyle(.tick(AppTab.merchants.tickColor))
                         if !item.max {
                             Stepper("\(item.amount)", value: $item.amount, in: 1...999).frame(width: 110)
                         }

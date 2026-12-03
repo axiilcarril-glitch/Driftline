@@ -46,12 +46,12 @@ struct FishSaleView: View {
 
             Section {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    Toggle("No mutation", isOn: mutation(FishSaleConfig.noMutation)).toggleStyle(.checkbox)
+                    Toggle("No mutation", isOn: mutation(FishSaleConfig.noMutation)).toggleStyle(.tick(AppTab.fishSale.tickColor))
                     ForEach(FishMutation.allCases, id: \.self) { m in
                         Toggle(isOn: mutation(m.rawValue)) {
                             Text("\(m.rawValue) ") + Text("\(m.biome) · ×\(m.multiplier.formatted())").foregroundStyle(.secondary)
                         }
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(.tick(AppTab.fishSale.tickColor))
                     }
                 }
             } header: {
@@ -66,7 +66,7 @@ struct FishSaleView: View {
                             Toggle(isOn: species(f.name)) {
                                 if let b = f.biome { Text("\(f.name) ") + Text(b).foregroundStyle(.secondary) } else { Text(f.name) }
                             }
-                            .toggleStyle(.checkbox)
+                            .toggleStyle(.tick(AppTab.fishSale.tickColor))
                         }
                     }
                 } header: {

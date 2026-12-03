@@ -21,7 +21,7 @@ struct SettingsView: View {
                 ForEach($model.config.webhooks) { $hook in
                     VStack(alignment: .leading) {
                         HStack {
-                            Toggle(hook.name, isOn: $hook.enabled).bold().toggleStyle(.checkbox)
+                            Toggle(hook.name, isOn: $hook.enabled).bold().toggleStyle(.tick(AppTab.settings.tickColor))
                             Spacer()
                             Button("Send test") { model.sendTestWebhook(hook) }
                             Button(role: .destructive) {
@@ -41,7 +41,7 @@ struct SettingsView: View {
                             Toggle("Screenshots", isOn: $hook.screenshots)
                             Toggle("Auras", isOn: $hook.auras)
                         }
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(.tick(AppTab.settings.tickColor))
                         .fixedSize()
                         if let r = model.lastAlertResults.first(where: { resultName($0) == hook.name }) {
                             Text(describe(r)).font(.caption).foregroundStyle(isSent(r) ? .green : .red)

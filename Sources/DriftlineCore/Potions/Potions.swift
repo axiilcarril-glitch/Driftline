@@ -50,7 +50,7 @@ public enum PotionCatalog {
     }
 
     public static let others = [
-        "Heavenly Potion I", "Popping Potion", "Potion of the Dune", "Red Moon Potion I", "Red Moon Potion II",
+        "Popping Potion", "Potion of the Dune", "Red Moon Potion I", "Red Moon Potion II",
         "Tutorial Potion", "Tear of the Goddess", "Void Heart", "Tidal Shifter Potion",
         "Huge Fortune Potion I", "Fortune Spoid I", "Fortune Spoid II", "Fortune Spoid III", "Gladiator Potion",
         "Lucky Potion", "Lucky Potion L", "Lucky Potion XL", "Mixed Potion", "Sizemax Potion", "Sizemin Potion",
@@ -61,6 +61,12 @@ public enum PotionCatalog {
     ]
 
     public static let all = owners + others + BiomeItemCatalog.items
+
+    /// Every potion once, alphabetical: the Potions tab's single list (owner 2026-12-03).
+    /// "Heavenly Potion I" was the same potion as "Heavenly Potion" and is gone.
+    public static let potions = (owners + others).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    /// Old names kept in saved settings → their name now.
+    static let renamed = ["Heavenly Potion I": "Heavenly Potion"]
 
     /// What to type in the inventory search: the longest word that isn't "potion" or a roman numeral
     /// (one word: no space, so a missed click on the search bar can't make the character jump).
@@ -107,6 +113,9 @@ public struct PotionConfig: Codable, Equatable, Sendable {
         enabled = c.lenient(.enabled, d.enabled)
         biomes = c.lenient(.biomes, d.biomes)
         pops = c.lenient(.pops, d.pops)
+        for (old, new) in PotionCatalog.renamed {
+            if let n = pops.removeValue(forKey: old) { pops[new] = Swift.max(n, pops[new] ?? 0) }
+        }
         descriptions = c.lenient(.descriptions, d.descriptions)
         itemMinutes = c.lenient(.itemMinutes, d.itemMinutes)
     }

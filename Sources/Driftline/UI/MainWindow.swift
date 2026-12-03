@@ -4,6 +4,10 @@ import DriftlineCore
 struct MainWindow: View {
     @Bindable var model: AppModel
 
+    private var tabSelection: Binding<AppTab?> {
+        Binding(get: { model.tab }, set: { if let t = $0 { model.tab = t } })
+    }
+
     var body: some View {
         Group {
             if model.config.needsTermsAcceptance {
@@ -11,30 +15,40 @@ struct MainWindow: View {
             } else if !model.permissionsOK {
                 PermissionsView()
             } else {
-                VStack(spacing: 14) {
-                    HeaderCard(model: model)
-                    UpdateBanner(updater: model.updater)
-                    Picker("", selection: $model.tab) {
-                        ForEach(AppTab.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 840)
-                    Group {
-                        switch model.tab {
-                        case .fishing: FishingView(model: model)
-                        case .merchants: MerchantsView(model: model)
-                        case .fishSale: FishSaleView(model: model)
-                        case .potions: PotionsView(model: model)
-                        case .extras: ExtrasView(model: model)
-                        case .comingSoon: ComingSoonView()
-                        case .capture: CaptureView(model: model)
-                        case .settings: SettingsView(model: model)
+                // Categories on the side (owner 2026-12-03), each with its own soft colour.
+                NavigationSplitView {
+                    List(selection: tabSelection) {
+                        Section {
+                            ForEach(AppTab.main) { SidebarRow(tab: $0).tag($0) }
+                        }
+                        Section {
+                            ForEach(AppTab.other) { SidebarRow(tab: $0).tag($0) }
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .listStyle(.sidebar)
+                    .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
+                } detail: {
+                    VStack(spacing: 12) {
+                        HeaderCard(model: model)
+                        UpdateBanner(updater: model.updater)
+                        Group {
+                            switch model.tab {
+                            case .fishing: FishingView(model: model)
+                            case .merchants: MerchantsView(model: model)
+                            case .fishSale: FishSaleView(model: model)
+                            case .potions: PotionsView(model: model)
+                            case .extras: ExtrasView(model: model)
+                            case .comingSoon: ComingSoonView()
+                            case .capture: CaptureView(model: model)
+                            case .settings: SettingsView(model: model)
+                            }
+                        }
+                        .tint(model.tab.tickColor)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
+                    .padding(.horizontal, 14).padding(.top, 10)
+                    .navigationTitle(model.tab.title)
                 }
-                .padding(16)
             }
         }
         .tint(Theme.tint)
@@ -46,7 +60,7 @@ struct MainWindow: View {
     }
 }
 
-/// The glass header: state, key numbers and the main buttons.
+/// The glass header on one line: state, biome, catches, merchant, Start and Stop (owner 2026-12-03).
 struct HeaderCard: View {
     @Bindable var model: AppModel
 
@@ -56,16 +70,22 @@ struct HeaderCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Driftline").font(.title2.weight(.semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
                 HStack(spacing: 6) {
                     Circle().fill(state.1).frame(width: 8, height: 8)
-                    Text(state.0).font(.callout).foregroundStyle(.secondary)
+                    Text(state.0).font(.callout.weight(.medium))
                 }
                 .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(.thinMaterial, in: Capsule())
-                Spacer()
+                .background(state.1.opacity(0.16), in: Capsule())
+                let biome = model.currentBiome
+                HeaderChip(symbol: biome.map(BiomeStyle.symbol) ?? "cloud.sun", color: biome.map(BiomeStyle.color) ?? .secondary,
+                           value: biome?.capitalized ?? "—", help: "Biome")
+                HeaderChip(symbol: "fish", color: AppTab.fishing.color, value: "\(model.catches)", help: "Catches")
+                HeaderChip(symbol: "cart", color: AppTab.merchants.color, value: model.lastMerchant ?? "—", help: "Last merchant")
+                HeaderChip(symbol: "gamecontroller", color: model.robloxRunning ? Theme.calm : .secondary,
+                           value: model.robloxRunning ? (model.inMainMenu ? "Menu" : "Roblox") : "Closed", help: "Roblox")
+                Spacer(minLength: 8)
                 Button { model.start() } label: { Label("Start", systemImage: "play.fill") }
                     .glassButton(prominent: true)
                     .disabled(model.running || model.potionTest || model.routeRecording || !model.robloxRunning)
@@ -75,18 +95,40 @@ struct HeaderCard: View {
                     .disabled(!model.running)
                     .help("F2")
             }
-            HStack(spacing: 16) {
-                Metric(title: "Roblox", value: model.robloxRunning ? (model.inMainMenu ? "Menu" : "Open") : "Closed", symbol: "gamecontroller")
-                Metric(title: "Biome", value: model.currentBiome?.capitalized ?? "—", symbol: "cloud.sun")
-                Metric(title: "Catches", value: "\(model.catches)", symbol: "fish")
-                Metric(title: "Merchant", value: model.lastMerchant ?? "—", symbol: "cart")
-            }
             let detail = model.running ? model.phase : model.statusMessage
             if !["Idle", "Stopped", "Running", "Starting"].contains(detail) {
                 Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .glassCard(padding: 18)
+        .glassCard(padding: 12)
+    }
+}
+
+/// A coloured symbol and a value, its name in the tooltip.
+struct HeaderChip: View {
+    let symbol: String
+    let color: Color
+    let value: String
+    let help: String
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(value).monospacedDigit().lineLimit(1)
+        }
+        .font(.callout)
+        .help(help)
+    }
+}
+
+/// One category in the sidebar.
+struct SidebarRow: View {
+    let tab: AppTab
+    var body: some View {
+        HStack(spacing: 9) {
+            CategoryIcon(symbol: tab.symbol, color: tab.color)
+            Text(tab.title)
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -154,15 +196,33 @@ enum AppTab: String, CaseIterable, Identifiable {
     case fishing, merchants, fishSale, potions, extras, capture, settings, comingSoon
     var id: String { rawValue }
     var title: String { self == .fishSale ? "Fish Sale" : self == .comingSoon ? "Coming Soon" : rawValue.capitalized }
+    static let main: [AppTab] = [.fishing, .merchants, .fishSale, .potions, .extras, .capture]
+    static let other: [AppTab] = [.settings, .comingSoon]
+
+    var hue: BiomeStyle.Hue {
+        switch self {
+        case .fishing: .blue
+        case .merchants: .amber
+        case .fishSale: .green
+        case .potions: .purple
+        case .extras: .pink
+        case .capture: .orange
+        case .settings, .comingSoon: .grey
+        }
+    }
+    var color: Color { hue.color }
+    /// Ticks and switches in this tab: its colour, or Driftline's slate blue for the grey ones.
+    var tickColor: Color { hue == .grey ? Theme.tint : color }
+
     var symbol: String {
         switch self {
-        case .fishing: "fish"
-        case .merchants: "cart"
-        case .fishSale: "dollarsign.circle"
-        case .potions: "flask"
+        case .fishing: "fish.fill"
+        case .merchants: "cart.fill"
+        case .fishSale: "dollarsign"
+        case .potions: "flask.fill"
         case .extras: "wand.and.stars"
-        case .capture: "camera"
-        case .settings: "gearshape"
+        case .capture: "camera.fill"
+        case .settings: "gearshape.fill"
         case .comingSoon: "sparkles"
         }
     }
