@@ -275,6 +275,12 @@ final class MerchantRunner {
                 case .exchanger(let x)?:
                     RunLog.log(String(format: "leftover: Jester's Item Exchanger, click X at (%.3f, %.3f)", x.x, x.y))
                     try await InputPoster.shared.click(atNormalized: x)
+                case .fishResult(let x)?:
+                    RunLog.log(String(format: "leftover: fishing result window, click its cross at (%.3f, %.3f)", x.x, x.y))
+                    try await InputPoster.shared.click(atNormalized: x)
+                case .collection(let e)?:
+                    RunLog.log(String(format: "leftover: Collection open, click [Exit] at (%.3f, %.3f)", e.x, e.y))
+                    try await InputPoster.shared.click(atNormalized: e)
                 case nil: break
                 }
             }
@@ -409,6 +415,9 @@ final class MerchantRunner {
                 model.phase = "Walking to the fishing spot (try \(n + 1))"
                 RunLog.log("return: route try \(n + 1)")
                 try await UserActivity.yield(to: model)
+                // A window left open ("Fishing Failed", owner 2026-12-03) hides the Fish button: close it first.
+                try await clearLeftovers()
+                if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
                 try await respawn()
                 try await Task.sleep(for: .milliseconds(3500))
                 guard try await resetCameraWithCollection() else {
@@ -424,6 +433,8 @@ final class MerchantRunner {
                 }
                 _ = try await RouteRecording.play(route, reader: self, region: FishingRunner.textRegion) { RouteRecording.atFishingSpot($0) }
                 if try await settled() { RunLog.log("return: Fishing panel found after the route"); return true }
+                try await clearLeftovers()
+                if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
                 for step in SpotSearch.sideSteps {
                     try await UserActivity.yield(to: model)
                     try await InputPoster.shared.press(step.key, holdMs: step.ms)
@@ -442,6 +453,8 @@ final class MerchantRunner {
             model.phase = "Walking back to fishing (try \(n + 1))"
             RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")
             try await UserActivity.yield(to: model)
+            try await clearLeftovers()
+            if try await settled() { found(a); return true }
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
             if !(try await resetCameraWithCollection()) { RunLog.log("return: camera not set (Collection), walking from the spawn view") }

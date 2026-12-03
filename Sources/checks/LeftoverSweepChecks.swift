@@ -23,4 +23,19 @@ func leftoverSweepChecks(_ t: CheckRunner) {
         while stuck.next(clear: false) != .gaveUp { steps += 1; if steps > 50 { break } }
         t.check("a window that never closes: gives up", steps < 50, "\(steps)")
     }
+
+    // Owner 2026-12-03 23:37: a "Fishing Failed" window stayed open; at the spot the Fish button was
+    // hidden behind it, so the route was walked again and again. Also Collection left open.
+    t.run("leftover windows: fishing result and Collection") {
+        func box(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.12, height: 0.03)) }
+        if case .fishResult(let x)? = LeftoverWindow.find([box("Fishing Failed", 0.44, 0.3), box("The fish is gone", 0.42, 0.4)]) {
+            t.check("Fishing Failed: click its cross, right of the title", x.x > 0.5 && x.y < 0.33)
+        } else { t.check("Fishing Failed is a leftover", false) }
+        if case .fishResult? = LeftoverWindow.find([box("Fish Caught...?", 0.44, 0.3)]) { t.check("Fish Caught is a leftover", true) }
+        else { t.check("Fish Caught is a leftover", false) }
+        if case .collection(let e)? = LeftoverWindow.find([box("Aura Collections [Exit]", 0.4, 0.05)]) {
+            t.check("Collection: click [Exit]", e.x > 0.5)
+        } else { t.check("Collection is a leftover", false) }
+        t.check("the Fishing panel alone: nothing", LeftoverWindow.find([box("Fishing", 0.4, 0.7), box("Fish", 0.42, 0.77)]) == nil)
+    }
 }

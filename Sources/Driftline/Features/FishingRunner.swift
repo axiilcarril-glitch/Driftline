@@ -44,6 +44,7 @@ final class FishingRunner {
         var castWatch = CastWatch()
         var auraFeed = IntervalTimer()
         var lostPanel = 0
+        var lastSweep = Date()
         var peekGate = CatchPeekGate()
         guard model.config.fishingEnabled else {
             // Fishing off: reset to the spawn, then do everything else from there (owner 2026-12-03).
@@ -129,6 +130,12 @@ final class FishingRunner {
                 }
                 model.lastScreen = describe(obs.screen)
                 if case .waiting = obs.screen { castWatch.progressed() }   // the line went out
+                // Once a minute, when the Fishing panel isn't showing, look for a window that shouldn't be
+                // open in this step (a "Fishing Failed" left open, Collection, a dialog) and close it (owner 2026-12-03).
+                if obs.screen == .unknown, Date().timeIntervalSince(lastSweep) > 60 {
+                    lastSweep = Date()
+                    try await merchants.clearLeftovers()
+                }
 
                 // Inventory full: casting does nothing and the game's "Cannot Fish" box shows in the
                 // bottom-right corner, outside the text area read above. So when the Fish button is

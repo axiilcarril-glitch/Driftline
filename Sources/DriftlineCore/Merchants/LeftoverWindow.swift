@@ -10,6 +10,10 @@ public enum LeftoverWindow: Equatable {
     case inventory(close: CGPoint)
     /// Jester's Item Exchanger: click its close cross.
     case exchanger(close: CGPoint)
+    /// A "Fish Caught" or "Fishing Failed" window left open: it hides the Fish button (owner 2026-12-03).
+    case fishResult(close: CGPoint)
+    /// Collection's "Aura Collections [Exit]" screen left open: click [Exit].
+    case collection(exit: CGPoint)
 
     public static func find(_ boxes: [TextBox]) -> LeftoverWindow? {
         func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
@@ -21,6 +25,8 @@ public enum LeftoverWindow: Equatable {
         }
         if let ex = ExchangeReader.read(boxes), let x = ex.close { return .exchanger(close: x) }
         if InventoryReader.isOpen(boxes), let x = InventoryReader.closeButton(boxes) { return .inventory(close: x) }
+        if let x = FishingScreenClassifier.closeButton(texts: boxes) { return .fishResult(close: x) }
+        if case let c = CollectionScreen.read(boxes), c.isOpen, let e = c.exit { return .collection(exit: e) }
         return nil
     }
 }
