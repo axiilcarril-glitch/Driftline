@@ -64,6 +64,9 @@ final class FishingRunner {
                     model.stop(reason: "Couldn't reach the fishing spot with the route")
                     return
                 }
+                // The walk there counts as progress: a long one (owner 2026-12-03 01:13, 2.5 min of board
+                // searches) ended the run the moment it arrived, "Nothing changed on screen for 2.5 minutes".
+                lastProgress = Date()
             }
             try await merchants.selectHereTab()
 

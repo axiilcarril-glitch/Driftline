@@ -306,6 +306,7 @@ final class MerchantRunner {
         // The recorded route (owner 2026-12-02 22:55): camera to the MOST ROLLED board, replay, done when
         // the Fishing panel shows; a few short steps around its end if not, then reset and replay again.
         if let route = model.config.merchants.effectiveSpotRoute() {
+            var boardMisses = 0
             for n in 0..<max(1, model.config.merchants.returnResets) {
                 guard model.running, budget.request() else { break }
                 model.phase = "Walking to the fishing spot (try \(n + 1))"
@@ -315,6 +316,13 @@ final class MerchantRunner {
                 try await Task.sleep(for: .milliseconds(3500))
                 guard try await RouteRecording.alignToLeaderboard() else {
                     RunLog.log("return: MOST ROLLED board not lined up, resetting again")
+                    // A picture of what the camera saw, to know why (owner 2026-12-03: 5 misses in a row).
+                    if boardMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
+                        boardMisses += 1
+                        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+                        try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("board-missed-\(stamp).png"))
+                        RunLog.log("return: saved board-missed-\(stamp).png")
+                    }
                     continue
                 }
                 _ = try await RouteRecording.play(route, reader: self, region: FishingRunner.textRegion) { RouteRecording.atFishingSpot($0) }
