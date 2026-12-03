@@ -8,11 +8,31 @@ public struct RouteStep: Codable, Equatable, Sendable {
     public init(key: GameKey, down: Bool, atMs: Int) { self.key = key; self.down = down; self.atMs = atMs }
 }
 
+/// How the camera is set before a route is replayed: the way it was set when it was recorded.
+public enum RouteCamera: String, Codable, Sendable {
+    /// Turned with ← → until a landmark (MOST ROLLED board, red portal) is in place: routes recorded before
+    /// 2026-12-03.
+    case landmark
+    /// Collection opened and closed: the game puts the camera back the same way every time (owner 2026-12-03).
+    case collection
+}
+
 /// The owner's own way from the spawn to Captain Flarg (recorded once, replayed by every sale trip).
 public struct FlargRoute: Codable, Equatable, Sendable {
     public var steps: [RouteStep]
     public var durationMs: Int
-    public init(steps: [RouteStep], durationMs: Int) { self.steps = steps; self.durationMs = durationMs }
+    public var camera: RouteCamera = .landmark
+    public init(steps: [RouteStep], durationMs: Int, camera: RouteCamera = .landmark) {
+        self.steps = steps; self.durationMs = durationMs; self.camera = camera
+    }
+
+    enum CodingKeys: String, CodingKey { case steps, durationMs, camera }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        steps = try c.decode([RouteStep].self, forKey: .steps)
+        durationMs = try c.decode(Int.self, forKey: .durationMs)
+        camera = (try? c.decodeIfPresent(RouteCamera.self, forKey: .camera)) ?? .landmark
+    }
     public var presses: Int { steps.filter(\.down).count }
 }
 

@@ -16,6 +16,40 @@ final class MerchantRunner {
     /// Clicks the inventory icon. The chat, unfolded by reading it (pointer over it), covers the icon and
     /// takes the click (owner 23:56: stuck after "Mari has arrived", pointer on the icon): move away so it
     /// folds, then hover the icon a moment before clicking.
+    /// Collection: the book, second icon of the left menu, between Aura Storage and the inventory
+    /// (owner 2026-12-03).
+    static let collectionIcon = CGPoint(x: 0.019, y: 0.443)
+
+    private static func isCollectionTitle(_ b: TextBox) -> Bool { b.text.lowercased().filter(\.isLetter) == "collection" }
+
+    /// Opens and closes Collection: the game turns the camera back the same way every time, so a route
+    /// recorded after it always starts looking the same way (owner 2026-12-03). False if it didn't open.
+    func resetCameraWithCollection() async throws -> Bool {
+        func clickIcon() async throws {
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+            try await Task.sleep(for: .milliseconds(600))
+            try InputPoster.shared.hover(atNormalized: Self.collectionIcon)
+            try await Task.sleep(for: .milliseconds(150))
+            try await InputPoster.shared.click(atNormalized: Self.collectionIcon)
+            try await Task.sleep(for: .milliseconds(100))
+            // Off the icon: its tooltip mustn't be read as the panel's title.
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+        }
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        try await clickIcon()
+        try await Task.sleep(for: .milliseconds(1200))
+        let opened = try await readText(in: whole).contains(where: Self.isCollectionTitle)
+        if opened {
+            for _ in 0..<3 {
+                try await clickIcon()
+                try await Task.sleep(for: .milliseconds(900))
+                if !(try await readText(in: whole).contains(where: Self.isCollectionTitle)) { break }
+            }
+        }
+        RunLog.log("camera: Collection \(opened ? "opened and closed" : "didn't open")")
+        return opened
+    }
+
     static func clickInventoryIcon() async throws {
         try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
         try await Task.sleep(for: .milliseconds(700))
@@ -334,7 +368,8 @@ final class MerchantRunner {
                 try await UserActivity.yield(to: model)
                 try await respawn()
                 try await Task.sleep(for: .milliseconds(3500))
-                guard try await RouteRecording.alignToLeaderboard() else {
+                let lined = route.camera == .collection ? try await resetCameraWithCollection() : try await RouteRecording.alignToLeaderboard()
+                guard lined else {
                     RunLog.log("return: MOST ROLLED board not lined up, resetting again")
                     // A picture of what the camera saw, to know why (owner 2026-12-03: 5 misses in a row).
                     if boardMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {

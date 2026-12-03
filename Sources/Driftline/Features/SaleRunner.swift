@@ -68,8 +68,13 @@ final class SaleRunner {
                 if let turn { try await InputPoster.shared.press(turn, holdMs: turnMs) }
                 try await InputPoster.shared.press(.w, holdMs: ms)
             case .alignCamera:
-                model.phase = "Turning the camera to the red portal"
-                _ = try await RouteRecording.alignToPortal()
+                if model.config.fishSale.effectiveRoute()?.camera == .collection {
+                    model.phase = "Setting the camera (Collection)"
+                    _ = try await merchants.resetCameraWithCollection()
+                } else {
+                    model.phase = "Turning the camera to the red portal"
+                    _ = try await RouteRecording.alignToPortal()
+                }
             case .followRoute:
                 if let route = model.config.fishSale.effectiveRoute() {
                     model.phase = "Following the route to Captain Flarg"

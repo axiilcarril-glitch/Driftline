@@ -59,12 +59,12 @@ final class RouteRecording {
             InputPoster.shared.arm()
             try await runner.respawn()
             try await Task.sleep(for: .milliseconds(3500))
-            say(toSpot ? "Turning the camera to the MOST ROLLED board…" : "Turning the camera to the red portal…", model)
-            let aligned = toSpot ? try await Self.alignToLeaderboard() : try await Self.alignToPortal()
+            // Collection opened and closed: the camera always ends up the same way (owner 2026-12-03).
+            say("Setting the camera (Collection)…", model)
+            let aligned = try await runner.resetCameraWithCollection()
             InputPoster.shared.disarm()
             guard aligned else {
-                say(toSpot ? "The MOST ROLLED board wasn't found from the spawn: nothing recorded. Try again."
-                           : "The red portal wasn't found from the spawn: nothing recorded. Try again.", model)
+                say("Collection didn't open: nothing recorded. Try again.", model)
                 return
             }
 
@@ -86,7 +86,8 @@ final class RouteRecording {
                     ? Self.atFishingSpot(try await runner.readText(in: FishingRunner.textRegion))
                     : { if case .talk = SaleScreenReader.read($0) { true } else { false } }(try await runner.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
                 if arrived {
-                    let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
+                    var route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
+                    route.camera = .collection
                     endMonitor()
                     guard route.presses > 0 else {
                         say("\(place) reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again.", model)
