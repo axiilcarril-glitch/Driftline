@@ -20,34 +20,35 @@ final class MerchantRunner {
     /// (owner 2026-12-03).
     static let collectionIcon = CGPoint(x: 0.019, y: 0.443)
 
-    private static func isCollectionTitle(_ b: TextBox) -> Bool { b.text.lowercased().filter(\.isLetter) == "collection" }
-
-    /// Opens and closes Collection: the game turns the camera back the same way every time, so a route
-    /// recorded after it always starts looking the same way (owner 2026-12-03). False if it didn't open.
+    /// Opens Collection, then presses its [Exit]: the game turns the camera back the same way every time,
+    /// so a route recorded after it always starts looking the same way (owner 2026-12-03). The screen hides
+    /// the left menu, so [Exit] is the only way out (owner's screenshot). False if it didn't open.
     func resetCameraWithCollection() async throws -> Bool {
-        func clickIcon() async throws {
-            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
-            try await Task.sleep(for: .milliseconds(600))
-            try InputPoster.shared.hover(atNormalized: Self.collectionIcon)
-            try await Task.sleep(for: .milliseconds(150))
-            try await InputPoster.shared.click(atNormalized: Self.collectionIcon)
-            try await Task.sleep(for: .milliseconds(100))
-            // Off the icon: its tooltip mustn't be read as the panel's title.
-            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
-        }
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
-        try await clickIcon()
-        try await Task.sleep(for: .milliseconds(1200))
-        let opened = try await readText(in: whole).contains(where: Self.isCollectionTitle)
-        if opened {
-            for _ in 0..<3 {
-                try await clickIcon()
-                try await Task.sleep(for: .milliseconds(900))
-                if !(try await readText(in: whole).contains(where: Self.isCollectionTitle)) { break }
-            }
+        try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+        try await Task.sleep(for: .milliseconds(600))
+        try InputPoster.shared.hover(atNormalized: Self.collectionIcon)
+        try await Task.sleep(for: .milliseconds(150))
+        try await InputPoster.shared.click(atNormalized: Self.collectionIcon)
+        try await Task.sleep(for: .milliseconds(100))
+        // Off the icon: its tooltip mustn't be read.
+        try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+        var opened = false
+        for _ in 0..<6 {
+            try await Task.sleep(for: .milliseconds(500))
+            if CollectionScreen.read(try await readText(in: whole)).isOpen { opened = true; break }
         }
-        RunLog.log("camera: Collection \(opened ? "opened and closed" : "didn't open")")
-        return opened
+        guard opened else { RunLog.log("camera: Collection didn't open"); return false }
+        for _ in 0..<4 {
+            let screen = CollectionScreen.read(try await readText(in: whole))
+            guard screen.isOpen, let exit = screen.exit else { break }
+            try await InputPoster.shared.click(atNormalized: exit)
+            try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
+            try await Task.sleep(for: .milliseconds(900))
+        }
+        let closed = !CollectionScreen.read(try await readText(in: whole)).isOpen
+        RunLog.log("camera: Collection opened, \(closed ? "closed with [Exit]" : "still open after [Exit]")")
+        return closed
     }
 
     static func clickInventoryIcon() async throws {
