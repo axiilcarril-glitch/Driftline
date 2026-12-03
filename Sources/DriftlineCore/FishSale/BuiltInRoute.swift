@@ -1,7 +1,7 @@
 import Foundation
 
 extension FlargRoute {
-    /// The owner's route from the spawn (camera on the red portal) to Captain Flarg, shipped to every
+    /// The owner's route from the spawn (camera set with Collection) to Captain Flarg, shipped to every
     /// user who hasn't recorded their own. Recorded by the owner (re-recorded 2026-12-03 01:09, 106 steps, 23.7 s);
     /// when the owner records a new one, it is copied here and published with the next update.
     public static let builtIn: FlargRoute? = FlargRoute(steps: [

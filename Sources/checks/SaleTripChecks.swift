@@ -121,7 +121,7 @@ func routeChecks(_ t: CheckRunner) {
         _ = v.next(.nothing, nowMs: 0)                                  // reset
         _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500) // Respawn
         _ = v.next(.nothing, nowMs: 800)                                // wait for the spawn
-        t.check("first turns the camera to the red portal", v.next(.nothing, nowMs: 4000) == .alignCamera)
+        t.check("first sets the camera (Collection)", v.next(.nothing, nowMs: 4000) == .alignCamera)
         t.check("then follows the recorded route", v.next(.nothing, nowMs: 5000) == .followRoute)
         t.check("Talk at the end: E", v.next(.talk, nowMs: 6500) == .press(.e))
 
@@ -140,25 +140,6 @@ func routeChecks(_ t: CheckRunner) {
         let gaveUp = cmds.contains { if case .giveUp = $0 { true } else { false } }
         t.check("30 tries: the route 20 times, a search walk 10 times, never gives up", routes == 20 && walks > 0 && !gaveUp,
                 "routes \(routes) walks \(walks) last \(cmds.last!)")
-    }
-}
-
-/// Owner (2026-12-01): the camera isn't always facing the same way, so the recorded route broke.
-/// The red portal near the spawn is the landmark: turn the camera until it is centred, then go.
-@MainActor
-func portalChecks(_ t: CheckRunner) {
-    t.run("red portal landmark") {
-        func x(_ n: String) -> Double? { PortalFinder.find(RGBAImage(cgImage: Fixtures.cgImage(n, folder: "sale"))) }
-        let l = x("portal-left"), r = x("portal-right")
-        t.check("portal on the left of the owner's screenshot", l.map { $0 > 0.03 && $0 < 0.16 } ?? false, "\(String(describing: l))")
-        t.check("portal top-right in the recording", r.map { $0 > 0.70 && $0 < 0.82 } ?? false, "\(String(describing: r))")
-        t.check("no portal in view: nothing (the red name in the leaderboard isn't it)", x("spawn-no-portal") == nil && x("flarg-talk") == nil)
-
-        t.check("portal centred: aligned", CameraAim.step(portalX: 0.52) == nil)
-        t.check("portal on the left: turn left", CameraAim.step(portalX: 0.1).map { $0.key == .left && $0.ms > 0 } ?? false)
-        t.check("portal on the right: turn right, shorter when closer",
-                CameraAim.step(portalX: 0.7).map { $0.key == .right } ?? false && (CameraAim.step(portalX: 0.6)?.ms ?? 0) < (CameraAim.step(portalX: 0.8)?.ms ?? 0))
-        t.check("portal not in view: keep turning to find it", CameraAim.step(portalX: nil).map { $0.key == .right && $0.ms >= 100 } ?? false)
     }
 }
 
@@ -185,49 +166,6 @@ func builtInRouteChecks(_ t: CheckRunner) {
         let step = v.next(.nothing, nowMs: 9500)
         t.check("then short steps forward (slower walkers)", step == .walk(ms: 500, turn: nil, turnMs: 0), "\(step)")
         t.check("Talk appears: E", v.next(.talk, nowMs: 10_200) == .press(.e))
-    }
-}
-
-/// Owner (2026-12-01 14:24): the camera bounced left/right around the portal, same distance each
-/// time, never centred (40 steps). The aimer must shorten its presses and learn the turn speed.
-@MainActor
-func cameraAimerChecks(_ t: CheckRunner) {
-    t.run("camera aimer converges") {
-        /// A camera where holding → for `ms` moves the portal left by `perMs × ms` (screen fraction).
-        func simulate(start: Double, perMs: Double, hiddenSteps: Int = 0) -> (centred: Bool, steps: Int, final: Double) {
-            var x = start, aimer = CameraAimer(), steps = 0
-            while steps < 40 {
-                // The character stands in the middle of the screen and hides the portal there (owner 14:30),
-                // and the portal is out of view beyond the edges.
-                let hiddenByCharacter = x > 0.40 && x < 0.60
-                let seen: Double? = steps < hiddenSteps || hiddenByCharacter || x < 0 || x > 1 ? nil : x
-                switch aimer.next(portalX: seen) {
-                case .done(let ok): return (ok, steps, x)
-                case .turn(let key, let ms):
-                    x += (key == .right ? -1 : 1) * perMs * Double(ms)
-                    // A full camera turn is about 5 screen widths: keep turning and the portal comes back.
-                    x = (x.truncatingRemainder(dividingBy: 5) + 5).truncatingRemainder(dividingBy: 5)
-                    if x > 4.5 { x -= 5 }
-                }
-                steps += 1
-            }
-            return (false, steps, x)
-        }
-        let fast = simulate(start: 0.1, perMs: 0.0045)        // 200 ms would swing 0.9 of the screen
-        t.check("fast camera: centred, no endless ping-pong", fast.centred && abs(fast.final - CameraAimer.target) <= CameraAimer.tolerance && fast.steps < 20, "\(fast)")
-        let slow = simulate(start: 0.92, perMs: 0.0008)
-        t.check("slow camera: centred", slow.centred && abs(slow.final - CameraAimer.target) <= CameraAimer.tolerance && slow.steps < 25, "\(slow)")
-        let hidden = simulate(start: 0.2, perMs: 0.002, hiddenSteps: 3)
-        t.check("portal out of view first: found, then centred", hidden.centred && abs(hidden.final - CameraAimer.target) <= CameraAimer.tolerance, "\(hidden)")
-        t.check("the target is clear of the character (left quarter)", CameraAimer.target < 0.35)
-        // Owner's log 14:30: the portal at 0.33 vanished behind the character after a turn left.
-        let behind = simulate(start: 0.26, perMs: 0.0015)
-        t.check("portal passing behind the character: comes back, then settles on the target", behind.centred && abs(behind.final - CameraAimer.target) <= CameraAimer.tolerance, "\(behind)")
-        let fromRight = simulate(start: 0.85, perMs: 0.003)
-        t.check("from the right, across the character: settles on the target", fromRight.centred && abs(fromRight.final - CameraAimer.target) <= CameraAimer.tolerance, "\(fromRight)")
-        var never = CameraAimer(), r: CameraAimer.Step = .turn(.right, 0)
-        for _ in 0..<40 { r = never.next(portalX: nil); if case .done = r { break } }
-        t.check("portal never seen: gives up", r == .done(centred: false), "\(r)")
     }
 }
 
@@ -416,30 +354,6 @@ func sellAllNoConfirmChecks(_ t: CheckRunner) {
     }
 }
 
-/// Owner 2026-12-01 23:20: in Sandstorm the portal wasn't found any more — the sand haze turns its pure
-/// red orange-ish. Simulated here: the owner's screenshots under an orange haze.
-@MainActor
-func portalSandstormChecks(_ t: CheckRunner) {
-    t.run("red portal under a sandstorm haze") {
-        func hazed(_ n: String, _ a: Double) -> RGBAImage {
-            let img = RGBAImage(cgImage: Fixtures.cgImage(n, folder: "sale"))
-            let haze: [Double] = [215, 170, 110]
-            var px = img.pixels
-            for i in stride(from: 0, to: px.count, by: 4) {
-                for c in 0..<3 { px[i + c] = UInt8(Double(px[i + c]) * (1 - a) + haze[c] * a) }
-            }
-            return RGBAImage(width: img.width, height: img.height, pixels: px)
-        }
-        for a in [0.3, 0.45] {
-            let l = PortalFinder.find(hazed("portal-left", a)), r = PortalFinder.find(hazed("portal-right", a))
-            t.check("haze \(a): portal on the left", l.map { $0 > 0.03 && $0 < 0.16 } ?? false, "\(String(describing: l))")
-            t.check("haze \(a): portal top-right", r.map { $0 > 0.70 && $0 < 0.82 } ?? false, "\(String(describing: r))")
-            t.check("haze \(a): no portal stays no portal",
-                    PortalFinder.find(hazed("spawn-no-portal", a)) == nil && PortalFinder.find(hazed("flarg-talk", a)) == nil)
-        }
-    }
-}
-
 /// Owner 2026-12-01 23:29: users don't record the way to Captain Flarg — the owner does, and it ships
 /// with the app.
 @MainActor
@@ -452,37 +366,6 @@ func shippedRouteChecks(_ t: CheckRunner) {
         t.check("in time order, within its length", zip(r.steps, r.steps.dropFirst()).allSatisfy { $0.atMs <= $1.atMs }
                 && (r.steps.last?.atMs ?? 0) <= r.durationMs)
         t.check("a new user (no own route) follows it", FishSaleConfig.lists.effectiveRoute() == r)
-    }
-}
-
-/// Owner 2026-12-01 23:40: in Hell everything is red and the water is bright red — it mustn't be
-/// taken for the portal. hell-spawn.png: the owner's window in Hell, portal in the middle (≈0.42).
-@MainActor
-func portalHellChecks(_ t: CheckRunner) {
-    t.run("Hell: red water isn't the portal") {
-        let img = RGBAImage(cgImage: Fixtures.cgImage("hell-spawn", folder: "sale"))
-        let x = PortalFinder.find(img)
-        t.check("the portal in Hell", x.map { abs($0 - 0.42) < 0.04 } ?? false, "\(String(describing: x))")
-        func water(_ img: RGBAImage, from: Double, to: Double, left: Double = 0, right: Double = 1) -> RGBAImage {
-            var px = img.pixels
-            for y in Int(Double(img.height) * from)..<Int(Double(img.height) * to) {
-                for xx in Int(Double(img.width) * left)..<Int(Double(img.width) * right) {
-                    let i = (y * img.width + xx) * 4
-                    px[i] = 235; px[i + 1] = 45; px[i + 2] = 35
-                }
-            }
-            return RGBAImage(width: img.width, height: img.height, pixels: px)
-        }
-        let wide = PortalFinder.find(water(img, from: 0.62, to: 0.78))
-        t.check("bright red water across the bottom: portal still found", wide.map { abs($0 - 0.42) < 0.04 } ?? false, "\(String(describing: wide))")
-        let side = PortalFinder.find(water(img, from: 0.55, to: 0.84, left: 0.55, right: 0.97))
-        t.check("a big red lake on the right: not taken for the portal", side.map { abs($0 - 0.42) < 0.04 } ?? false, "\(String(describing: side))")
-        let noPortal = RGBAImage(cgImage: Fixtures.cgImage("spawn-no-portal", folder: "sale"))
-        t.check("only red water, no portal: nothing", PortalFinder.find(water(noPortal, from: 0.55, to: 0.84)) == nil)
-        for n in ["portal-left", "portal-right"] {
-            let base = PortalFinder.find(RGBAImage(cgImage: Fixtures.cgImage(n, folder: "sale")))
-            t.check("\(n) unchanged", base != nil)
-        }
     }
 }
 

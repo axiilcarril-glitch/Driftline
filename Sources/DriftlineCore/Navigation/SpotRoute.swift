@@ -1,5 +1,5 @@
 /// The route from the spawn to the fishing spot, the same for everyone (owner 2026-12-02 22:55):
-/// recorded once by the owner after the camera is turned to the "MOST ROLLED" board, then shipped here.
+/// recorded once by the owner after Collection sets the camera (owner 2026-12-03), then shipped here.
 /// Before each release, copy the owner's `merchants.spotRoute` from config.json into `builtIn`.
 public enum SpotRoute {
     /// Recorded by the owner 2026-12-02 23:02 (30 steps, 13.1 s).

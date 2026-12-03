@@ -358,7 +358,7 @@ final class MerchantRunner {
             RunLog.log("return: the Fishing panel showed, then went away: keep looking")
             return false
         }
-        // The recorded route (owner 2026-12-02 22:55): camera to the MOST ROLLED board, replay, done when
+        // The recorded route (owner 2026-12-02 22:55): camera set with Collection (owner 2026-12-03), replay, done when
         // the Fishing panel shows; a few short steps around its end if not, then reset and replay again.
         if let route = model.config.merchants.effectiveSpotRoute() {
             var boardMisses = 0
@@ -369,15 +369,14 @@ final class MerchantRunner {
                 try await UserActivity.yield(to: model)
                 try await respawn()
                 try await Task.sleep(for: .milliseconds(3500))
-                let lined = route.camera == .collection ? try await resetCameraWithCollection() : try await RouteRecording.alignToLeaderboard()
-                guard lined else {
-                    RunLog.log("return: MOST ROLLED board not lined up, resetting again")
+                guard try await resetCameraWithCollection() else {
+                    RunLog.log("return: camera not set (Collection), resetting again")
                     // A picture of what the camera saw, to know why (owner 2026-12-03: 5 misses in a row).
                     if boardMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
                         boardMisses += 1
                         let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
-                        try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("board-missed-\(stamp).png"))
-                        RunLog.log("return: saved board-missed-\(stamp).png")
+                        try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("camera-missed-\(stamp).png"))
+                        RunLog.log("return: saved camera-missed-\(stamp).png")
                     }
                     continue
                 }
@@ -393,7 +392,7 @@ final class MerchantRunner {
             return false
         }
         // No route yet: the old search walk.
-        // The way that worked last time first; the camera turned to the red portal first, so the same
+        // The way that worked last time first; the camera set with Collection first, so the same
         // turn means the same direction every time (owner 2026-12-02: up to 10 tries of 37 s).
         let hints = model.config.merchants.returnHints
         for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets, firsts: hints).enumerated() {
@@ -403,7 +402,7 @@ final class MerchantRunner {
             try await UserActivity.yield(to: model)
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
-            if !(try await RouteRecording.alignToPortal()) { RunLog.log("return: red portal not found, walking from the spawn view") }
+            if !(try await resetCameraWithCollection()) { RunLog.log("return: camera not set (Collection), walking from the spawn view") }
             try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
             if try await settled() { found(a); return true }
             try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)

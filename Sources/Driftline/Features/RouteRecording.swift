@@ -4,8 +4,8 @@ import DriftlineCore
 
 /// Records the owner's way from the spawn to Captain Flarg: reset + Respawn, then the movement keys
 /// they press, until "Captain Flarg · Talk" shows (owner, 2026-12-01). Replayed by sale trips.
-/// Which route is being recorded: to Captain Flarg (from the red portal) or to the fishing spot
-/// (from the "MOST ROLLED" leaderboard, owner 2026-12-02 22:55).
+/// Which route is being recorded: to Captain Flarg or to the fishing spot,
+/// each started after Collection sets the camera (owner 2026-12-03).
 enum RouteTarget { case flarg, fishingSpot }
 
 @MainActor
@@ -86,8 +86,7 @@ final class RouteRecording {
                     ? Self.atFishingSpot(try await runner.readText(in: FishingRunner.textRegion))
                     : { if case .talk = SaleScreenReader.read($0) { true } else { false } }(try await runner.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
                 if arrived {
-                    var route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
-                    route.camera = .collection
+                    let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
                     endMonitor()
                     guard route.presses > 0 else {
                         say("\(place) reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again.", model)
@@ -115,55 +114,11 @@ final class RouteRecording {
         monitor = nil
     }
 
-    /// Turns the camera with ← → until the red portal near the spawn is centred. Returns false if it
-    /// never got centred (the route is then replayed as is).
-    static func alignToPortal() async throws -> Bool {
-        var aimer = CameraAimer()
-        for _ in 0..<45 {
-            try Task.checkCancellation()
-            let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
-            let x = await Task.detached(priority: .userInitiated) { PortalFinder.find(RGBAImage(cgImage: image)) }.value
-            switch aimer.next(portalX: x) {
-            case .done(let centred):
-                RunLog.log("camera: \(centred ? "portal centred" : "portal not centred") at \(x.map { String(format: "%.3f", $0) } ?? "—")")
-                return centred
-            case .turn(let key, let ms):
-                RunLog.log("camera: portal at \(x.map { String(format: "%.3f", $0) } ?? "not in view") → \(key) \(ms) ms")
-                try await InputPoster.shared.press(key, holdMs: ms)
-                try await Task.sleep(for: .milliseconds(350))     // let the camera settle before looking again
-            }
-        }
-        RunLog.log("camera: portal not centred after 45 steps")
-        return false
-    }
-
     /// The Fishing panel (Fish button, or waiting for a bite), read from text alone.
     static func atFishingSpot(_ boxes: [TextBox]) -> Bool {
         FishingScreenClassifier.classify(texts: boxes, reel: nil).isFishingPanel
     }
 
-    /// Turns the camera with ← → until the "MOST ROLLED" board's title is on its spot. Found by its
-    /// text, so a biome's colours don't matter; the aimer gives up by itself if it's never read
-    /// (about 30 looks), and the loop has a hard cap too, so this never gets stuck (owner 22:55).
-    static func alignToLeaderboard() async throws -> Bool {
-        var aimer = CameraAimer(target: LeaderboardFinder.target, tolerance: LeaderboardFinder.tolerance)
-        let reader = MerchantRunner()
-        for _ in 0..<45 {
-            try Task.checkCancellation()
-            let x = LeaderboardFinder.find(try await reader.readText(in: LeaderboardFinder.region))
-            switch aimer.next(portalX: x) {
-            case .done(let centred):
-                RunLog.log("camera: \(centred ? "board on its spot" : "board not on its spot") at \(x.map { String(format: "%.3f", $0) } ?? "—")")
-                return centred
-            case .turn(let key, let ms):
-                RunLog.log("camera: board at \(x.map { String(format: "%.3f", $0) } ?? "not in view") → \(key) \(ms) ms")
-                try await InputPoster.shared.press(key, holdMs: ms)
-                try await Task.sleep(for: .milliseconds(350))
-            }
-        }
-        RunLog.log("camera: board not on its spot after 45 steps")
-        return false
-    }
 
     /// Replays a recorded route (sale trips). A watcher reads the screen meanwhile and the replay stops
     /// as soon as "Captain Flarg · Talk" shows (a faster walker arrives early). Every key is released

@@ -150,7 +150,7 @@ public enum SaleCommand: Equatable, Sendable {
     case walk(ms: Int, turn: GameKey?, turnMs: Int)
     /// Hold one movement key (A, D, S) for `ms`: a short side step to look for Captain Flarg.
     case step(GameKey, ms: Int)
-    /// Turn the camera until the red portal is centred (the route was recorded from there).
+    /// Set the camera with Collection (the route was recorded from there, owner 2026-12-03).
     case alignCamera
     /// Replay the owner's recorded route to Captain Flarg.
     case followRoute
