@@ -25,6 +25,7 @@ final class MerchantRunner {
     /// the left menu, so [Exit] is the only way out (owner's screenshot). False if it didn't open.
     func resetCameraWithCollection() async throws -> Bool {
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        try await setChat(open: false)    // open, it covers [Exit] (owner 2026-12-03)
         try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
         try await Task.sleep(for: .milliseconds(600))
         try InputPoster.shared.hover(atNormalized: Self.collectionIcon)
@@ -91,6 +92,47 @@ final class MerchantRunner {
             return m
         }
         return nil
+    }
+
+    // MARK: Chat
+
+    /// The chat button in Roblox's top bar (owner 2026-12-03).
+    static let chatIcon = CGPoint(x: 0.094, y: 0.075)
+
+    /// Opens or closes the chat with its button, checking the result (two clicks at most).
+    func setChat(open: Bool) async throws {
+        for _ in 0..<3 {
+            try InputPoster.shared.hover(atNormalized: Self.chatHover)
+            try await Task.sleep(for: .milliseconds(450))
+            if ChatWindow.isOpen(try await readText(in: Self.chatRegion)) == open { break }
+            try await InputPoster.shared.click(atNormalized: Self.chatIcon)
+            try await Task.sleep(for: .milliseconds(600))
+        }
+        try? InputPoster.shared.hover(atNormalized: CGPoint(x: 0.5, y: 0.45))
+    }
+
+    /// One chat opening for what is due: merchants (Here tab), then new auras (Server tab), then the
+    /// chat is closed again (owner 2026-12-03).
+    func chatCheck(_ check: ChatCheck) async throws -> (merchant: Merchant?, auras: [AuraFound]) {
+        guard check.opensChat else { return (nil, []) }
+        try await setChat(open: true)
+        defer { RunLog.log("chat: checked \(check.steps), closing it") }
+        var merchant: Merchant?, auras: [AuraFound] = []
+        for step in check.steps {
+            switch step {
+            case .merchants: merchant = try await peek()
+            case .auras: auras = try await readServerAuras()
+            }
+        }
+        try await setChat(open: false)
+        return (merchant, auras)
+    }
+
+    /// At Start: open the chat, select its Here tab, close it again.
+    func prepareChat() async throws {
+        try await setChat(open: true)
+        try await selectHereTab()
+        try await setChat(open: false)
     }
 
     /// The merchants and biomes are announced in the chat's Here tab: select it at Start, in case the
