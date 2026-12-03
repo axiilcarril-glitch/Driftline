@@ -45,27 +45,37 @@ final class FishingRunner {
         var auraFeed = IntervalTimer()
         var lostPanel = 0
         var peekGate = CatchPeekGate()
-        guard model.config.fishingEnabled else { await merchantsOnly(model: model, policy: policy, merchants: merchants); return }
+        guard model.config.fishingEnabled else {
+            // Fishing off: reset to the spawn, then do everything else from there (owner 2026-12-03).
+            do {
+                try await bringRobloxToFront()
+                RunLog.log("start: fishing off, reset to the spawn")
+                model.phase = "Going back to the spawn"
+                try await merchants.respawn()
+            } catch {
+                RunLog.log("start: reset failed: \(error)")
+            }
+            await merchantsOnly(model: model, policy: policy, merchants: merchants)
+            return
+        }
 
         do {
             // Must start at the spot: the Fishing panel has to be on screen.
             try await Task.sleep(for: .milliseconds(600))   // let Roblox come to the front
             let first = try await observe(withText: true)
             RunLog.log("start screen: \(first.screen)  text: \(first.texts.prefix(8).joined(separator: " | "))")
-            if !first.screen.isAtFishingSpot {
-                // With a route, Start works from anywhere: walk there first (owner 2026-12-02 22:55).
-                guard model.config.merchants.effectiveSpotRoute() != nil else {
-                    model.stop(reason: "Walk to the fishing spot first (the Fishing panel must be showing), then press Start")
-                    return
-                }
-                RunLog.log("start: not at the fishing spot, taking the route there")
-                // Roblox may be on another Space: wait for it to come to the front before any key
-                // (owner 2026-12-03 01:50: "Roblox not frontmost" ended the run at once).
-                for _ in 0..<20 where !RobloxWindow.isFrontmost() {
-                    RobloxWindow.activate()
-                    try await Task.sleep(for: .milliseconds(500))
-                }
-                RunLog.log("start: Roblox \(RobloxWindow.isFrontmost() ? "in front" : "still not in front")")
+            // Fish button already showing: fish right there, unless the player turned that off
+            // (owner 2026-12-03). With a route, Start works from anywhere (owner 2026-12-02 22:55).
+            let choice = StartChoice.decide(fishing: true, atSpot: first.screen.isAtFishingSpot,
+                                            fishHereIfThere: model.config.fishHereIfThere,
+                                            hasRoute: model.config.merchants.effectiveSpotRoute() != nil)
+            RunLog.log("start: \(choice)")
+            if choice == .needSpot {
+                model.stop(reason: "Walk to the fishing spot first (the Fish button must be showing), then press Start")
+                return
+            }
+            if choice == .walkToSpot {
+                try await bringRobloxToFront()
                 let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
                 guard try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) else {
                     model.stop(reason: "Couldn't reach the fishing spot with the route")
@@ -109,7 +119,7 @@ final class FishingRunner {
                 // A rare roll's cutscene ("1 in N" at least the lock rarity): the aura got equipped (owner 2026-12-02).
                 // One cutscene stays on screen a few seconds: one handling per minute at most.
                 if !equipPending, Date().timeIntervalSince(lastRareRoll) > 60,
-                   let n = AuraRollWatch.rareRoll(obs.texts, threshold: model.config.extras.auraLockFrom) {
+                   let n = AuraRollWatch.rareRoll(obs.texts, threshold: model.config.extras.effectiveAuraLockFrom) {
                     equipPending = true; lastRareRoll = Date()
                     RunLog.log("rare roll seen: 1 in \(n), will lock and unequip it")
                 }
@@ -353,8 +363,8 @@ final class FishingRunner {
         }
         let wantCapture = captures.due(nowS: nowS, everyMinutes: x.captureMinutes)
             && model.config.webhooks.contains { $0.enabled && $0.screenshots }
-        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.auraLockFrom > 0 ? AuraLocker.everyMinutes : 0)
-        let wantEquip = equipPending && x.auraLockFrom > 0
+        let wantLock = auraLock.due(nowS: nowS, everyMinutes: x.effectiveAuraLockFrom > 0 ? AuraLocker.everyMinutes : 0)
+        let wantEquip = equipPending && x.effectiveAuraLockFrom > 0
         guard wantCapture || wantLock || wantEquip else { return false }
         if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
         if wantLock {
@@ -412,6 +422,16 @@ final class FishingRunner {
 
     /// Fishing turned off (owner, 2026-12-01): watch the chat for merchants and visit them; stay put after.
     /// Also used once the inventory is full and the fish couldn't be sold (owner 2026-12-03).
+    /// Roblox may be on another Space: wait for it to come to the front before any key
+    /// (owner 2026-12-03 01:50: "Roblox not frontmost" ended the run at once).
+    private func bringRobloxToFront() async throws {
+        for _ in 0..<20 where !RobloxWindow.isFrontmost() {
+            RobloxWindow.activate()
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        RunLog.log("start: Roblox \(RobloxWindow.isFrontmost() ? "in front" : "still not in front")")
+    }
+
     private func merchantsOnly(model: AppModel, policy: SupervisorPolicy, merchants: MerchantRunner,
                                reason: String = "fishing off") async {
         RunLog.log("\(reason): watching the chat for merchants only")

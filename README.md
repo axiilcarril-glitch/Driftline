@@ -10,17 +10,14 @@ didn't choose.
 > potions, and biome alerts (macOS notifications and Discord) work. See the **Coming Soon** tab for
 > what's next (Auto Basic Blessing, Auto Grail of Resonance, Crafting).
 
-## Why another macro?
+## What it does
 
-Existing Mac macros replay recorded key presses blindly, so one lag spike sends your character
-somewhere random. Driftline instead:
-
-- checks before acting: it reads the screen before every sale, purchase or potion, and keeps
-  anything it can't recognise;
-- plays the reel minigame by watching it (up to 60 frames per second), not on a timer;
-- reads Roblox's log in the background, so it opens instantly even after hours of play;
-- **cannot** send ⌘ or any modifier key to Roblox (no accidental ⌘Q);
-- releases every key the moment you stop it, and pauses when you touch the keyboard or mouse.
+- fishes AFK: casts, plays the reel minigame by watching it, and walks back to the spot when needed;
+- sells your fish to Captain Flarg when the inventory is full;
+- visits Mari and Jester to buy (and exchange) what you picked;
+- uses biome potions and biome items, locks rare auras, rejoins your server daily;
+- reads the screen before every sale, purchase or potion, and **cannot** send ⌘ or any modifier key
+  to Roblox (no accidental ⌘Q).
 
 ## Install
 
@@ -44,12 +41,15 @@ itself. Your settings and permissions are kept. An update signed by anyone else 
 ## Fishing
 
 1. Open Roblox (windowed or fullscreen) and join the game. You can be anywhere: Driftline resets
-   your character and walks to the fishing spot by itself (the same route for everyone).
+   your character and walks to the fishing spot by itself (the same route for everyone). If you're
+   already at the spot with the Fish button showing, it fishes right there (you can turn that off).
 2. Press **Start** (F1) and leave the keyboard and mouse buttons alone. Driftline casts, hooks,
    plays the reel minigame, closes the result window ("Fish Caught" or "Fishing Failed") and
    starts again.
 3. Clicking or typing pauses it; **F2** stops it. If the fishing panel disappears (you moved, a game
    event), Driftline walks back to the spot; if it can't get there, it stops and alerts you.
+
+Turn **Fishing** off to skip fishing: Start resets you to the spawn and does everything else from there.
 
 ## Merchants
 
@@ -64,11 +64,9 @@ minimum. Trades can't be undone, so nothing is ticked until you choose.
 
 ## Fish Sale
 
-When your fish inventory is full, Driftline can go to **Captain Flarg** and sell. A fish is sold only
-when **both** its species and its mutation are ticked in the Fish Sale tab; anything it can't
-recognise is kept. If everything is ticked, it uses **Sell All**. Record your own route to Captain
-Flarg in the Fish Sale tab (Driftline resets you, turns the camera to the red portal, then notes your
-movement keys).
+When your fish inventory is full, Driftline can go to **Captain Flarg** and sell. By default it sells
+**everything**. Choose **Only ticked fish** in the Fish Sale tab to keep some: then a fish is sold
+only when both its species and its mutation are ticked, and anything it can't recognise is kept.
 
 If Captain Flarg can't be found (or nothing is set to sell), the macro doesn't stop: it stops fishing,
 tells you on Discord, and keeps doing everything else (merchants, potions, biome items, captures,
@@ -89,7 +87,7 @@ minutes (never more often than the game allows), only while none of the ticked b
 - **Discord captures:** every 30 min / 1 h / 2 h / 4 h, a picture of your inventory (Items) and of your
   Aura Storage, posted to the webhooks with **Screenshots** ticked. New to webhooks? Follow
   [the step-by-step guide](docs/discord-webhooks.md).
-- **Aura auto-lock:** pick a rarity (from 1 in 10,000 to 1 in 1,000,000,000); every hour Driftline
+- **Aura auto-lock** (off until you turn it on): pick a rarity (from 1 in 10,000 to 1 in 1,000,000,000); every hour Driftline
   presses **Lock** on the unlocked auras at least that rare. It never presses Remove or Unlock.
 - **Auto-rejoin:** paste your private server link; every day right after the game's day change
   (midnight UTC, shown in your own time) Driftline quits Roblox, opens your server, clicks **Play** and
@@ -118,9 +116,9 @@ detection for your screen.
 
 ## Is this allowed?
 
-Driftline itself is legal to download and use, but **using it in Roblox may break Roblox's Terms
-of Use and the game's own rules**, and can get your account banned. It only looks at the screen
-and presses keys (no memory reading or injection), which lowers the risk without removing it.
+Driftline only looks at the screen and presses keys: no memory reading, no injection. That makes it
+hard to detect, but Roblox's rules don't depend on how automation works, so a ban (from a report,
+for example) is unlikely but not impossible. Use it at your own risk.
 Read the [Disclaimer](DISCLAIMER.md) and [Terms of Use](TERMS.md) before using it; Driftline asks
 you to accept them on first launch.
 

@@ -83,8 +83,6 @@ struct HeaderCard: View {
                            value: biome?.capitalized ?? "—", help: "Biome")
                 HeaderChip(symbol: "fish", color: AppTab.fishing.color, value: "\(model.catches)", help: "Catches")
                 HeaderChip(symbol: "cart", color: AppTab.merchants.color, value: model.lastMerchant ?? "—", help: "Last merchant")
-                HeaderChip(symbol: "gamecontroller", color: model.robloxRunning ? Theme.calm : .secondary,
-                           value: model.robloxRunning ? (model.inMainMenu ? "Menu" : "Roblox") : "Closed", help: "Roblox")
                 Spacer(minLength: 8)
                 Button { model.start() } label: { Label("Start", systemImage: "play.fill") }
                     .glassButton(prominent: true)

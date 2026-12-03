@@ -94,6 +94,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var fishSale: FishSaleConfig = FishSaleConfig()
     /// Off: Start only watches the chat for merchants (and visits them); no fishing.
     public var fishingEnabled = true
+    /// At Start, fish where the player stands when the Fish button already shows, instead of walking
+    /// the route (owner 2026-12-03).
+    public var fishHereIfThere = true
     /// Biome potions (owner, 2026-12-01).
     public var potions = PotionConfig()
     /// Discord captures, aura auto-lock, auto-rejoin (owner, 2026-12-02).
@@ -103,7 +106,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, potions, extras
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, fishHereIfThere, potions, extras
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -124,6 +127,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         merchants = c.lenient(.merchants, d.merchants)
         fishSale = c.lenient(.fishSale, d.fishSale)
         fishingEnabled = c.lenient(.fishingEnabled, d.fishingEnabled)
+        fishHereIfThere = c.lenient(.fishHereIfThere, d.fishHereIfThere)
         potions = c.lenient(.potions, d.potions)
         extras = c.lenient(.extras, d.extras)
     }

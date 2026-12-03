@@ -7,6 +7,10 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
     public var captureMinutes = 0
     /// Lock every aura at least this rare ("1 in N"); 0 = off.
     public var auraLockFrom = 0
+    /// Auto-lock's own switch (owner 2026-12-03: it takes time, some players won't want it).
+    public var auraLockEnabled = false
+    /// The rarity actually used: 0 when the switch is off.
+    public var effectiveAuraLockFrom: Int { auraLockEnabled ? auraLockFrom : 0 }
     public var rejoinEnabled = false
     /// The player's private server link (kept private, never logged).
     public var rejoinLink = ""
@@ -23,12 +27,14 @@ public struct ExtrasConfig: Codable, Equatable, Sendable {
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay, auraPages, auraPagesThreshold, auraFeedMinutes }
+    enum CodingKeys: String, CodingKey { case captureMinutes, auraLockFrom, auraLockEnabled, rejoinEnabled, rejoinLink, rejoinMinuteUTC, rejoinLastDay, auraPages, auraPagesThreshold, auraFeedMinutes }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ExtrasConfig()
         captureMinutes = c.lenient(.captureMinutes, d.captureMinutes)
         auraLockFrom = c.lenient(.auraLockFrom, d.auraLockFrom)
+        // Settings from before the switch: on when a rarity was set.
+        auraLockEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .auraLockEnabled)) ?? (auraLockFrom > 0)
         rejoinEnabled = c.lenient(.rejoinEnabled, d.rejoinEnabled)
         rejoinLink = c.lenient(.rejoinLink, d.rejoinLink)
         rejoinMinuteUTC = c.lenient(.rejoinMinuteUTC, d.rejoinMinuteUTC)

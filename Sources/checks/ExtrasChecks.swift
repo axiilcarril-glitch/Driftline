@@ -203,7 +203,7 @@ func extrasFixtureChecks(_ t: CheckRunner) {
 func reviewFixChecks0202(_ t: CheckRunner) {
     t.run("review fixes 2026-12-02") {
         // Sell All's confirm (no fish named) outside Sell All: Cancel, never sell everything.
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Monk Fish"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Monk Fish"]
         let ok = CGPoint(x: 0.43, y: 0.58), cancel = CGPoint(x: 0.57, y: 0.58)
         let monk = TextBox(text: "Monk Fish", rect: CGRect(x: 0.40, y: 0.43, width: 0.06, height: 0.02))
         let shop = FishShopScreen(tiles: [monk], selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: nil)

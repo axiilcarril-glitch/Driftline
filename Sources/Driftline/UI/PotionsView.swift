@@ -18,7 +18,7 @@ struct PotionsView: View {
                         }
                     }
                 }
-                Text("Used like the potions (search, then Use), only while none of the biomes ticked below is on, to bring one. Never more often than the game allows (Strange Controller 20 min, Biome Randomizer 35 min).")
+                Text("Used only while none of your biomes is on.")
                     .font(.callout).foregroundStyle(.secondary)
             } header: {
                 Text("Biome items")
@@ -26,8 +26,6 @@ struct PotionsView: View {
 
             Section {
                 Toggle("Pop potions when one of these biomes starts", isOn: $model.config.potions.enabled)
-                Text("Driftline leaves fishing, opens the inventory, searches each chosen potion and uses it (1 at a time) up to the number you chose — or until it no longer shows. When the biome ends, it fishes again on the same spot.")
-                    .font(.callout).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
                     Text("Biome now:")
                     if let b = model.currentBiome {
@@ -67,7 +65,7 @@ struct PotionsView: View {
                 HStack {
                     Button(model.potionTest ? "Popping…" : "Pop now") { model.testPotions() }
                         .disabled(model.running || model.potionTest)
-                    Text("Uses the chosen potions once, right now, without waiting for a biome. Stop with your stop hotkey.")
+                    Text("Uses the chosen potions once, now.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if let s = model.potionStatus { Text(s).font(.callout) }

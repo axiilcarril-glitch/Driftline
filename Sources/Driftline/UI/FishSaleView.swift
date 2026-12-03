@@ -1,8 +1,8 @@
 import SwiftUI
 import DriftlineCore
 
-/// Which fish may be sold to Captain Flarg. A fish is sold only when its species AND its mutation
-/// are both ticked (owner, 2026-12-01).
+/// Selling to Captain Flarg: everything (default, owner 2026-12-03), or only the ticked fish, where a
+/// fish is sold only when its species AND its mutation are both ticked (owner, 2026-12-01).
 struct FishSaleView: View {
     @Bindable var model: AppModel
     private let columns = [GridItem(.adaptive(minimum: 190), alignment: .leading)]
@@ -11,31 +11,33 @@ struct FishSaleView: View {
     var body: some View {
         Form {
             Section {
-                Text("A fish is sold only when **both** its species and its mutation are ticked. Anything Driftline can't recognise is kept.")
-                    .font(.callout)
-                Toggle("When the inventory is full, go sell to Captain Flarg, then walk back to fishing", isOn: $model.config.fishSale.autoSell)
-                Text(model.config.fishSale.autoSell
-                     ? "Driftline resets, walks to Captain Flarg, sells each allowed fish one by one (checking its name three times), then walks back to your spot."
-                     : "Off: when the inventory is full, Driftline stops and alerts you. Selling can't be undone, so check the lists below first.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Toggle("Sell fish when the inventory is full", isOn: $model.config.fishSale.autoSell)
+                Picker("What to sell", selection: $model.config.fishSale.sellEverything) {
+                    Text("Everything").tag(true)
+                    Text("Only ticked fish").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .disabled(!model.config.fishSale.autoSell)
+                if !model.config.fishSale.autoSell {
+                    Text("Off: fishing stops when the inventory is full.").font(.callout).foregroundStyle(.secondary)
+                }
             }
 
             Section("Route to Captain Flarg") {
                 if let r = model.config.fishSale.route {
-                    Text("Recorded: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s, \(r.presses) key presses. Sale trips replay it.")
+                    Text("Your route: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s.")
                 } else if FlargRoute.builtIn != nil {
-                    Text("Using Driftline's built-in route. Record your own only if it doesn't work for you.").foregroundStyle(.secondary)
+                    Text("Built-in route. Record your own only if it misses.").foregroundStyle(.secondary)
                 } else {
-                    Text("Not recorded: Driftline walks straight from the spawn and searches for Captain Flarg.").foregroundStyle(.secondary)
+                    Text("No route: Driftline searches for him.").foregroundStyle(.secondary)
                 }
-                Text("Press Record: Driftline resets you and turns the camera to the red portal, then walk to Captain Flarg with W A S D, Space and the ← → arrows (turning the camera with the mouse isn't recorded). Stop in front of him: recording ends by itself when “Talk” appears, no need to press E.")
-                    .font(.callout).foregroundStyle(.secondary)
                 HStack {
                     if model.routeRecording {
                         Button("Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
                     } else {
                         Button(model.config.fishSale.route == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model) }
                             .disabled(model.running)
+                            .help("Walk with W A S D, Space and ← →. Stops by itself when “Talk” shows.")
                     }
                     if model.config.fishSale.route != nil, !model.routeRecording {
                         Button("Delete route", role: .destructive) { model.config.fishSale.route = nil }
@@ -44,6 +46,13 @@ struct FishSaleView: View {
                 if let s = model.routeStatus { Text(s).font(.callout) }
             }
 
+            if !model.config.fishSale.sellEverything { lists }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    @ViewBuilder private var lists: some View {
             Section {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                     Toggle("No mutation", isOn: mutation(FishSaleConfig.noMutation)).toggleStyle(.tick(AppTab.fishSale.tickColor))
@@ -73,9 +82,6 @@ struct FishSaleView: View {
                     header(title(rarity), names: fish.map(\.name), set: \.sellFish)
                 }
             }
-        }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 
     private func title(_ r: FishRarity) -> String {

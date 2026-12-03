@@ -41,7 +41,7 @@ func saleScreenChecks(_ t: CheckRunner) {
 @MainActor
 func saleTripChecks(_ t: CheckRunner) {
     t.run("sale trip") {
-        var cfg = FishSaleConfig()
+        var cfg = FishSaleConfig.lists
         cfg.sellFish = ["Rosefin"]; cfg.sellMutations = [FishSaleConfig.noMutation]
         let p = CGPoint(x: 0.5, y: 0.5)
         func tile(_ n: String, _ x: Double) -> TextBox { TextBox(text: n, rect: CGRect(x: x, y: 0.4, width: 0.05, height: 0.02)) }
@@ -110,7 +110,7 @@ func routeChecks(_ t: CheckRunner) {
         var empty = RouteRecorder()
         t.check("nothing pressed: no route", empty.finish(atMs: 5000).steps.isEmpty)
 
-        var cfg = FishSaleConfig()
+        var cfg = FishSaleConfig.lists
         t.check("no route recorded by default", cfg.route == nil)
         cfg.route = route
         let back = try JSONDecoder().decode(FishSaleConfig.self, from: try JSONEncoder().encode(cfg))
@@ -169,7 +169,7 @@ func portalChecks(_ t: CheckRunner) {
 func builtInRouteChecks(_ t: CheckRunner) {
     t.run("built-in route") {
         let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 8000)], durationMs: 8000)
-        var cfg = FishSaleConfig()
+        var cfg = FishSaleConfig.lists
         cfg.route = nil
         t.check("no own route: the built-in one is used", cfg.effectiveRoute(builtIn: shipped) == shipped)
         let own = FlargRoute(steps: [RouteStep(key: .d, down: true, atMs: 0), RouteStep(key: .d, down: false, atMs: 100)], durationMs: 100)
@@ -239,7 +239,7 @@ func dialogOpeningChecks(_ t: CheckRunner) {
         let boxes = ["Captain Flarg", "Talk", "Coptain Flarg", "Arrrrrrrrrr... What do you want??", "Click to skip."]
             .enumerated().map { TextBox(text: $1, rect: CGRect(x: 0.4, y: 0.47 + Double($0) * 0.05, width: 0.1, height: 0.02)) }
         t.check("text without buttons yet: the dialog is opening", SaleScreenReader.read(boxes) == .dialogOpening(skip: boxes[4].center))
-        var v = FishSaleTrip(config: FishSaleConfig(), builtIn: nil)
+        var v = FishSaleTrip(config: FishSaleConfig.lists, builtIn: nil)
         _ = v.next(.nothing, nowMs: 0)                                   // reset
         _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 50)   // Respawn
         _ = v.next(.nothing, nowMs: 80)                                  // wait for the spawn
@@ -261,7 +261,7 @@ func dialogOpeningChecks(_ t: CheckRunner) {
         let fixture = SaleScreenReader.read(try TextReader.read(Fixtures.cgImage("flarg-dialog", folder: "sale")))
         if case .dialog(let p) = fixture { t.check("owner's screenshot still reads Sell Fish", abs(p.x - 0.4975) < 0.02, "\(p)") } else { t.check("owner's screenshot", false, "\(fixture)") }
 
-        var v = FishSaleTrip(config: FishSaleConfig(), builtIn: nil)
+        var v = FishSaleTrip(config: FishSaleConfig.lists, builtIn: nil)
         _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 50); _ = v.next(.nothing, nowMs: 80)
         _ = v.next(.talk, nowMs: 100)
         let skip = CGPoint(x: 0.4, y: 0.79)
@@ -284,7 +284,7 @@ func dialogOpeningChecks(_ t: CheckRunner) {
 @MainActor
 func shopBlinkChecks(_ t: CheckRunner) {
     t.run("one unreadable frame doesn't end the sale") {
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Spinepuff"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Spinepuff"]
         var v = FishSaleTrip(config: cfg, builtIn: nil)
         let tile = TextBox(text: "Spinepuff", rect: CGRect(x: 0.40, y: 0.42, width: 0.06, height: 0.02))
         let shop = FishShopScreen(tiles: [tile], selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: CGPoint(x: 0.76, y: 0.27))
@@ -310,7 +310,7 @@ func sellAllChecks(_ t: CheckRunner) {
         func box(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.08, height: 0.025)) }
         let open = [box("Fishing Shop", 0.23, 0.26), box("Buy", 0.47, 0.30), box("Sell", 0.66, 0.30), box("Spinepuff", 0.40, 0.43)]
         t.check("title but no Sell All read: still the shop (wait, don't leave)", SaleScreenReader.read(open) == .shopOpen)
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Spinepuff"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Spinepuff"]
         var v = FishSaleTrip(config: cfg, builtIn: nil)
         let tile = TextBox(text: "Spinepuff", rect: CGRect(x: 0.40, y: 0.42, width: 0.06, height: 0.02))
         let shop = FishShopScreen(tiles: [tile], selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: CGPoint(x: 0.76, y: 0.27))
@@ -319,9 +319,9 @@ func sellAllChecks(_ t: CheckRunner) {
         for i in 1...20 { if case .finished = v.next(.shopOpen, nowMs: i * 500) { left = true } }
         t.check("shop title still there: never leaves", !left)
 
-        var all = FishSaleConfig()
+        var all = FishSaleConfig.lists
         all.sellFish = Set(FishCatalog.all.map(\.name)); all.sellMutations = Set([FishSaleConfig.noMutation] + FishMutation.allCases.map(\.rawValue))
-        t.check("everything ticked = sell all", all.sellsEverything && !FishSaleConfig().sellsEverything)
+        t.check("everything ticked = sell all", all.sellsEverything && !FishSaleConfig.lists.sellsEverything)
         var a = FishSaleTrip(config: all, builtIn: nil)
         var withAll = shop; withAll.sellAllButton = CGPoint(x: 0.35, y: 0.75)
         // Owner 2026-12-02: Sell All never emptied the shop (no confirm, or a confirm and nothing sold):
@@ -339,7 +339,7 @@ func sellAllChecks(_ t: CheckRunner) {
 func shopScrollChecks(_ t: CheckRunner) {
     t.run("scroll the shop grid to reach fish below; tolerant names") {
         func tile(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: 0.06, height: 0.02)) }
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Rosefin"]; cfg.sellMutations = ["Charred"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Rosefin"]; cfg.sellMutations = ["Charred"]
         let top = [tile("Spinepuff", 0.40, 0.43), tile("Marlin", 0.48, 0.43), tile("Moonfish", 0.55, 0.55)]
         let close = CGPoint(x: 0.76, y: 0.27)
         func shop(_ t: [TextBox]) -> SaleObservation { .shop(FishShopScreen(tiles: t, selected: nil, sellButton: CGPoint(x: 0.27, y: 0.75), close: close)) }
@@ -393,7 +393,7 @@ func sellAllSpellingChecks(_ t: CheckRunner) {
 func sellAllNoConfirmChecks(_ t: CheckRunner) {
     t.run("Sell All without a confirm: sell one by one, all of them") {
         func tile(_ s: String, _ x: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: 0.43, width: 0.06, height: 0.02)) }
-        var all = FishSaleConfig()
+        var all = FishSaleConfig.lists
         all.sellFish = Set(FishCatalog.all.map(\.name)); all.sellMutations = Set([FishSaleConfig.noMutation] + FishMutation.allCases.map(\.rawValue))
         let sellB = CGPoint(x: 0.27, y: 0.75), allB = CGPoint(x: 0.35, y: 0.75), okB = CGPoint(x: 0.43, y: 0.58)
         let sun = tile("Sunfish", 0.41), marlin = tile("Marlin", 0.48)
@@ -409,7 +409,7 @@ func sellAllNoConfirmChecks(_ t: CheckRunner) {
         t.check("nothing counted as 'everything'", v.sold["everything (Sell All)"] == nil && v.sold["Sunfish"] == 1)
         _ = okB
 
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Sunfish", "Marlin"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Sunfish", "Marlin"]
         var p = FishSaleTrip(config: cfg, builtIn: nil)
         _ = p.next(shop([sun, marlin]), nowMs: 0)                     // clicks Sunfish
         t.check("chosen fish vanished from the grid: move on", p.next(shop([marlin]), nowMs: 800) == .click(marlin.center))
@@ -451,7 +451,7 @@ func shippedRouteChecks(_ t: CheckRunner) {
         t.check("every key pressed is released", held.values.allSatisfy { $0 == 0 })
         t.check("in time order, within its length", zip(r.steps, r.steps.dropFirst()).allSatisfy { $0.atMs <= $1.atMs }
                 && (r.steps.last?.atMs ?? 0) <= r.durationMs)
-        t.check("a new user (no own route) follows it", FishSaleConfig().effectiveRoute() == r)
+        t.check("a new user (no own route) follows it", FishSaleConfig.lists.effectiveRoute() == r)
     }
 }
 
@@ -504,7 +504,7 @@ func saleMisreadChecks(_ t: CheckRunner) {
         }
         t.check("a real other name still differs", FishSaleConfig.parse("Moonfish")?.fish.name == "Moonfish")
 
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Monk Fish", "Gwrasse", "Moonfish"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Monk Fish", "Gwrasse", "Moonfish"]
         let ok = CGPoint(x: 0.43, y: 0.58), cancel = CGPoint(x: 0.57, y: 0.58), sellB = CGPoint(x: 0.27, y: 0.75)
         let monk = TextBox(text: "Monk Fish", rect: CGRect(x: 0.40, y: 0.43, width: 0.06, height: 0.02))
         let shop = FishShopScreen(tiles: [monk], selected: nil, sellButton: sellB, close: nil)
@@ -528,7 +528,7 @@ func saleMisreadChecks(_ t: CheckRunner) {
 @MainActor
 func unreadPanelChecks(_ t: CheckRunner) {
     t.run("left panel unreadable: press Sell, the confirm checks the fish") {
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Sunfish", "Octo"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Sunfish", "Octo"]
         var v = FishSaleTrip(config: cfg, builtIn: nil)
         let sun = TextBox(text: "Sunfish", rect: CGRect(x: 0.40, y: 0.42, width: 0.05, height: 0.02))
         let octo = TextBox(text: "Octo", rect: CGRect(x: 0.48, y: 0.42, width: 0.03, height: 0.02))
@@ -562,7 +562,7 @@ func unreadPanelChecks(_ t: CheckRunner) {
 @MainActor
 func mutatedConfirmChecks(_ t: CheckRunner) {
     t.run("confirm adds the mutation the tile hides") {
-        var cfg = FishSaleConfig(); cfg.sellFish = ["Zebream", "Sharko"]
+        var cfg = FishSaleConfig.lists; cfg.sellFish = ["Zebream", "Sharko"]
         cfg.sellMutations = [FishSaleConfig.noMutation, "Ruffled", "Tainted"]
         let zeb = TextBox(text: "Zebream", rect: CGRect(x: 0.40, y: 0.42, width: 0.05, height: 0.02))
         let sellB = CGPoint(x: 0.27, y: 0.75), sell = CGPoint(x: 0.42, y: 0.59), cancel = CGPoint(x: 0.58, y: 0.59)
@@ -596,7 +596,7 @@ func mutatedConfirmChecks(_ t: CheckRunner) {
 func nearFlargChecks(_ t: CheckRunner) {
     t.run("route ended near Flarg: look around before resetting") {
         let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 8000)], durationMs: 8000)
-        var cfg = FishSaleConfig(); cfg.route = nil
+        var cfg = FishSaleConfig.lists; cfg.route = nil
         var v = FishSaleTrip(config: cfg, builtIn: shipped)
         _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = v.next(.nothing, nowMs: 800)
         _ = v.next(.nothing, nowMs: 4000); _ = v.next(.nothing, nowMs: 5000)   // align, route

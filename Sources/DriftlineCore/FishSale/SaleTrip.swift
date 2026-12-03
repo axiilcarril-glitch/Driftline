@@ -337,7 +337,7 @@ public struct FishSaleTrip: Sendable {
         // and the confirm's mutation, if the tile showed one, must be the same; the settings decide on the
         // confirm's full name.
         let readable = FishSaleConfig.parse(name) != nil
-        let ok = name.trimmingCharacters(in: .whitespaces).isEmpty ? false : readable
+        let ok = name.trimmingCharacters(in: .whitespaces).isEmpty ? false : config.sellEverything ? pending != nil : readable
             ? pending.map { Self.sameFish(tile: $0, confirm: name) } == true && config.decision(for: name) == .sell
             : pending.map { config.decision(for: $0) == .sell } == true
         if ok, let p = pending {

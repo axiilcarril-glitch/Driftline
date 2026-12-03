@@ -104,6 +104,8 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
     /// The "no mutation" choice in `sellMutations`.
     public static let noMutation = "None"
 
+    /// Sell every fish, without looking at the lists (owner 2026-12-03: what most players want).
+    public var sellEverything = true
     public var sellFish: Set<String>
     public var sellMutations: Set<String>
     /// Go to Captain Flarg when the inventory is full (selling can't be undone: off by default).
@@ -117,7 +119,7 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
         sellMutations = [Self.noMutation]
     }
 
-    enum CodingKeys: String, CodingKey { case sellFish, sellMutations, autoSell, route }
+    enum CodingKeys: String, CodingKey { case sellEverything, sellFish, sellMutations, autoSell, route }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = FishSaleConfig()
@@ -125,6 +127,9 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
         sellMutations = c.lenient(.sellMutations, d.sellMutations)
         autoSell = c.lenient(.autoSell, d.autoSell)
         route = (try? c.decodeIfPresent(FlargRoute.self, forKey: .route)) ?? nil
+        // Settings from before this choice keep their lists, unless every box was already ticked.
+        let hadLists = c.contains(.sellFish) || c.contains(.sellMutations)
+        sellEverything = (try? c.decodeIfPresent(Bool.self, forKey: .sellEverything)) ?? (hadLists ? sellsEverything : true)
     }
 
     /// The game font makes OCR read "a" as "o": compare letters only, with o and a folded together.
@@ -176,6 +181,7 @@ public struct FishSaleConfig: Codable, Equatable, Sendable {
     }
 
     public func decision(for name: String) -> SaleDecision {
+        if sellEverything { return name.trimmingCharacters(in: .whitespaces).isEmpty ? .keep : .sell }
         guard let (mutation, fish) = Self.parse(name) else { return .keep }
         let mutationOK = sellMutations.contains(mutation?.rawValue ?? Self.noMutation)
         return sellFish.contains(fish.name) && mutationOK ? .sell : .keep

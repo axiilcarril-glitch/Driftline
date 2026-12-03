@@ -15,12 +15,12 @@ struct MerchantsView: View {
     var body: some View {
         Form {
             Section("Alerts") {
-                Toggle("Alert me when Mari or Jester arrives (watches the chat, never touches it)", isOn: $model.config.merchants.alerts)
+                Toggle("Alert me when Mari or Jester arrives", isOn: $model.config.merchants.alerts)
                 if let m = model.lastMerchant { Text("Last seen: \(m)").font(.callout).foregroundStyle(.secondary) }
             }
             Section("Go to merchants") {
-                Toggle("Teleport to Mari and Jester and buy (needs the Merchant Controller pass)", isOn: $model.config.merchants.goToMerchants)
-                Toggle("Send a picture of the shop to Discord (webhooks with Merchants ticked)", isOn: $model.config.merchants.shopScreenshots)
+                Toggle("Teleport to them and buy (needs the Merchant Teleporter)", isOn: $model.config.merchants.goToMerchants)
+                Toggle("Send a picture of the shop to Discord", isOn: $model.config.merchants.shopScreenshots)
                     .disabled(!model.config.merchants.goToMerchants)
                 LabeledContent("Never go below (coins)") {
                     TextField("0", value: $model.config.merchants.minCoins, format: .number).frame(width: 120)
@@ -28,7 +28,7 @@ struct MerchantsView: View {
                 Stepper("Tries to walk back to fishing: \(model.config.merchants.returnResets)",
                         value: $model.config.merchants.returnResets, in: 5...40)
             }
-            Section("Mari: what to buy (totals for one Start→Stop)") {
+            Section("Mari: buy") {
                 wishRows(\.mariWishlist, price: nil)
                 HStack {
                     Picker("Add", selection: $form.name) { ForEach(MerchantCatalog.mari, id: \.self) { Text($0) } }.frame(width: 260)
@@ -40,7 +40,7 @@ struct MerchantsView: View {
                 }
             }
             // Jester's shop (owner 2026-12-03), prices from the Sol's RNG wiki.
-            Section("Jester: what to buy (totals for one Start→Stop)") {
+            Section("Jester: buy") {
                 wishRows(\.jesterBuy, price: jesterPrice)
                 HStack {
                     Picker("Add", selection: $form.jesterName) {
@@ -52,11 +52,9 @@ struct MerchantsView: View {
                 LabeledContent("Never go below (Dark Points)") {
                     TextField("0", value: $model.config.merchants.minDarkPoints, format: .number).frame(width: 120)
                 }
-                Text("Jester sells for Dark Points (P); the Oblivion Potion costs Void Coins. His stock is random each visit. With \"Teleport and buy\" on, Driftline visits him when something is ticked below or on this list: it exchanges first, then buys.")
-                    .font(.callout).foregroundStyle(.secondary)
             }
             // Owner 2026-12-03: every item can be traded, Void Coins too, each with its own limit.
-            Section("Jester: what to exchange for Dark Points") {
+            Section("Jester: exchange for Dark Points") {
                 ForEach(MerchantCatalog.jesterExchange, id: \.name) { item in
                     HStack {
                         Toggle(isOn: exchangeTicked(item.name)) {
@@ -73,14 +71,12 @@ struct MerchantsView: View {
                         }
                     }
                 }
-                Text("Ticked items are traded to Jester, but Driftline never goes under the number you keep. Trades can't be undone.")
+                Text("Trades can't be undone.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Rin") {
                 Label("Work in progress", systemImage: "hammer")
                     .foregroundStyle(.orange)
-                Text("Rin works through a questline, so she needs her own system. Coming in a later version.")
-                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

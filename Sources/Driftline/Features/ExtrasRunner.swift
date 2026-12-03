@@ -165,13 +165,13 @@ final class ExtrasRunner {
     func lockAuras(model: AppModel) async throws -> String {
         let x = model.config.extras
         // Pages pictured after the last pass, if it used the same rarity: unchanged pages are skipped.
-        let known = x.auraPagesThreshold == x.auraLockFrom ? x.auraPages.map { [UInt8]($0) } : []
-        var locker = AuraLocker(threshold: x.auraLockFrom, knownPages: known)
+        let known = x.auraPagesThreshold == x.effectiveAuraLockFrom ? x.auraPages.map { [UInt8]($0) } : []
+        var locker = AuraLocker(threshold: x.effectiveAuraLockFrom, knownPages: known)
         let t0 = Date()
         defer {
             if !locker.pages.isEmpty {
                 model.config.extras.auraPages = locker.pages.map { Data($0) }
-                model.config.extras.auraPagesThreshold = x.auraLockFrom
+                model.config.extras.auraPagesThreshold = x.effectiveAuraLockFrom
             }
         }
         // ~2 s per aura checked: a 100-aura storage needs a few minutes the first time (review 2026-12-02).
@@ -233,7 +233,7 @@ final class ExtrasRunner {
 
     /// Finds the equipped aura, locks it when rare enough, unequips it (owner 2026-12-02).
     func handleEquippedAura(model: AppModel) async throws -> String {
-        var handler = EquippedAuraLocker(threshold: model.config.extras.auraLockFrom)
+        var handler = EquippedAuraLocker(threshold: model.config.extras.effectiveAuraLockFrom)
         let t0 = Date()
         while model.running, Date().timeIntervalSince(t0) < 90 {
             try Task.checkCancellation()

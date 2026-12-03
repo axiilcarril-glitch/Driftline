@@ -16,7 +16,7 @@ func fishSaleChecks(_ t: CheckRunner) {
     }
 
     t.run("fish sale rule") {
-        var c = FishSaleConfig()
+        var c = FishSaleConfig.lists
         c.sellFish = ["Rosefin", "Zebream"]
         c.sellMutations = [FishSaleConfig.noMutation]
         t.check("plain Rosefin: fish on, no-mutation on → sell", c.decision(for: "Rosefin") == .sell)
@@ -28,19 +28,19 @@ func fishSaleChecks(_ t: CheckRunner) {
         t.check("plain Rosefin with 'no mutation' off → keep", c.decision(for: "Rosefin") == .keep)
 
         // Names as the game font makes OCR read them ("a" read as "o").
-        var all = FishSaleConfig()
+        var all = FishSaleConfig.lists
         all.sellFish = Set(FishCatalog.all.map(\.name))
         all.sellMutations = Set(FishMutation.allCases.map(\.rawValue)).union([FishSaleConfig.noMutation])
         for ocr in ["Piranho", "Tunovox", "Zebreom", "Spiroldrift", "Gwrosse", "Bluetong", "Turtlo", "Storfish", "Crusted Bluetong", "Tointed Rosefin"] {
             t.check("OCR '\(ocr)' is recognised", all.decision(for: ocr) == .sell, "\(all.decision(for: ocr))")
         }
         t.check("unknown name → keep (never sell what isn't recognised)", all.decision(for: "Mystery Thing") == .keep)
-        t.check("Saw Shark is not Sharko", { var s = FishSaleConfig(); s.sellFish = ["Sharko"]; s.sellMutations = [FishSaleConfig.noMutation]
+        t.check("Saw Shark is not Sharko", { var s = FishSaleConfig.lists; s.sellFish = ["Sharko"]; s.sellMutations = [FishSaleConfig.noMutation]
             return s.decision(for: "Saw Shark") == .keep && s.decision(for: "Sharko") == .sell }())
     }
 
     t.run("fish sale defaults and saving") {
-        let d = FishSaleConfig()
+        let d = FishSaleConfig.lists
         t.check("defaults: Common and Uncommon sold, Rare and Legendary kept",
                 d.decision(for: "Rosefin") == .sell && d.decision(for: "Moonfish") == .sell
                 && d.decision(for: "Marlin") == .keep && d.decision(for: "Starfish") == .keep)
@@ -51,7 +51,7 @@ func fishSaleChecks(_ t: CheckRunner) {
         let on = try JSONDecoder().decode(FishSaleConfig.self, from: Data(#"{"autoSell": true}"#.utf8))
         t.check("autoSell saved", on.autoSell && on.sellFish == d.sellFish)
         let p = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"fishSale": {"sellFish": ["Marlin"]}}"#.utf8))
-        t.check("partial json: given list kept, mutations default", p.fishSale.sellFish == ["Marlin"] && p.fishSale.sellMutations == FishSaleConfig().sellMutations)
+        t.check("partial json: given list kept, mutations default", p.fishSale.sellFish == ["Marlin"] && p.fishSale.sellMutations == FishSaleConfig.lists.sellMutations)
         let old = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"userInputPauseSeconds": 3}"#.utf8))
         t.check("older config without fishSale gets the defaults", old.fishSale == FishSaleConfig())
     }
