@@ -58,6 +58,11 @@ scripts/build-app.sh --release    # builds dist/Driftline-<version>.zip
 Run `scripts/make-signing-cert.sh` once to create the signing certificate, and sign every release
 with it, otherwise users have to grant the permissions again after each update.
 
+## Credits
+
+The code was written by **Claude** (Anthropic's AI, through Claude Code). The ideas, the testing in
+game and every decision came from Driftline's owner.
+
 ## License
 
 [MIT](LICENSE)
