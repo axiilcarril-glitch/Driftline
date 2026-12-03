@@ -19,7 +19,7 @@ struct MerchantsView: View {
                 if let m = model.lastMerchant { Text("Last seen: \(m)").font(.callout).foregroundStyle(.secondary) }
             }
             Section("Go to merchants") {
-                Toggle("Teleport and buy (needs the Merchant Controller pass)", isOn: $model.config.merchants.goToMerchants)
+                Toggle("Teleport to Mari and Jester and buy (needs the Merchant Controller pass)", isOn: $model.config.merchants.goToMerchants)
                 Toggle("Send a picture of the shop to Discord (webhooks with Merchants ticked)", isOn: $model.config.merchants.shopScreenshots)
                     .disabled(!model.config.merchants.goToMerchants)
                 LabeledContent("Never go below (coins)") {
@@ -52,7 +52,28 @@ struct MerchantsView: View {
                 LabeledContent("Never go below (Dark Points)") {
                     TextField("0", value: $model.config.merchants.minDarkPoints, format: .number).frame(width: 120)
                 }
-                Text("Jester sells for Dark Points (P), which you get by exchanging biome items with him; the Oblivion Potion costs Void Coins. His stock is random each visit. Driftline saves this list now, but doesn't buy from Jester yet: it still only visits Mari.")
+                Text("Jester sells for Dark Points (P); the Oblivion Potion costs Void Coins. His stock is random each visit. With \"Teleport and buy\" on, Driftline visits him when something is ticked below or on this list: it exchanges first, then buys.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            // Owner 2026-12-03: every item can be traded, Void Coins too, each with its own limit.
+            Section("Jester: what to exchange for Dark Points") {
+                ForEach(MerchantCatalog.jesterExchange, id: \.name) { item in
+                    HStack {
+                        Toggle(isOn: exchangeTicked(item.name)) {
+                            HStack(spacing: 6) {
+                                Text(item.name)
+                                Text("\(item.points) P each").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.tick(AppTab.merchants.tickColor))
+                        Spacer()
+                        if model.config.merchants.jesterExchange[item.name] != nil {
+                            Text("keep at least").font(.callout).foregroundStyle(.secondary)
+                            TextField("0", value: keep(item.name), format: .number).frame(width: 70)
+                        }
+                    }
+                }
+                Text("Ticked items are traded to Jester, but Driftline never goes under the number you keep. Trades can't be undone.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Rin") {
@@ -64,6 +85,16 @@ struct MerchantsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+    }
+
+    private func exchangeTicked(_ name: String) -> Binding<Bool> {
+        Binding(get: { model.config.merchants.jesterExchange[name] != nil },
+                set: { model.config.merchants.jesterExchange[name] = $0 ? 0 : nil })
+    }
+
+    private func keep(_ name: String) -> Binding<Int> {
+        Binding(get: { model.config.merchants.jesterExchange[name] ?? 0 },
+                set: { model.config.merchants.jesterExchange[name] = Swift.max(0, $0) })
     }
 
     private func jesterPrice(_ name: String) -> String? { MerchantCatalog.jesterShop.first { $0.name == name }?.price }

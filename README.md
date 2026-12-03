@@ -57,6 +57,11 @@ Every 20 s while waiting for a bite, Driftline reads the chat. When **Mari** arr
 and, if you turn it on and own the Merchant Teleporter, leave fishing, teleport to her, buy the
 items on your wishlist (exact names only, never below your coin minimum), then walk back to fishing.
 
+**Jester** works the same way, paid in Dark Points. In the Merchants tab, tick what Driftline may
+trade him in his Item Exchanger (Void Coins too) and how many of each to keep at least, then pick
+what to buy from his shop. Driftline exchanges first, then buys, never going below your Dark Points
+minimum. Trades can't be undone, so nothing is ticked until you choose.
+
 ## Fish Sale
 
 When your fish inventory is full, Driftline can go to **Captain Flarg** and sell. A fish is sold only

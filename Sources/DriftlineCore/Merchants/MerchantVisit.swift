@@ -6,6 +6,9 @@ public enum VisitObservation: Equatable, Sendable {
     case inventory(itemsTab: CGPoint?, searchField: CGPoint?, teleporter: CGPoint?, useButton: CGPoint?, itemsActive: Bool)
     case talkPrompt
     case dialog(open: CGPoint)
+    /// Jester's dialog: Open, and Exchange (owner 2026-12-03).
+    case jesterDialog(open: CGPoint, exchange: CGPoint)
+    case exchanger(ExchangeScreen)
     case shop(ShopScreen, coins: Int?)
     case noMerchant
 }
@@ -50,9 +53,18 @@ public struct MerchantVisit: Sendable {
     private var log: [String: Int] = [:]
     /// Items bought this session (updated as purchases are made).
     public private(set) var bought: [String: Int]
+    // Jester's Exchange: ticked item → keep at least.
+    private let exchange: [String: Int]
+    private var exchangeDone: Bool
+    private var exProcessed = Set<String>()
+    private var exPending: String?
+    private var exSelectClicks = 0
+    private var exMaxClicked = false
+    private var exLog: [String: Int] = [:]
 
-    public init(wishlist: [WishItem], bought: [String: Int], minCoins: Int, maxTries: Int = 3) {
+    public init(wishlist: [WishItem], bought: [String: Int], minCoins: Int, maxTries: Int = 3, exchange: [String: Int] = [:]) {
         self.wishlist = wishlist; self.bought = bought; self.minCoins = minCoins; self.maxTries = maxTries
+        self.exchange = exchange; self.exchangeDone = exchange.isEmpty
     }
 
     static func fold(_ s: String) -> String {
@@ -68,7 +80,9 @@ public struct MerchantVisit: Sendable {
     }
 
     private var summary: String {
-        log.isEmpty ? "Nothing bought" : "Bought " + log.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ")
+        let b = log.isEmpty ? "Nothing bought" : "Bought " + log.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ")
+        guard !exLog.isEmpty else { return b }
+        return "Exchanged " + exLog.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ") + "; " + b
     }
 
     public mutating func next(_ obs: VisitObservation, nowMs: Int) -> VisitCommand {
@@ -76,6 +90,8 @@ public struct MerchantVisit: Sendable {
         if case .noMerchant = obs { return .noMerchant }
         if case .shop(let shop, let coins) = obs { return shopping(shop, coins: coins) }
         if case .dialog(let open) = obs { phase = .talking(waits: 0); return .click(open) }
+        if case .jesterDialog(let open, let exch) = obs { phase = .talking(waits: 0); return .click(exchangeDone ? open : exch) }
+        if case .exchanger(let screen) = obs { phase = .talking(waits: 0); return exchanging(screen) }
         if case .talkPrompt = obs { phase = .talking(waits: 0); return .press(.e) }
 
         switch phase {
@@ -161,5 +177,43 @@ public struct MerchantVisit: Sendable {
         phase = .closing
         if let close = shop.close { return .click(close) }
         return .finished(summary)
+    }
+
+    // MARK: Jester's Exchange
+
+    /// The ticked name an exchanger text stands for (exact, or followed by a count but no more letters).
+    private func ticked(_ text: String) -> String? {
+        let f = Self.fold(text)
+        return exchange.keys.sorted().first { Self.fold($0) == f }
+            ?? exchange.keys.sorted().first { f.hasPrefix(Self.fold($0)) && !f.dropFirst(Self.fold($0).count).contains { $0.isLetter } }
+    }
+
+    /// Select each ticked item, "Set to Max" to learn how many there are, then trade all but the
+    /// number to keep. Closes the window when done.
+    private mutating func exchanging(_ s: ExchangeScreen) -> VisitCommand {
+        if let name = exPending {
+            if ticked(s.selected) != name {
+                exSelectClicks += 1
+                if exSelectClicks <= 2, let slot = s.slots.first(where: { ticked($0.text) == name }) { return .click(slot.center) }
+                exProcessed.insert(name); exPending = nil
+                return exchanging(s)
+            }
+            if !exMaxClicked, let m = s.setMax { exMaxClicked = true; return .click(m) }
+            exProcessed.insert(name); exPending = nil
+            let qty = (s.quantity ?? 0) - (exchange[name] ?? 0)
+            if exMaxClicked, qty > 0, let field = s.quantityField, let button = s.exchange {
+                exLog[name, default: 0] += qty
+                return .buy(quantityField: field, quantity: qty, purchase: button)
+            }
+            return exchanging(s)
+        }
+        for slot in s.slots {
+            guard let name = ticked(slot.text), !exProcessed.contains(name) else { continue }
+            exPending = name; exSelectClicks = 0; exMaxClicked = false
+            return ticked(s.selected) == name ? exchanging(s) : .click(slot.center)
+        }
+        exchangeDone = true
+        if let close = s.close { return .click(close) }
+        return .wait(500)
     }
 }

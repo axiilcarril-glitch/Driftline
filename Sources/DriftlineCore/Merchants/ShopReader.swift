@@ -13,11 +13,19 @@ public enum NumberText {
 
 /// The HUD counters at the bottom-left of the window; coins are the lowest one.
 public enum HUD {
-    public static func coins(texts: [TextBox]) -> Int? {
+    /// The counters at the bottom-left, top to bottom.
+    private static func counters(_ texts: [TextBox]) -> [TextBox] {
         texts.filter { $0.rect.minX < 0.25 && $0.rect.midY > 0.75 && NumberText.parse($0.text) != nil
                        && $0.text.trimmingCharacters(in: .whitespaces).allSatisfy { $0.isNumber || $0 == "," || $0 == "." } }
-            .max { $0.rect.midY < $1.rect.midY }
-            .flatMap { NumberText.parse($0.text) }
+            .sorted { $0.rect.midY < $1.rect.midY }
+    }
+    public static func coins(texts: [TextBox]) -> Int? {
+        counters(texts).last.flatMap { NumberText.parse($0.text) }
+    }
+    /// Jester's Dark Points: the counter just above the coins, with the purple P (owner's HUD 2026-12-03).
+    public static func darkPoints(texts: [TextBox]) -> Int? {
+        let c = counters(texts)
+        return c.count >= 2 ? NumberText.parse(c[c.count - 2].text) : nil
     }
 }
 
@@ -91,9 +99,60 @@ public enum ShopReader {
     }
 }
 
-/// The merchant's talk dialog: Open / Who are you? / Leave.
+/// The merchant's talk dialog: Open / Who are you? / Leave (Jester adds Exchange).
 public enum DialogReader {
     public static func openButton(_ texts: [TextBox]) -> CGPoint? {
         texts.first { $0.text.trimmingCharacters(in: .whitespaces).lowercased() == "open" }?.center
+    }
+    /// Jester's "Exchange" button, only next to the dialog's Open button.
+    public static func exchangeButton(_ texts: [TextBox]) -> CGPoint? {
+        guard openButton(texts) != nil else { return nil }
+        return texts.first { ExchangeReader.fold($0.text) == "exchange" }?.center
+    }
+}
+
+/// Jester's "Item Exchanger" (wiki picture JesterUi2): the selected item, a quantity box with
+/// "Set to Max", the points in total, the Exchange button, and the item row under it.
+public struct ExchangeScreen: Equatable, Sendable {
+    public var selected: String
+    public var quantity: Int?
+    public var quantityField: CGPoint?
+    public var setMax: CGPoint?
+    public var exchange: CGPoint?
+    public var slots: [TextBox]
+    public var close: CGPoint?
+}
+
+public enum ExchangeReader {
+    /// Letters only, o folded to a (the game font).
+    public static func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
+
+    public static func read(_ texts: [TextBox]) -> ExchangeScreen? {
+        guard let title = texts.first(where: { fold($0.text).contains("itemexchanger") || fold($0.text) == "exchanger" }) else { return nil }
+        let setMax = texts.first { fold($0.text) == "settamax" }
+        let button = texts.first { fold($0.text) == "exchange" && $0.rect.midY > title.rect.maxY }
+        // The quantity: the plain number on the Set to Max row, left of it.
+        let rowY = setMax?.rect.midY
+        let qtyBox = rowY.flatMap { y in
+            texts.filter { abs($0.rect.midY - y) < 0.02 && $0.rect.maxX <= (setMax?.rect.minX ?? 1)
+                && $0.text.trimmingCharacters(in: .whitespaces).allSatisfy { $0.isNumber || $0 == "," } && NumberText.parse($0.text) != nil }
+                .min { $0.rect.minX < $1.rect.minX }
+        }
+        let field = qtyBox?.center ?? setMax.map { CGPoint(x: $0.rect.minX - $0.rect.width * 1.5, y: $0.rect.midY) }
+        // The selected item: the first line under the title, above the quantity row.
+        let selected = texts
+            .filter { $0.rect.minY > title.rect.maxY && $0.rect.midY < (rowY ?? 1) - 0.03 && !fold($0.text).isEmpty }
+            .min { $0.rect.minY < $1.rect.minY }?.text.trimmingCharacters(in: .whitespaces) ?? ""
+        var slots: [TextBox] = []
+        if let b = button {
+            let below = texts.filter { $0.rect.midY > b.rect.maxY && $0.rect.midY < b.rect.maxY + b.rect.height * 4 && !$0.text.isEmpty }
+            if let y = below.map(\.rect.midY).min() {
+                slots = below.filter { abs($0.rect.midY - y) < b.rect.height * 0.6 }.sorted { $0.rect.minX < $1.rect.minX }
+            }
+        }
+        let xBox = texts.first { ["x", "×"].contains($0.text.trimmingCharacters(in: .whitespaces).lowercased()) && abs($0.rect.midY - title.rect.midY) < title.rect.height * 1.5 }
+        let close = xBox?.center ?? slots.last.map { CGPoint(x: $0.rect.maxX - 0.005, y: title.rect.midY) }
+        return ExchangeScreen(selected: selected, quantity: qtyBox.flatMap { NumberText.parse($0.text) }, quantityField: field,
+                              setMax: setMax?.center, exchange: button?.center, slots: slots, close: close)
     }
 }

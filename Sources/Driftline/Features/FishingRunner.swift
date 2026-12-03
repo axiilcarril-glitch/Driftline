@@ -194,7 +194,7 @@ final class FishingRunner {
                    let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
-                    if model.config.merchants.goToMerchants, m == .mari {
+                    if model.config.merchants.goToMerchants, model.config.merchants.shouldVisit(m) {
                         model.phase = "Leaving fishing to visit \(m.rawValue)"
                         try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) }
                         model.phase = "Visiting \(m.rawValue)"
@@ -464,7 +464,7 @@ final class FishingRunner {
                 if merchants.peekDue(), let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue
                     model.biomeAlerts.notify(.merchant(name: m.rawValue), model: model)
-                    if model.config.merchants.goToMerchants, m == .mari {
+                    if model.config.merchants.goToMerchants, model.config.merchants.shouldVisit(m) {
                         model.phase = "Visiting \(m.rawValue)"
                         if case .done(let summary) = try await merchants.visit(m, model: model) {
                             RunLog.log("visit: \(summary)")

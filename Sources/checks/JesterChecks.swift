@@ -1,0 +1,108 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// Owner 2026-12-03: Driftline visits Jester: exchange the ticked items (never under their "keep at
+/// least"), then buy his list with Dark Points. Screens from the wiki's pictures (JesterUi1/JesterUi2).
+@MainActor
+func jesterChecks(_ t: CheckRunner) {
+    func box(_ s: String, _ x: Double, _ y: Double, _ w: Double = 0.08) -> TextBox {
+        TextBox(text: s, rect: CGRect(x: x - w / 2, y: y - 0.012, width: w, height: 0.024))
+    }
+
+    t.run("Jester: exchange list and settings") {
+        let e = MerchantCatalog.jesterExchange
+        t.check("11 items", e.count == 11, "\(e.count)")
+        t.check("Void Coin 250 points", e.first { $0.name == "Void Coin" }?.points == 250)
+        t.check("Curruptaine 18 points (game spelling)", e.first { $0.name == "Curruptaine" }?.points == 18)
+        t.check("nothing ticked at first", MerchantConfig().jesterExchange.isEmpty)
+        let c = try JSONDecoder().decode(MerchantConfig.self, from: Data(#"{"jesterExchange":{"Void Coin":3,"Icicle":0}}"#.utf8))
+        t.check("saved ticks and limits load", c.jesterExchange == ["Void Coin": 3, "Icicle": 0])
+    }
+
+    t.run("Jester: Dark Points on the HUD") {
+        // Owner's HUD: 9,589 / (P) 5,252 / coins 491,232, top to bottom.
+        let hud = [box("9,589", 0.05, 0.905), box("5,252", 0.05, 0.94), box("491,232", 0.05, 0.975), box("Roll", 0.5, 0.95)]
+        t.check("Dark Points = the counter just above the coins", HUD.darkPoints(texts: hud) == 5252)
+        t.check("coins unchanged", HUD.coins(texts: hud) == 491_232)
+        t.check("only coins shown: no points", HUD.darkPoints(texts: [box("491,232", 0.05, 0.975)]) == nil)
+    }
+
+    // The Item Exchanger as in the wiki's picture.
+    func exchanger(selected: String = "Curruptaine", qty: String = "1") -> [TextBox] {
+        [box("Item Exchanger", 0.6, 0.12, 0.15), box(selected, 0.55, 0.2), box("A very deeply Contaminated mineral.", 0.65, 0.24, 0.3),
+         box(qty, 0.45, 0.45, 0.02), box("x18 Points in Total", 0.65, 0.45, 0.12), box("Set to Max", 0.8, 0.45),
+         box("Exchonge", 0.55, 0.52), box("Curruptaine", 0.42, 0.6), box("Eternal Flame", 0.53, 0.6),
+         box("Feather Vial", 0.64, 0.6), box("Hour Glass", 0.75, 0.6), box("Icicle", 0.86, 0.6, 0.05)]
+    }
+
+    t.run("Jester: Item Exchanger reader") {
+        let s = ExchangeReader.read(exchanger())
+        t.check("read", s != nil)
+        t.check("selected item", s?.selected == "Curruptaine", "\(String(describing: s?.selected))")
+        t.check("quantity shown", s?.quantity == 1)
+        t.check("5 items in the row", s?.slots.map(\.text) == ["Curruptaine", "Eternal Flame", "Feather Vial", "Hour Glass", "Icicle"], "\(s?.slots.map(\.text) ?? [])")
+        t.check("Exchange, Set to Max and the quantity box found", s?.exchange != nil && s?.setMax != nil && s?.quantityField != nil)
+        t.check("Mari's shop is not the exchanger", ExchangeReader.read([box("Mari's Shop", 0.6, 0.12)]) == nil)
+        let d = [box("Open", 0.3, 0.88), box("Exchange", 0.45, 0.88), box("Who are you?", 0.6, 0.88), box("Leave", 0.75, 0.88)]
+        t.check("Jester's dialog: Exchange button", DialogReader.exchangeButton(d).map { abs($0.x - 0.45) < 0.01 } ?? false)
+        t.check("Mari's dialog: no Exchange", DialogReader.exchangeButton([box("Open", 0.3, 0.88), box("Leave", 0.7, 0.88)]) == nil)
+    }
+
+    t.run("Jester visit: exchange, then shop") {
+        let open = CGPoint(x: 0.3, y: 0.88), exch = CGPoint(x: 0.45, y: 0.88)
+        var v = MerchantVisit(wishlist: [], bought: [:], minCoins: 0, exchange: ["Curruptaine": 2, "Icicle": 5])
+        t.check("dialog: Exchange first", v.next(.jesterDialog(open: open, exchange: exch), nowMs: 0) == .click(exch))
+        let other = ExchangeReader.read(exchanger(selected: "Eternal Flame"))!
+        let cur = other.slots[0].center
+        t.check("click the ticked item", v.next(.exchanger(other), nowMs: 500) == .click(cur))
+        let sel = ExchangeReader.read(exchanger())!
+        t.check("selected: Set to Max to learn how many", v.next(.exchanger(sel), nowMs: 1000) == .click(sel.setMax!))
+        let maxed = ExchangeReader.read(exchanger(qty: "7"))!
+        t.check("own 7, keep 2: exchange 5",
+                v.next(.exchanger(maxed), nowMs: 1500) == .buy(quantityField: maxed.quantityField!, quantity: 5, purchase: maxed.exchange!))
+        let icicle = ExchangeReader.read(exchanger(selected: "Eternal Flame"))!
+        t.check("then the next ticked item", v.next(.exchanger(icicle), nowMs: 2000) == .click(icicle.slots[4].center))
+        let ice = ExchangeReader.read(exchanger(selected: "Icicle"))!
+        _ = v.next(.exchanger(ice), nowMs: 2500)                  // Set to Max
+        let few = ExchangeReader.read(exchanger(selected: "Icicle", qty: "4"))!
+        let afterFew = v.next(.exchanger(few), nowMs: 3000)
+        t.check("own 4, keep 5: nothing traded, window closed", afterFew == .click(few.close!), "\(afterFew)")
+        t.check("back at the dialog: Open the shop", v.next(.jesterDialog(open: open, exchange: exch), nowMs: 3500) == .click(open))
+
+        var plain = MerchantVisit(wishlist: [], bought: [:], minCoins: 0)
+        t.check("nothing ticked: straight to the shop", plain.next(.jesterDialog(open: open, exchange: exch), nowMs: 0) == .click(open))
+
+        var void = MerchantVisit(wishlist: [], bought: [:], minCoins: 0, exchange: ["Void Coin": 0])
+        _ = void.next(.jesterDialog(open: open, exchange: exch), nowMs: 0)
+        let row = [box("Item Exchanger", 0.6, 0.12, 0.15), box("Void Coin", 0.55, 0.2), box("3", 0.45, 0.45, 0.02),
+                   box("Set to Max", 0.8, 0.45), box("Exchange", 0.55, 0.52), box("Void Coin", 0.42, 0.6)]
+        let vs = ExchangeReader.read(row)!
+        _ = void.next(.exchanger(vs), nowMs: 500)                  // already selected: Set to Max
+        t.check("Void Coins can be traded too (keep 0 of 3: all 3)",
+                void.next(.exchanger(vs), nowMs: 1000) == .buy(quantityField: vs.quantityField!, quantity: 3, purchase: vs.exchange!))
+    }
+}
+
+@MainActor
+func jesterVisitRuleChecks(_ t: CheckRunner) {
+    t.run("Jester: when to visit") {
+        var c = MerchantConfig()
+        t.check("Mari: always", c.shouldVisit(.mari))
+        t.check("Jester with nothing to do: no trip", !c.shouldVisit(.jester))
+        c.jesterExchange = ["Void Coin": 1]
+        t.check("Jester with an exchange tick: go", c.shouldVisit(.jester))
+        c.jesterExchange = [:]; c.jesterBuy = [WishItem(name: "Rune of Wind")]
+        t.check("Jester with a list: go", c.shouldVisit(.jester))
+        t.check("Rin: not yet", !c.shouldVisit(.rin))
+    }
+}
+
+@MainActor
+func exchangerLeftoverChecks(_ t: CheckRunner) {
+    t.run("Jester: a forgotten Item Exchanger gets closed") {
+        func box(_ s: String, _ x: Double, _ y: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x - 0.04, y: y - 0.012, width: 0.08, height: 0.024)) }
+        let ex = [box("Item Exchanger", 0.6, 0.12), box("Icicle", 0.55, 0.2), box("Set to Max", 0.8, 0.45), box("Exchange", 0.55, 0.52), box("Icicle", 0.42, 0.6)]
+        if case .exchanger? = LeftoverWindow.find(ex) { t.check("found", true) } else { t.check("found", false, "\(String(describing: LeftoverWindow.find(ex)))") }
+    }
+}

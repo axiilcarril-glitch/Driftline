@@ -122,7 +122,10 @@ final class MerchantRunner {
 
     private func runVisit(_ m: Merchant, model: AppModel) async throws -> VisitResult {
         let cfg = model.config.merchants
-        var v = MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
+        // Jester (owner 2026-12-03): his list, paid in Dark Points, after exchanging the ticked items.
+        var v = m == .jester
+            ? MerchantVisit(wishlist: cfg.jesterBuy, bought: model.sessionBought, minCoins: cfg.minDarkPoints, exchange: cfg.jesterExchange)
+            : MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
         let t0 = Date()
         var shopSent = false
         while model.running, Date().timeIntervalSince(t0) < 120 {
@@ -191,6 +194,9 @@ final class MerchantRunner {
                 case .inventory(let x)?:
                     RunLog.log(String(format: "leftover: inventory open, click X at (%.3f, %.3f)", x.x, x.y))
                     try await InputPoster.shared.click(atNormalized: x)
+                case .exchanger(let x)?:
+                    RunLog.log(String(format: "leftover: Jester's Item Exchanger, click X at (%.3f, %.3f)", x.x, x.y))
+                    try await InputPoster.shared.click(atNormalized: x)
                 case nil: break
                 }
             }
@@ -225,8 +231,14 @@ final class MerchantRunner {
         }
         func box(_ f: (String) -> Bool) -> TextBox? { boxes.first { f($0.text.lowercased()) } }
         if MerchantChat.isNoMerchantWarning(boxes) { return .noMerchant }
-        if let shop = ShopReader.read(boxes) { return .shop(shop, coins: HUD.coins(texts: boxes)) }
-        if let open = DialogReader.openButton(boxes) { return .dialog(open: open) }
+        if let ex = ExchangeReader.read(boxes) { return .exchanger(ex) }
+        if let shop = ShopReader.read(boxes) {
+            return .shop(shop, coins: shop.merchant == .jester ? HUD.darkPoints(texts: boxes) : HUD.coins(texts: boxes))
+        }
+        if let open = DialogReader.openButton(boxes) {
+            if let exch = DialogReader.exchangeButton(boxes) { return .jesterDialog(open: open, exchange: exch) }
+            return .dialog(open: open)
+        }
         if box({ $0 == "talk" }) != nil { return .talkPrompt }
         if box({ $0.contains("inventory") }) != nil {
             let items = box { $0 == "items" }?.center

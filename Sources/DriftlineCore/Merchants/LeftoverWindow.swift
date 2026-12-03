@@ -8,6 +8,8 @@ public enum LeftoverWindow: Equatable {
     case merchantDialog(leave: CGPoint)
     /// The inventory: click its X.
     case inventory(close: CGPoint)
+    /// Jester's Item Exchanger: click its close cross.
+    case exchanger(close: CGPoint)
 
     public static func find(_ boxes: [TextBox]) -> LeftoverWindow? {
         func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
@@ -17,6 +19,7 @@ public enum LeftoverWindow: Equatable {
         if dialog, let leave = boxes.first(where: { fold($0.text) == "leave" || fold($0.text) == "leove" }) {
             return .merchantDialog(leave: leave.center)
         }
+        if let ex = ExchangeReader.read(boxes), let x = ex.close { return .exchanger(close: x) }
         if InventoryReader.isOpen(boxes), let x = InventoryReader.closeButton(boxes) { return .inventory(close: x) }
         return nil
     }

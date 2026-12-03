@@ -29,6 +29,9 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
     public var jesterSell: [WishItem] = []
     public var jesterKeepAtLeast = 0
     public var minDarkPoints = 0
+    /// Items Driftline may trade to Jester for Dark Points → how many of each to keep at least
+    /// (owner 2026-12-03: "even trade void coins… put a limit"). A name present means ticked.
+    public var jesterExchange: [String: Int] = [:]
     /// Resets allowed when walking back to fishing.
     public var returnResets = 20
     /// Send a picture of the merchant's shop to the Merchants webhooks (owner 2026-12-02).
@@ -42,8 +45,18 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// Whether a trip to this merchant has anything to do: Mari always, Jester only with something
+    /// ticked to exchange or on his list (owner 2026-12-03), Rin not yet.
+    public func shouldVisit(_ m: Merchant) -> Bool {
+        switch m {
+        case .mari: true
+        case .jester: !jesterBuy.isEmpty || !jesterExchange.isEmpty
+        default: false
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
-        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, returnResets, shopScreenshots, returnHint, returnHints, spotRoute
+        case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, jesterExchange, returnResets, shopScreenshots, returnHint, returnHints, spotRoute
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -56,6 +69,7 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         jesterSell = ((try? c.decodeIfPresent([Lossy<WishItem>].self, forKey: .jesterSell)) ?? nil)?.compactMap(\.value) ?? d.jesterSell
         jesterKeepAtLeast = c.lenient(.jesterKeepAtLeast, d.jesterKeepAtLeast)
         minDarkPoints = c.lenient(.minDarkPoints, d.minDarkPoints)
+        jesterExchange = c.lenient(.jesterExchange, d.jesterExchange)
         returnResets = c.lenient(.returnResets, d.returnResets)
         shopScreenshots = c.lenient(.shopScreenshots, d.shopScreenshots)
         returnHint = (try? c.decodeIfPresent(SearchAttempt.self, forKey: .returnHint)) ?? nil
@@ -99,6 +113,17 @@ public enum MerchantCatalog {
         .init(name: "Heavenly Potion", price: "1000P", stock: 1),
     ]
     public static let jesterBuy = jesterShop.map(\.name)
-    public static let jesterSell = ["Corruptaine", "Eternal Flame", "Hour Glass", "Icicle", "NULL", "Piece of Star",
-                                    "Rainy Bottle", "Stella's Star", "Void Coin", "Wind Essence"]
+    /// What Jester takes in his Item Exchanger, and the Dark Points each gives (Sol's RNG wiki / Rblxguide,
+    /// read 2026-12-03; "Curruptaine" as the game writes it).
+    public struct ExchangeItem: Equatable, Sendable {
+        public let name: String
+        public let points: Int
+    }
+    public static let jesterExchange: [ExchangeItem] = [
+        .init(name: "Icicle", points: 1), .init(name: "Wind Essence", points: 1), .init(name: "Rainy Bottle", points: 1),
+        .init(name: "Stella's Star", points: 3), .init(name: "Hour Glass", points: 7), .init(name: "Eternal Flame", points: 13),
+        .init(name: "Piece of Star", points: 15), .init(name: "Feather Vial", points: 16), .init(name: "Curruptaine", points: 18),
+        .init(name: "NULL?", points: 27), .init(name: "Void Coin", points: 250),
+    ]
+    public static let jesterSell = jesterExchange.map(\.name)
 }
