@@ -130,16 +130,19 @@ final class FishingRunner {
                 previousScreen = obs.screen
                 if full {
                     RunLog.log("inventory full (Cannot Fish)")
-                    guard model.config.fishSale.autoSell else {
-                        model.stop(reason: "Inventory full: sell your fish to Captain Flarg, then press Start"); return
+                    let sale = model.config.fishSale.autoSell ? try await SaleRunner(merchants: merchants).sell(model: model) : nil
+                    if let sale {
+                        RunLog.log("sale: \(sale.summary)")
+                        model.biomeAlerts.notify(.merchant(name: "Captain Flarg: \(sale.summary)"), model: model)
                     }
-                    guard let result = try await SaleRunner(merchants: merchants).sell(model: model) else {
-                        model.stop(reason: "Inventory full and Captain Flarg couldn't be reached"); return
-                    }
-                    RunLog.log("sale: \(result.summary)")
-                    model.biomeAlerts.notify(.merchant(name: "Captain Flarg: \(result.summary)"), model: model)
-                    guard result.sold > 0 else {
-                        model.stop(reason: "Inventory full, and nothing in it is set to sell (Fish Sale tab)"); return
+                    if case .keepGoingWithoutFishing(let why) = FullInventory.next(autoSell: model.config.fishSale.autoSell, sale: sale) {
+                        // Owner 2026-12-03: don't stop the whole macro, keep doing everything else.
+                        RunLog.log("\(why): fishing stops, everything else keeps going")
+                        model.biomeAlerts.notify(.merchant(name: "\(why). Fishing stopped; merchants, potions and the rest keep going"), model: model)
+                        try await merchants.clearLeftovers()
+                        await merchantsOnly(model: model, policy: policy, merchants: merchants,
+                                            reason: "\(why), so fishing stopped")
+                        return
                     }
                     let back = try await merchants.returnToFishing(model: model) { [unowned self] in
                         try await self.observe(withText: true).screen.isFishingPanel
@@ -408,8 +411,10 @@ final class FishingRunner {
     // MARK: Fishing off
 
     /// Fishing turned off (owner, 2026-12-01): watch the chat for merchants and visit them; stay put after.
-    private func merchantsOnly(model: AppModel, policy: SupervisorPolicy, merchants: MerchantRunner) async {
-        RunLog.log("fishing off: watching the chat for merchants only")
+    /// Also used once the inventory is full and the fish couldn't be sold (owner 2026-12-03).
+    private func merchantsOnly(model: AppModel, policy: SupervisorPolicy, merchants: MerchantRunner,
+                               reason: String = "fishing off") async {
+        RunLog.log("\(reason): watching the chat for merchants only")
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
         var captures = IntervalTimer(), auraLock = IntervalTimer()
@@ -453,7 +458,7 @@ final class FishingRunner {
                 _ = try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: false,
                                      captures: &captures, auraLock: &auraLock, equipPending: &equipPending)
                 guard model.running else { return }
-                model.phase = "Watching the chat for merchants (fishing off)"
+                model.phase = "Watching the chat for merchants (\(reason))"
                 _ = try await feedAuras(model: model, merchants: merchants, nowS: nowS, timer: &auraFeed)
                 if merchants.peekDue(), let m = try await merchants.peek() {
                     model.lastMerchant = m.rawValue

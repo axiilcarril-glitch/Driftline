@@ -65,6 +65,10 @@ recognise is kept. If everything is ticked, it uses **Sell All**. Record your ow
 Flarg in the Fish Sale tab (Driftline resets you, turns the camera to the red portal, then notes your
 movement keys).
 
+If Captain Flarg can't be found (or nothing is set to sell), the macro doesn't stop: it stops fishing,
+tells you on Discord, and keeps doing everything else (merchants, potions, biome items, captures,
+aura lock) until you press Stop.
+
 ## Biome potions
 
 In the Potions tab, tick the biomes (Glitched, Dreamspace, Radiant Forest, Cyberspace…) and choose how
