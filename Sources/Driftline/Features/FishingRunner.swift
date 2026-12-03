@@ -59,6 +59,13 @@ final class FishingRunner {
                     return
                 }
                 RunLog.log("start: not at the fishing spot, taking the route there")
+                // Roblox may be on another Space: wait for it to come to the front before any key
+                // (owner 2026-12-03 01:50: "Roblox not frontmost" ended the run at once).
+                for _ in 0..<20 where !RobloxWindow.isFrontmost() {
+                    RobloxWindow.activate()
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                RunLog.log("start: Roblox \(RobloxWindow.isFrontmost() ? "in front" : "still not in front")")
                 let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
                 guard try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) else {
                     model.stop(reason: "Couldn't reach the fishing spot with the route")
