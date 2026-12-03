@@ -22,7 +22,7 @@ func merchantChecks(_ t: CheckRunner) {
         t.check("defaults", c.alerts && !c.goToMerchants && c.minCoins == 0 && c.mariWishlist.isEmpty && c.returnResets == 20)
         let p = try JSONDecoder().decode(MerchantConfig.self, from: Data(#"{"minCoins": 50000, "mariWishlist":[{"name":"Lucky Potion","max":false,"amount":10}]}"#.utf8))
         t.check("partial json", p.minCoins == 50000 && p.mariWishlist.first?.amount == 10 && p.alerts && p.returnResets == 20)
-        t.check("catalog sizes", MerchantCatalog.mari.count == 15 && MerchantCatalog.jesterBuy.count == 21 && MerchantCatalog.jesterSell.count == 10)
+        t.check("catalog sizes", MerchantCatalog.mari.count == 15 && MerchantCatalog.jesterBuy.count == 19 && MerchantCatalog.jesterSell.count == 10)
         t.check("app config holds merchants", AppConfig().merchants == MerchantConfig())
     }
     t.run("purchase planner") {

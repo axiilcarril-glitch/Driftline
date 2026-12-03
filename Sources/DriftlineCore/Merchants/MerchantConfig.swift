@@ -70,10 +70,35 @@ public enum MerchantCatalog {
     public static let mari = ["Fortune Spoid I", "Fortune Spoid II", "Fortune Spoid III", "Gear A", "Gear B", "Lucky Penny",
                               "Lucky Potion", "Lucky Potion L", "Lucky Potion XL", "Mixed Potion", "Rainbow Syrup",
                               "Speed Potion", "Speed Potion L", "Speed Potion XL", "Void Coin"]
-    public static let jesterBuy = ["Heavenly Potion", "Lucky Potion", "Merchant Tracker", "Oblivion Potion", "Potion of Bound",
-                                   "Random Potion Sack", "Rune of Corruption", "Rune of Dust", "Rune of Eclipse", "Rune of Everything",
-                                   "Rune of Frost", "Rune of Galaxy", "Rune of Hell", "Rune of Nothing", "Rune of Rainstorm",
-                                   "Rune of Wind", "Speed Potion", "Stella's Candle", "Stella's Star", "Strange Potion I", "Strange Potion II"]
+    /// One item Jester can stock: its price (Dark Points, or Void Coins for the Oblivion Potion) and max stock.
+    public struct ShopItem: Equatable, Sendable {
+        public let name: String
+        public let price: String
+        public let stock: Int
+    }
+    /// Jester's shop, from the Sol's RNG wiki (sol-rng.fandom.com/wiki/Jester, read 2026-12-03).
+    public static let jesterShop: [ShopItem] = [
+        .init(name: "Lucky Potion", price: "1P", stock: 45),
+        .init(name: "Speed Potion", price: "2P", stock: 45),
+        .init(name: "Random Potion Sack", price: "10P", stock: 10),
+        .init(name: "Stella's Star", price: "5P", stock: 1),
+        .init(name: "Rune of Wind", price: "50P", stock: 1),
+        .init(name: "Rune of Frost", price: "50P", stock: 1),
+        .init(name: "Rune of Rainstorm", price: "50P", stock: 1),
+        .init(name: "Rune of Hell", price: "300P", stock: 1),
+        .init(name: "Rune of Galaxy", price: "375P", stock: 1),
+        .init(name: "Rune of Corruption", price: "450P", stock: 1),
+        .init(name: "Rune of Nothing", price: "650P", stock: 1),
+        .init(name: "Rune of Everything", price: "3000P", stock: 1),
+        .init(name: "Strange Potion I", price: "15P", stock: 25),
+        .init(name: "Strange Potion II", price: "25P", stock: 25),
+        .init(name: "Stella's Candle", price: "50P", stock: 5),
+        .init(name: "Oblivion Potion", price: "5 Void Coins", stock: 1),
+        .init(name: "Potion of Bound", price: "500P", stock: 1),
+        .init(name: "Merchant Tracker", price: "1000P", stock: 1),
+        .init(name: "Heavenly Potion", price: "1000P", stock: 1),
+    ]
+    public static let jesterBuy = jesterShop.map(\.name)
     public static let jesterSell = ["Corruptaine", "Eternal Flame", "Hour Glass", "Icicle", "NULL", "Piece of Star",
                                     "Rainy Bottle", "Stella's Star", "Void Coin", "Wind Essence"]
 }
