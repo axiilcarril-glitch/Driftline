@@ -24,8 +24,9 @@ public enum HUD {
     }
     /// Jester's Dark Points: the counter just above the coins, with the purple P (owner's HUD 2026-12-03).
     public static func darkPoints(texts: [TextBox]) -> Int? {
+        // All three counters must show; otherwise the one above the coins may be another (review 2026-12-03).
         let c = counters(texts)
-        return c.count >= 2 ? NumberText.parse(c[c.count - 2].text) : nil
+        return c.count >= 3 ? NumberText.parse(c[c.count - 2].text) : nil
     }
 }
 
@@ -133,8 +134,11 @@ public enum ExchangeReader {
         let button = texts.first { fold($0.text) == "exchange" && $0.rect.midY > title.rect.maxY }
         // The quantity: the plain number on the Set to Max row, left of it.
         let rowY = setMax?.rect.midY
+        // Never a number that belongs to "x18 Points in Total", even read in pieces (review 2026-12-03).
+        let total = rowY.flatMap { y in texts.first { abs($0.rect.midY - y) < 0.02 && (fold($0.text).contains("paints") || fold($0.text).contains("total")) } }
+        let limit = min(setMax?.rect.minX ?? 1, (total?.rect.minX ?? 1) - 0.03)
         let qtyBox = rowY.flatMap { y in
-            texts.filter { abs($0.rect.midY - y) < 0.02 && $0.rect.maxX <= (setMax?.rect.minX ?? 1)
+            texts.filter { abs($0.rect.midY - y) < 0.02 && $0.rect.maxX <= limit
                 && $0.text.trimmingCharacters(in: .whitespaces).allSatisfy { $0.isNumber || $0 == "," } && NumberText.parse($0.text) != nil }
                 .min { $0.rect.minX < $1.rect.minX }
         }

@@ -60,6 +60,10 @@ public struct MerchantVisit: Sendable {
     private var exPending: String?
     private var exSelectClicks = 0
     private var exMaxClicked = false
+    private var exPreMax: Int?
+    private var exLastRead: Int?
+    private var exReads = 0
+    private var exDialogClicks = 0
     private var exLog: [String: Int] = [:]
 
     public init(wishlist: [WishItem], bought: [String: Int], minCoins: Int, maxTries: Int = 3, exchange: [String: Int] = [:]) {
@@ -90,7 +94,12 @@ public struct MerchantVisit: Sendable {
         if case .noMerchant = obs { return .noMerchant }
         if case .shop(let shop, let coins) = obs { return shopping(shop, coins: coins) }
         if case .dialog(let open) = obs { phase = .talking(waits: 0); return .click(open) }
-        if case .jesterDialog(let open, let exch) = obs { phase = .talking(waits: 0); return .click(exchangeDone ? open : exch) }
+        if case .jesterDialog(let open, let exch) = obs {
+            phase = .talking(waits: 0)
+            // An Exchange button that does nothing 3 times: go to the shop instead (review 2026-12-03).
+            if !exchangeDone { exDialogClicks += 1; if exDialogClicks > 3 { exchangeDone = true } }
+            return .click(exchangeDone ? open : exch)
+        }
         if case .exchanger(let screen) = obs { phase = .talking(waits: 0); return exchanging(screen) }
         if case .talkPrompt = obs { phase = .talking(waits: 0); return .press(.e) }
 
@@ -198,10 +207,21 @@ public struct MerchantVisit: Sendable {
                 exProcessed.insert(name); exPending = nil
                 return exchanging(s)
             }
-            if !exMaxClicked, let m = s.setMax { exMaxClicked = true; return .click(m) }
+            if !exMaxClicked, let m = s.setMax {
+                exMaxClicked = true; exPreMax = s.quantity; exLastRead = nil; exReads = 0
+                return .click(m)
+            }
+            // Trades can't be undone (review 2026-12-03): the amount must read the same twice after
+            // Set to Max, and must have changed from before the click (unless it is 1).
+            exReads += 1
+            if exMaxClicked, exReads <= 6 {
+                guard let q = s.quantity, q == exLastRead else { exLastRead = s.quantity; return .wait(300) }
+            }
             exProcessed.insert(name); exPending = nil
-            let qty = (s.quantity ?? 0) - (exchange[name] ?? 0)
-            if exMaxClicked, qty > 0, let field = s.quantityField, let button = s.exchange {
+            let read = exReads <= 6 ? exLastRead : nil
+            let confirmed = read.map { $0 != exPreMax || $0 == 1 } ?? false
+            let qty = (read ?? 0) - (exchange[name] ?? 0)
+            if exMaxClicked, confirmed, qty > 0, let field = s.quantityField, let button = s.exchange {
                 exLog[name, default: 0] += qty
                 return .buy(quantityField: field, quantity: qty, purchase: button)
             }

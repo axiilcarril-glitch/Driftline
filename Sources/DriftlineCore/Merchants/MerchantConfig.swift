@@ -55,6 +55,14 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         }
     }
 
+    /// The exchange limits Driftline uses: with the Oblivion Potion (5 Void Coins) on Jester's list,
+    /// 5 more Void Coins are kept, so buying it never takes them under the limit (review 2026-12-03).
+    public var effectiveJesterExchange: [String: Int] {
+        var e = jesterExchange
+        if jesterBuy.contains(where: { $0.name == "Oblivion Potion" }), let keep = e["Void Coin"] { e["Void Coin"] = keep + 5 }
+        return e
+    }
+
     enum CodingKeys: String, CodingKey {
         case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, jesterExchange, returnResets, shopScreenshots, returnHint, returnHints, spotRoute
     }

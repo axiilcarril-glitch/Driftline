@@ -124,7 +124,7 @@ final class MerchantRunner {
         let cfg = model.config.merchants
         // Jester (owner 2026-12-03): his list, paid in Dark Points, after exchanging the ticked items.
         var v = m == .jester
-            ? MerchantVisit(wishlist: cfg.jesterBuy, bought: model.sessionBought, minCoins: cfg.minDarkPoints, exchange: cfg.jesterExchange)
+            ? MerchantVisit(wishlist: cfg.jesterBuy, bought: model.sessionBought, minCoins: cfg.minDarkPoints, exchange: cfg.effectiveJesterExchange)
             : MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
         let t0 = Date()
         var shopSent = false
@@ -156,7 +156,8 @@ final class MerchantRunner {
             case .turnCamera(let k, let ms): try await InputPoster.shared.press(k, holdMs: ms); try await Task.sleep(for: .milliseconds(250))
             case .buy(let field, let qty, let purchase):
                 try await InputPoster.shared.click(atNormalized: field)
-                for _ in 0..<6 { try await InputPoster.shared.press(.delete, holdMs: 30) }
+                // Enough to clear a long "Set to Max" value like 123,456 (review 2026-12-03).
+                for _ in 0..<12 { try await InputPoster.shared.press(.delete, holdMs: 30) }
                 try await InputPoster.shared.typeText(String(qty))
                 try await Task.sleep(for: .milliseconds(200))
                 try await InputPoster.shared.click(atNormalized: purchase)
