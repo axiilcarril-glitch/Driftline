@@ -12,7 +12,8 @@ public enum LeftoverWindow: Equatable {
     public static func find(_ boxes: [TextBox]) -> LeftoverWindow? {
         func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
         // Leave only counts next to the dialog's other buttons or its "Click to skip." line.
-        let dialog = boxes.contains { ["open", "whaareyau", "clicktaskip"].contains(fold($0.text)) }
+        // Folded, so "Open" is "apen" (it used to say "open", which never matched).
+        let dialog = boxes.contains { ["apen", "whaareyau", "clicktaskip"].contains(fold($0.text)) }
         if dialog, let leave = boxes.first(where: { fold($0.text) == "leave" || fold($0.text) == "leove" }) {
             return .merchantDialog(leave: leave.center)
         }
@@ -33,4 +34,22 @@ public struct CastWatch {
     }
     /// The line went out (or any other screen than the Fish button): start over.
     public mutating func progressed() { clicks = 0 }
+}
+
+/// Closing leftover windows (owner 2026-12-03): a merchant's dialog comes back a moment after its
+/// shop closes, so one clear look isn't enough. Done after two clear looks in a row; gives up after
+/// 8 windows closed, so it never loops forever.
+public struct LeftoverSweep {
+    public enum Step: Equatable { case close, lookAgain, done, gaveUp }
+    private var clearInARow = 0, closes = 0
+    public init() {}
+    public mutating func next(clear: Bool) -> Step {
+        if clear {
+            clearInARow += 1
+            return clearInARow >= 2 ? .done : .lookAgain
+        }
+        clearInARow = 0
+        closes += 1
+        return closes > 8 ? .gaveUp : .close
+    }
 }

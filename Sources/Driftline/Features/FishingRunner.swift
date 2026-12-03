@@ -421,6 +421,7 @@ final class FishingRunner {
         var equipPending = false
         let started = Date()
         var auraFeed = IntervalTimer()
+        var lastSweep = Date()
         do {
             try await Task.sleep(for: .milliseconds(600))   // let Roblox come to the front
             try await merchants.selectHereTab()
@@ -474,6 +475,12 @@ final class FishingRunner {
                             try await merchants.clearLeftovers()     // the inventory may still be open
                         }
                     }
+                }
+                // Nothing walks or resets here, so a window left open (Mari's dialog, the inventory)
+                // would block the chat for good: look for one every 30 s (owner 2026-12-03).
+                if Date().timeIntervalSince(lastSweep) > 30 {
+                    lastSweep = Date()
+                    try await merchants.clearLeftovers()
                 }
                 try await Task.sleep(for: .seconds(1))
             }

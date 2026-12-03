@@ -175,21 +175,28 @@ final class MerchantRunner {
     /// Closes what a visit can leave in front of the game: a merchant's dialog (Leave) and the
     /// inventory (its X). Owner 2026-12-02 10:14: both stayed open and the Fish button did nothing.
     func clearLeftovers() async throws {
-        for _ in 0..<4 {
+        var sweep = LeftoverSweep()
+        while true {
             let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            switch LeftoverWindow.find(boxes) {
-            case .merchantDialog(let leave)?:
-                RunLog.log(String(format: "leftover: merchant dialog, click Leave at (%.3f, %.3f)", leave.x, leave.y))
-                try await InputPoster.shared.click(atNormalized: leave)
-            case .inventory(let x)?:
-                RunLog.log(String(format: "leftover: inventory open, click X at (%.3f, %.3f)", x.x, x.y))
-                try await InputPoster.shared.click(atNormalized: x)
-            case nil:
-                return
+            let found = LeftoverWindow.find(boxes)
+            switch sweep.next(clear: found == nil) {
+            case .done: return
+            case .gaveUp: RunLog.log("leftover: a window is still open after 8 tries"); return
+            case .lookAgain: break
+            case .close:
+                switch found {
+                case .merchantDialog(let leave)?:
+                    RunLog.log(String(format: "leftover: merchant dialog, click Leave at (%.3f, %.3f)", leave.x, leave.y))
+                    try await InputPoster.shared.click(atNormalized: leave)
+                case .inventory(let x)?:
+                    RunLog.log(String(format: "leftover: inventory open, click X at (%.3f, %.3f)", x.x, x.y))
+                    try await InputPoster.shared.click(atNormalized: x)
+                case nil: break
+                }
             }
-            try await Task.sleep(for: .milliseconds(900))
+            // Long enough for a merchant's dialog to come back after its shop closes.
+            try await Task.sleep(for: .milliseconds(1200))
         }
-        RunLog.log("leftover: a window is still open after 4 tries")
     }
 
     /// Closes the inventory and checks it is gone: its X twice, then the inventory icon (it toggles).
