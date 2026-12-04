@@ -510,3 +510,21 @@ func nearFlargChecks(_ t: CheckRunner) {
         t.check("Talk after a side step: E", w.next(.talk, nowMs: 14_000) == .press(.e))
     }
 }
+
+/// Owner 2026-12-04 00:30: after a missed walk to Captain Flarg, a player's profile card was on screen
+/// with a stray "selo" read nearby. "selo" passed for "Sell All", so the profile was taken for the
+/// shop, nothing was sold, and fishing stopped.
+@MainActor
+func profileNotShopChecks(_ t: CheckRunner) {
+    t.run("a profile card is not the fish shop") {
+        func b(_ s: String, _ x: Double, _ y: Double, _ w: Double = 0.05) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: y, width: w, height: 0.015)) }
+        let profile = [b("Roblox", 0.01, 0.01), b("Ployer Prettypumpkin", 0.808, 0.055, 0.077), b("Rolls", 0.945, 0.055, 0.026),
+                       b("1.81M", 0.94, 0.08), b("Ado si", 0.1, 0.3), b("TAKEOVER", 0.3, 0.2), b("selo", 0.62, 0.468, 0.04),
+                       b("v5.108", 0.01, 0.95), b("DAYTIME (17 : 55)", 0.4, 0.02)]
+        let seen = SaleScreenReader.read(profile)
+        t.check("not read as the shop", { if case .shop = seen { return false }; return true }(), "\(seen)")
+        t.check("\"selo\" is not Sell All", !SaleScreenReader.isSellAll("selo"))
+        t.check("\"Sell All\" still is", SaleScreenReader.isSellAll("Sell All"))
+        t.check("\"SellAll\" still is", SaleScreenReader.isSellAll("SellAll"))
+    }
+}

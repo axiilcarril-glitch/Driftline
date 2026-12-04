@@ -43,7 +43,8 @@ public enum SaleScreenReader {
     /// "Sell All" and how OCR writes it: "Sell AlI", "Sell Al", "Sel All", "Sell AIl" (owner 19:01).
     public static func isSellAll(_ text: String) -> Bool {
         let w = fold(text)
-        guard w.hasPrefix("sel") else { return false }
+        // At least "Sel Al": a stray "selo" next to a player's profile card passed for Sell All (owner 2026-12-04).
+        guard w.hasPrefix("sel"), w.count >= 5 else { return false }
         let rest = w.dropFirst(3).filter { $0 != "l" && $0 != "i" }
         return rest == "a"
     }
