@@ -8,7 +8,16 @@ public enum FullInventory: Equatable, Sendable {
     public static func next(autoSell: Bool, sale: (summary: String, sold: Int)?) -> FullInventory {
         guard autoSell else { return .keepGoingWithoutFishing("Inventory full and auto-sell is off") }
         guard let sale else { return .keepGoingWithoutFishing("Inventory full and Captain Flarg couldn't be found") }
-        guard sale.sold > 0 else { return .keepGoingWithoutFishing("Inventory full, and nothing in it is set to sell (Fish Sale tab)") }
+        guard sale.sold > 0 else { return .keepGoingWithoutFishing("Inventory full and nothing could be sold") }
         return .fishAgain
     }
+}
+
+/// Something fishing needs couldn't be found: the fishing spot, or the way back to it (owner 2026-12-04:
+/// "if it can't find something it's looking for, it continues with the rest"). Fishing stops; merchants,
+/// potions, biome items, captures and the aura lock keep going.
+public struct LostFishing: Error, Equatable, Sendable {
+    public let why: String
+    public init(_ why: String) { self.why = why }
+    public var notice: String { "\(why). Fishing stopped; merchants, potions and the rest keep going" }
 }

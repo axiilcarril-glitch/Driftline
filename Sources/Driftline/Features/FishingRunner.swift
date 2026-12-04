@@ -72,15 +72,13 @@ final class FishingRunner {
                                             hasRoute: model.config.merchants.effectiveSpotRoute() != nil)
             RunLog.log("start: \(choice)")
             if choice == .needSpot {
-                model.stop(reason: "Walk to the fishing spot first (the Fish button must be showing), then press Start")
-                return
+                throw LostFishing("Not at the fishing spot, and no route to walk there")
             }
             if choice == .walkToSpot {
                 try await bringRobloxToFront()
                 let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
                 guard try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) else {
-                    model.stop(reason: "Couldn't reach the fishing spot with the route")
-                    return
+                    throw LostFishing("Couldn't reach the fishing spot with the route")
                 }
                 // The walk there counts as progress: a long one (owner 2026-12-03 01:13, 2.5 min of board
                 // searches) ended the run the moment it arrived, "Nothing changed on screen for 2.5 minutes".
@@ -110,7 +108,7 @@ final class FishingRunner {
                     RobloxWindow.activate()
                     try await Task.sleep(for: .milliseconds(700)); continue
                 case .recover:
-                    model.stop(reason: "Nothing changed on screen for 2.5 minutes"); return
+                    throw LostFishing("Fishing was stuck: nothing changed on screen for 2.5 minutes")
                 case .proceed:
                     break
                 }
@@ -164,7 +162,7 @@ final class FishingRunner {
                     let back = try await merchants.returnToFishing(model: model) { [unowned self] in
                         try await self.observe(withText: true).screen.isFishingPanel
                     }
-                    guard back else { model.stop(reason: "Couldn't find the fishing spot again after selling"); return }
+                    guard back else { throw LostFishing("Couldn't find the fishing spot again after selling") }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
                     continue
@@ -175,7 +173,7 @@ final class FishingRunner {
                 let calm: Bool = { switch obs.screen { case .waiting, .castPrompt: true; default: false } }()
                 if calm, potions.shouldPop(biome: model.currentBiome, config: model.config.potions) {
                     guard try await biomePotions(model: model, merchants: merchants) else {
-                        model.stop(reason: "Couldn't fish again after the potions"); return
+                        throw LostFishing("Couldn't fish again after the potions")
                     }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
@@ -187,7 +185,7 @@ final class FishingRunner {
                 if calm, case let due = items.due(nowS: nowS, biome: model.currentBiome, config: model.config.potions), !due.isEmpty {
                     items.used(due, nowS: nowS)
                     guard try await biomeItems(due, model: model, merchants: merchants) else {
-                        model.stop(reason: "Couldn't fish again after using the biome items"); return
+                        throw LostFishing("Couldn't fish again after using the biome items")
                     }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
@@ -235,7 +233,7 @@ final class FishingRunner {
                             try await merchants.clearLeftovers()     // the inventory may still be open
                             if try await !isAtSpot() { back = try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot) }
                         }
-                        guard back else { model.stop(reason: "Couldn't find the fishing spot again after the merchant"); return }
+                        guard back else { throw LostFishing("Couldn't find the fishing spot again after the merchant") }
                         fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                         lastProgress = Date()
                         continue
@@ -289,20 +287,28 @@ final class FishingRunner {
                     // Walk back instead of stopping (owner 2026-12-02 11:27): at most 3 times between two catches.
                     lostPanel += 1
                     guard lostPanel <= 3 else {
-                        model.stop(reason: "Lost the fishing panel 3 times without a catch. Walk back to the spot and press Start"); return
+                        throw LostFishing("Lost the fishing panel 3 times without a catch")
                     }
                     RunLog.log("fishing: lost the Fishing panel, walking back (\(lostPanel)/3)")
                     model.phase = "Lost the fishing spot: walking back"
                     let back = try await merchants.returnToFishing(model: model) { [unowned self] in
                         try await self.observe(withText: true).screen.isFishingPanel
                     }
-                    guard back else { model.stop(reason: "Lost the fishing panel and couldn't find the spot again"); return }
+                    guard back else { throw LostFishing("Lost the fishing panel and couldn't find the spot again") }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
                 case .recover(let why):
-                    model.stop(reason: why); return
+                    throw LostFishing(why)
                 }
             }
+        } catch let lost as LostFishing {
+            // Something fishing needs wasn't found: fishing stops, everything else keeps going (owner 2026-12-04).
+            InputPoster.shared.releaseAll()
+            guard model.running else { return }
+            RunLog.log("\(lost.why): fishing stops, everything else keeps going")
+            model.biomeAlerts.notify(.merchant(name: lost.notice), model: model)
+            try? await merchants.clearLeftovers()
+            await merchantsOnly(model: model, policy: policy, merchants: merchants, reason: "\(lost.why), so fishing stopped")
         } catch {
             InputPoster.shared.releaseAll()
             RunLog.log("error: \(error)")
@@ -342,7 +348,7 @@ final class FishingRunner {
 
     /// Exit fishing, use the due biome items once each, then fish again here.
     /// Does the extras that are due. True when something was done (fishing must restart).
-    /// Stops the run if it couldn't get back to the game or the spot.
+    /// Stops the run if it couldn't rejoin; throws LostFishing if it couldn't get back to the spot.
     private func extras(model: AppModel, merchants: MerchantRunner, nowS: Int, fishingOn: Bool,
                         captures: inout IntervalTimer, auraLock: inout IntervalTimer, equipPending: inout Bool) async throws -> Bool {
         let x = model.config.extras
@@ -364,7 +370,7 @@ final class FishingRunner {
             model.biomeAlerts.notify(.merchant(name: "Rejoined the private server"), model: model)
             try await Task.sleep(for: .seconds(3))
             if fishingOn, !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
-                model.stop(reason: "Couldn't find the fishing spot again after rejoining")
+                throw LostFishing("Couldn't find the fishing spot again after rejoining")
             }
             return true
         }
@@ -401,7 +407,7 @@ final class FishingRunner {
         try await Task.sleep(for: .milliseconds(1200))
         if try await isAtSpot() { return true }
         if !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
-            model.stop(reason: "Couldn't fish again after the captures / aura lock")
+            throw LostFishing("Couldn't fish again after the captures / aura lock")
         }
         return true
     }

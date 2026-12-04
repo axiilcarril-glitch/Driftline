@@ -17,4 +17,14 @@ func fullInventoryChecks(_ t: CheckRunner) {
             t.check("auto-sell off: keep going without fishing", true)
         } else { t.check("auto-sell off: keep going without fishing", false) }
     }
+    // Owner 2026-12-04: the spot or Captain Flarg not found ended the run, or left a wrong message.
+    // Whatever can't be found, fishing stops and everything else keeps going.
+    t.run("something not found: fishing stops, the rest keeps going") {
+        if case .keepGoingWithoutFishing(let why) = FullInventory.next(autoSell: true, sale: (summary: "nothing", sold: 0)) {
+            t.check("nothing sold: doesn't blame the Fish Sale tab", !why.contains("set to sell"), why)
+        }
+        let lost = LostFishing("Couldn't find the fishing spot again after selling")
+        t.check("says what wasn't found", lost.why.contains("fishing spot"))
+        t.check("says the rest keeps going", lost.notice.contains("keep going"), lost.notice)
+    }
 }
