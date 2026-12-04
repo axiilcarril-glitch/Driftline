@@ -50,6 +50,8 @@ public struct MerchantVisit: Sendable {
     private var processed = Set<Int>()
     private var pendingSlot: Int?
     private var pendingClicks = 0
+    /// Looks since the last click on the pending slot: the shop takes a moment to show it selected.
+    private var pendingLooks = 0
     private var log: [String: Int] = [:]
     /// Items bought this session (updated as purchases are made).
     public private(set) var bought: [String: Int]
@@ -158,12 +160,15 @@ public struct MerchantVisit: Sendable {
             // The shop must show the clicked item as selected before buying (a missed click would buy
             // whatever was selected before, review 2026-12-01).
             if wish(for: shop.selected)?.name != wish(for: shop.slots[i].text)?.name {
+                // Owner 2026-12-04 01:38: give the shop a few looks to show the clicked item before clicking again.
+                if pendingLooks < 2 { pendingLooks += 1; return .wait(400) }
+                pendingLooks = 0
                 pendingClicks += 1
                 if pendingClicks <= 2 { return .click(shop.slots[i].center) }
                 pendingSlot = nil; pendingClicks = 0; processed.insert(i)
                 return shopping(shop, coins: coins)
             }
-            pendingSlot = nil; pendingClicks = 0
+            pendingSlot = nil; pendingClicks = 0; pendingLooks = 0
             processed.insert(i)
             let name = wish(for: shop.slots[i].text)?.name ?? shop.slots[i].text
             if let w = wish(for: shop.slots[i].text), let field = shop.quantityField, let purchase = shop.purchase, let coins {
@@ -181,6 +186,7 @@ public struct MerchantVisit: Sendable {
             if !w.max && bought[w.name, default: 0] >= w.amount { processed.insert(i); continue }
             pendingSlot = i
             pendingClicks = 0
+            pendingLooks = 0
             return .click(slot.center)
         }
         phase = .closing

@@ -75,8 +75,14 @@ func shopSafetyChecks(_ t: CheckRunner) {
         let lucky = slot("Lucky Potion", 0.4), mixed = slot("Mixed Potion", 0.5)
         var w = MerchantVisit(wishlist: [WishItem(name: "Lucky Potion", amount: 2)], bought: [:], minCoins: 0)
         t.check("clicks Lucky Potion", w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 0) == .click(lucky.center))
-        t.check("the shop still shows Mixed Potion selected: click again, no purchase",
-                w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 500) == .click(lucky.center))
+        // Owner 2026-12-04 01:38: the shop takes a moment to show the clicked item; two quick clicks then
+        // giving up after 1.4 s bought nothing. Give it a few looks before clicking again.
+        t.check("the shop still shows Mixed Potion selected: wait, no purchase",
+                w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 500) == .wait(400))
+        t.check("still not selected: wait once more",
+                w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 900) == .wait(400))
+        t.check("still not selected after that: click again",
+                w.next(shop([mixed, lucky], selected: "Mixed Potion", price: 3000), nowMs: 1300) == .click(lucky.center))
         t.check("Lucky Potion selected: buy 2",
                 w.next(shop([mixed, lucky], selected: "Lucky Potion", price: 1000), nowMs: 1000) == .buy(quantityField: field, quantity: 2, purchase: purchase))
 

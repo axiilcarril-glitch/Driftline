@@ -205,6 +205,7 @@ final class MerchantRunner {
             : MerchantVisit(wishlist: cfg.mariWishlist, bought: model.sessionBought, minCoins: cfg.minCoins)
         let t0 = Date()
         var shopSent = false
+        var lastShopLine = ""
         while model.running, Date().timeIntervalSince(t0) < 120 {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
@@ -218,6 +219,11 @@ final class MerchantRunner {
                                                                        to: model.config.webhooks, kind: .merchants)
                     RunLog.log("visit: shop picture \(results)")
                 }
+            }
+            // What the shop shows, once per change: to know why something wasn't bought (owner 2026-12-04).
+            if case .shop(let shop, let coins) = obs {
+                let line = "slots \(shop.slots.map(\.text)) selected \"\(shop.selected)\" price \(shop.unitPrice.map(String.init) ?? "?") stock \(shop.stockLeft.map(String.init) ?? "?") coins \(coins.map(String.init) ?? "?")"
+                if line != lastShopLine { lastShopLine = line; RunLog.log("visit: shop shows \(line)") }
             }
             let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
             if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
