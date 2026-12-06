@@ -206,10 +206,17 @@ final class MerchantRunner {
         let t0 = Date()
         var shopSent = false
         var lastShopLine = ""
+        var loggedHUD: HUDReading?
+        lastHUD = nil
         while model.running, Date().timeIntervalSince(t0) < 120 {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
             let obs = try await observeVisit()
+            // The coin counters show before the shop opens, not in it (owner 2026-12-06): remember them.
+            if let hud = lastHUD {
+                v.sawHUD(coins: hud.coins, darkPoints: hud.darkPoints)
+                if hud != loggedHUD { loggedHUD = hud; RunLog.log("visit: HUD coins \(hud.coins.map(String.init) ?? "?") Dark Points \(hud.darkPoints.map(String.init) ?? "?")") }
+            }
             // A picture of what the merchant sells, once per visit, to the Merchants webhooks (owner 2026-12-02).
             if case .shop = obs, cfg.shopScreenshots, !shopSent {
                 shopSent = true
@@ -312,9 +319,15 @@ final class MerchantRunner {
         RunLog.log("inventory: still open after 3 tries")
     }
 
+    struct HUDReading: Equatable { var coins: Int?; var darkPoints: Int? }
+    /// The counters on the last visit frame, when any showed.
+    private var lastHUD: HUDReading?
+
     private func observeVisit() async throws -> VisitObservation {
         let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
         let boxes = try await Task.detached(priority: .userInitiated) { try TextReader.read(image) }.value
+        let hud = HUDReading(coins: HUD.coins(texts: boxes), darkPoints: HUD.darkPoints(texts: boxes))
+        lastHUD = hud.coins == nil && hud.darkPoints == nil ? nil : hud
         let aspect = Double(image.width) / Double(image.height)
         if let left = MerchantChat.leavesIn(boxes.map(\.text)) {
             watch.merchantLeaves(inSeconds: left, at: Date().timeIntervalSince(started))

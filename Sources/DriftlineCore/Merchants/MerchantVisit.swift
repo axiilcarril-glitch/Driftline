@@ -53,6 +53,9 @@ public struct MerchantVisit: Sendable {
     /// Looks since the last click on the pending slot: the shop takes a moment to show it selected.
     private var pendingLooks = 0
     private var log: [String: Int] = [:]
+    /// The counters read before the shop opened: the game hides them while a shop is open (owner 2026-12-06).
+    private var hudCoins: Int?
+    private var hudDarkPoints: Int?
     /// Items bought this session (updated as purchases are made).
     public private(set) var bought: [String: Int]
     // Jester's Exchange: ticked item → keep at least.
@@ -89,6 +92,12 @@ public struct MerchantVisit: Sendable {
         let b = log.isEmpty ? "Nothing bought" : "Bought " + log.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ")
         guard !exLog.isEmpty else { return b }
         return "Exchanged " + exLog.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ") + "; " + b
+    }
+
+    /// The HUD counters from a frame where they show; the shop uses the latest ones read.
+    public mutating func sawHUD(coins: Int?, darkPoints: Int?) {
+        if let coins { hudCoins = coins }
+        if let darkPoints { hudDarkPoints = darkPoints }
     }
 
     public mutating func next(_ obs: VisitObservation, nowMs: Int) -> VisitCommand {
@@ -156,6 +165,8 @@ public struct MerchantVisit: Sendable {
 
     private mutating func shopping(_ shop: ShopScreen, coins: Int?) -> VisitCommand {
         phase = .shopping
+        let jester = shop.merchant == .jester
+        let coins = coins ?? (jester ? hudDarkPoints : hudCoins)
         if let i = pendingSlot, i < shop.slots.count {
             // The shop must show the clicked item as selected before buying (a missed click would buy
             // whatever was selected before, review 2026-12-01).
@@ -177,6 +188,9 @@ public struct MerchantVisit: Sendable {
                 if qty > 0 {
                     bought[name, default: 0] += qty
                     log[name, default: 0] += qty
+                    // What was spent, so the next item still keeps the minimum.
+                    let left = coins - qty * (shop.unitPrice ?? 0)
+                    if jester { hudDarkPoints = left } else { hudCoins = left }
                     return .buy(quantityField: field, quantity: qty, purchase: purchase)
                 }
             }

@@ -89,4 +89,37 @@ func shopSafetyChecks(_ t: CheckRunner) {
         t.check("unreadable price: buy nothing",
                 PurchasePlanner.quantity(wish: WishItem(name: "Lucky Potion", max: true), boughtThisSession: 0, stock: 25, unitPrice: 0, coins: 50_000, minCoins: 40_000) == 0)
     }
+    // Owner 2026-12-06: nothing was ever bought. Every shop read "coins ?": the game hides the
+    // coin counters while a shop is open, so they must be read before and remembered.
+    t.run("merchant shop: coins read before the shop opens") {
+        let hud = try TextReader.read(Fixtures.cgImage("hud-coins", folder: "merchant"))
+        t.check("the real HUD: coins 594,688", HUD.coins(texts: hud) == 594_688, "\(hud.map(\.text))")
+        t.check("the real HUD: Dark Points 3,682", HUD.darkPoints(texts: hud) == 3_682)
+
+        func slot(_ s: String, _ x: Double) -> TextBox { TextBox(text: s, rect: CGRect(x: x, y: 0.5, width: 0.08, height: 0.02)) }
+        let field = CGPoint(x: 0.3, y: 0.7), purchase = CGPoint(x: 0.35, y: 0.75)
+        let gear = slot("Gear B", 0.4), lucky = slot("Lucky Potion", 0.5)
+        func shop(selected: String, price: Int, _ m: Merchant = .mari) -> VisitObservation {
+            .shop(ShopScreen(merchant: m, selected: selected, stockLeft: 5, unitPrice: price, slots: [gear, lucky], purchase: purchase,
+                             quantityField: field, close: CGPoint(x: 0.8, y: 0.2)), coins: nil)
+        }
+        var v = MerchantVisit(wishlist: [WishItem(name: "Gear B", max: true), WishItem(name: "Lucky Potion", amount: 1)], bought: [:], minCoins: 150_000)
+        v.sawHUD(coins: 172_000, darkPoints: 900)
+        _ = v.next(shop(selected: "Gear B", price: 10_000), nowMs: 0)
+        t.check("coins hidden in the shop: the ones read before are used (Gear B ×2 keeps 150,000)",
+                v.next(shop(selected: "Gear B", price: 10_000), nowMs: 500) == .buy(quantityField: field, quantity: 2, purchase: purchase))
+        _ = v.next(shop(selected: "Gear B", price: 10_000), nowMs: 900)
+        t.check("what was spent is taken off: Lucky Potion still fits (152,000 left)",
+                v.next(shop(selected: "Lucky Potion", price: 1_000), nowMs: 1_300) == .buy(quantityField: field, quantity: 1, purchase: purchase))
+
+        var none = MerchantVisit(wishlist: [WishItem(name: "Gear B", max: true)], bought: [:], minCoins: 0)
+        _ = none.next(shop(selected: "Gear B", price: 10_000), nowMs: 0)
+        t.check("coins never read: buy nothing", none.next(shop(selected: "Gear B", price: 10_000), nowMs: 500) == .click(CGPoint(x: 0.8, y: 0.2)))
+
+        var j = MerchantVisit(wishlist: [WishItem(name: "Gear B", max: true)], bought: [:], minCoins: 0)
+        j.sawHUD(coins: 172_000, darkPoints: 900)
+        _ = j.next(shop(selected: "Gear B", price: 400, .jester), nowMs: 0)
+        t.check("Jester: Dark Points are used, not coins (900 / 400 = 2)",
+                j.next(shop(selected: "Gear B", price: 400, .jester), nowMs: 500) == .buy(quantityField: field, quantity: 2, purchase: purchase))
+    }
 }

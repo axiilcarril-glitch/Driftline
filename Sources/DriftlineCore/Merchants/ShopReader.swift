@@ -14,19 +14,29 @@ public enum NumberText {
 /// The HUD counters at the bottom-left of the window; coins are the lowest one.
 public enum HUD {
     /// The counters at the bottom-left, top to bottom.
+    /// A counter's number. OCR reads each counter's icon as a symbol in front ("© 594,688", "(₩ 23,165",
+    /// owner's HUD 2026-12-06), or as one capital letter; "v5.108" (the game version) is no counter.
+    static func counterNumber(_ text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard let first = t.firstIndex(where: \.isNumber) else { return nil }
+        let icon = t[..<first].trimmingCharacters(in: .whitespaces)
+        let iconOK = icon.count <= 2 && (icon.allSatisfy { !$0.isLetter && !$0.isNumber } || (icon.count == 1 && icon.first!.isUppercase))
+        let digits = t[first...]
+        guard iconOK, digits.allSatisfy({ $0.isNumber || $0 == "," || $0 == "." }) else { return nil }
+        return String(digits)
+    }
     private static func counters(_ texts: [TextBox]) -> [TextBox] {
-        texts.filter { $0.rect.minX < 0.25 && $0.rect.midY > 0.75 && NumberText.parse($0.text) != nil
-                       && $0.text.trimmingCharacters(in: .whitespaces).allSatisfy { $0.isNumber || $0 == "," || $0 == "." } }
+        texts.filter { $0.rect.minX < 0.25 && $0.rect.midY > 0.75 && counterNumber($0.text).flatMap(NumberText.parse) != nil }
             .sorted { $0.rect.midY < $1.rect.midY }
     }
     public static func coins(texts: [TextBox]) -> Int? {
-        counters(texts).last.flatMap { NumberText.parse($0.text) }
+        counters(texts).last.flatMap { counterNumber($0.text).flatMap(NumberText.parse) }
     }
     /// Jester's Dark Points: the counter just above the coins, with the purple P (owner's HUD 2026-12-03).
     public static func darkPoints(texts: [TextBox]) -> Int? {
         // All three counters must show; otherwise the one above the coins may be another (review 2026-12-03).
         let c = counters(texts)
-        return c.count >= 3 ? NumberText.parse(c[c.count - 2].text) : nil
+        return c.count >= 3 ? counterNumber(c[c.count - 2].text).flatMap(NumberText.parse) : nil
     }
 }
 
