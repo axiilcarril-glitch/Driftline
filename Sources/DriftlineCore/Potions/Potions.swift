@@ -32,15 +32,16 @@ public enum PotionCatalog {
     }
 
     /// Words an item's own description contains (and must not), to recognise it when it was already
-    /// selected (owner 23:27). The Strange Controller's text read in game; the Randomizer's talks of biomes.
+    /// selected (owner 23:27). Both texts read in game: the Controller's "A Dimension-Manipulating device, that
+    /// seems somewhat unstable.", the Randomizer's "A Fully Functional Dimension-Manipulating device." (owner 2026-12-08).
     static let signatures: [String: (has: String, not: String)] = [
-        "Strange Controller": ("dimensionmanipulating", "randomizer"),
-        "Biome Randomizer": ("biome", "dimensionmanipulating"),
+        "Strange Controller": ("dimensionmanipulating", "fullyfunctional"),
+        "Biome Randomizer": ("fullyfunctionaldimensionmanipulating", "unstable"),
     ]
 
     /// A strong signature is a phrase no other item has: enough on its own, even if the text didn't change
-    /// since the click. The Randomizer's ("biome") is weak (review 2026-12-02).
-    public static func isStrongSignature(_ name: String) -> Bool { name == "Strange Controller" }
+    /// since the click. Both biome items have one.
+    public static func isStrongSignature(_ name: String) -> Bool { signatures[name] != nil }
 
     /// Whether the selected item's description is this item's own (false for names without one).
     public static func isSignature(_ name: String, description: String) -> Bool {

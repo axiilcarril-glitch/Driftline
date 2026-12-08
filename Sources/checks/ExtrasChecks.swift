@@ -213,8 +213,8 @@ func reviewFixChecks0202(_ t: CheckRunner) {
         _ = v.next(.shop(sel), nowMs: 800)
         t.check("confirm with no fish name: Cancel", v.next(.confirm(name: "", sell: ok, cancel: cancel), nowMs: 1_600) == .click(cancel))
 
-        // Biome Randomizer: "biome" alone isn't enough when the text didn't change since the click.
-        t.check("Randomizer's signature is weak", !PotionCatalog.isStrongSignature("Biome Randomizer")
+        // Biome Randomizer: another item's text still showing is never the Randomizer.
+        t.check("both biome items have a phrase of their own (owner 2026-12-08)", PotionCatalog.isStrongSignature("Biome Randomizer")
                 && PotionCatalog.isStrongSignature("Strange Controller"))
         let search = CGPoint(x: 0.73, y: 0.37), tileP = CGPoint(x: 0.44, y: 0.46), use = CGPoint(x: 0.3, y: 0.7)
         let potionText = "Gives you luck in the Glitched biome"
@@ -230,7 +230,7 @@ func reviewFixChecks0202(_ t: CheckRunner) {
         var q = PotionPopper(plan: [("Biome Randomizer", 1)])
         _ = q.next(inv(potionText, []))
         _ = q.next(inv(potionText, [rnd]))
-        t.check("its own new text after the click: Use", q.next(inv("Changes the current biome at random.", [rnd])) == .use(use))
+        t.check("its own new text after the click: Use", q.next(inv("A Fully Functional Dimension-Manipulating device.", [rnd])) == .use(use))
 
         // Mari without a space ("Marihas"): still Mari. Rin stays a whole word.
         t.check("'Marihas arrived' is Mari", MerchantChat.arrivals(in: ["[Merchant]: Marihas arrived on the island..."]) == [.mari])

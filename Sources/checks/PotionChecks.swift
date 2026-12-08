@@ -241,8 +241,25 @@ func biomeItemConfirmChecks(_ t: CheckRunner) {
         t.check("click its tile", p.next(screen(ctrl, [tile])) == .click(tileP))
         t.check("same description (it was already selected): Use", p.next(screen(ctrl, [tile])) == .use(use))
 
-        t.check("Randomizer: a text about biomes", PotionCatalog.isSignature("Biome Randomizer", description: "Randomly changes the current biome."))
-        t.check("Randomizer: never the Controller's text", !PotionCatalog.isSignature("Biome Randomizer", description: ctrl + " Changes the biome."))
+        // Owner 2026-12-08: the Randomizer's real text (read in game), never used because a guessed one was expected.
+        let rand = "A Fully Functional Dimension-Manipulating device."
+        t.check("Randomizer: its real text", PotionCatalog.isSignature("Biome Randomizer", description: rand))
+        t.check("Randomizer: never the Controller's text", !PotionCatalog.isSignature("Biome Randomizer", description: ctrl))
+        t.check("Controller: never the Randomizer's text", !PotionCatalog.isSignature("Strange Controller", description: rand))
+        let teleporter = "A Mysterious mechanical device that Teleports you to the merchant"
+        let rTile = PotionTile(name: "Biome Randomizer", count: 1, center: tileP)
+        var r = PotionPopper(plan: [("Biome Randomizer", 1)])
+        _ = r.next(screen(teleporter, []))
+        t.check("Randomizer (log 08:13): click its tile", r.next(screen(teleporter, [rTile])) == .click(tileP))
+        t.check("Randomizer: its text shows after the click: Use", r.next(screen(rand, [rTile])) == .use(use))
+        var r2 = PotionPopper(plan: [("Biome Randomizer", 1)])
+        _ = r2.next(screen(rand, []))
+        _ = r2.next(screen(rand, [rTile]))
+        t.check("Randomizer already selected (log 08:48): Use", r2.next(screen(rand, [rTile])) == .use(use))
+        var r3 = PotionPopper(plan: [("Biome Randomizer", 1)])
+        _ = r3.next(screen(teleporter, []))
+        _ = r3.next(screen(teleporter, [rTile]))
+        t.check("Randomizer: the Merchant Teleporter's text still showing: never Use", r3.next(screen(teleporter, [rTile])) != .use(use))
         t.check("Controller: not a potion's text", !PotionCatalog.isSignature("Strange Controller", description: "Increases your luck by 50%"))
 
         var other = PotionPopper(plan: [("Strange Controller", 1)])
