@@ -31,12 +31,6 @@ public enum SpotRoute {
     ], durationMs: 12506)
 }
 
-/// After the route, if the Fishing panel isn't there: a few short steps around its end, looking
-/// after each (forward first: a slower walker stops a little short).
-public enum SpotSearch {
-    public static let sideSteps: [(key: GameKey, ms: Int)] = [(.w, 500), (.w, 500), (.a, 300), (.d, 600), (.a, 300), (.s, 600), (.a, 300), (.d, 600)]
-}
-
 extension MerchantConfig {
     /// The owner's own route first, else the built-in one; nil means the old search walk.
     public func effectiveSpotRoute(builtIn: FlargRoute? = SpotRoute.builtIn) -> FlargRoute? { spotRoute ?? builtIn }

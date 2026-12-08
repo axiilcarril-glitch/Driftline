@@ -197,25 +197,6 @@ func noTeleporterChecks(_ t: CheckRunner) {
     }
 }
 
-/// Owner 2026-12-02: walking back to the spot took up to 10 tries (37 s each). The way that worked last
-/// time is tried first, and remembered.
-@MainActor
-func learnedReturnChecks(_ t: CheckRunner) {
-    t.run("walk back: the way that worked last time first") {
-        let plain = SearchWalk.attempts(count: 5)
-        let won = SearchAttempt(turnKey: .left, turnMs: 700)
-        let a = SearchWalk.attempts(count: 5, first: won)
-        t.check("it goes first", a.first == won)
-        t.check("not tried twice, same count", a.count == 5 && a.filter { $0 == won }.count == 1)
-        t.check("no hint: unchanged", SearchWalk.attempts(count: 5, first: nil) == plain)
-        var cfg = MerchantConfig()
-        t.check("nothing remembered at first", cfg.returnHint == nil)
-        cfg.returnHint = won
-        t.check("remembered", cfg.returnHint == won)
-        let back = try? JSONDecoder().decode(MerchantConfig.self, from: JSONEncoder().encode(cfg))
-        t.check("kept across restarts", back?.returnHint == won)
-    }
-}
 
 /// Owner 2026-12-02 16:31: Mari came while the search bar still read "controller" (left by the potions): no
 /// search field was read, and the visit sat on the open inventory for 2 minutes.
@@ -230,26 +211,3 @@ func stuckInventoryChecks(_ t: CheckRunner) {
     }
 }
 
-/// Owner 2026-12-02 18:08: the remembered turn (right 1100 ms) failed, "left 150 ms" worked after 10 tries.
-/// Roblox seems to respawn at a few different spots: the last few turns that worked are all tried first.
-@MainActor
-func severalReturnHintsChecks(_ t: CheckRunner) {
-    t.run("walk back: the last few turns that worked, first") {
-        let r1100 = SearchAttempt(turnKey: .right, turnMs: 1100), l150 = SearchAttempt(turnKey: .left, turnMs: 150)
-        var hints = SearchWalk.remember(r1100, in: [])
-        hints = SearchWalk.remember(l150, in: hints)
-        t.check("newest first", hints == [l150, r1100])
-        t.check("worked again: moves to the front, not twice", SearchWalk.remember(r1100, in: hints) == [r1100, l150])
-        var many: [SearchAttempt] = []
-        for ms in [100, 200, 300, 400, 500, 600] { many = SearchWalk.remember(SearchAttempt(turnKey: .left, turnMs: ms), in: many) }
-        t.check("4 kept at most", many.count == 4)
-        let a = SearchWalk.attempts(count: 10, firsts: [l150, r1100])
-        t.check("both tried first", Array(a.prefix(2)) == [l150, r1100])
-        t.check("same count, none twice", a.count == 10 && Set(a.map { "\($0.turnKey)\($0.turnMs)" }).count == 10)
-        var cfg = MerchantConfig(); cfg.returnHints = [l150, r1100]
-        let back = try? JSONDecoder().decode(MerchantConfig.self, from: JSONEncoder().encode(cfg))
-        t.check("saved in the settings", back?.returnHints == [l150, r1100])
-        let old = try? JSONDecoder().decode(MerchantConfig.self, from: Data(#"{"returnHint":{"turnKey":"left","turnMs":150}}"#.utf8))
-        t.check("the single remembered turn of 0.2.5 is kept", old?.returnHints == [l150])
-    }
-}

@@ -19,10 +19,8 @@ func spotRouteChecks(_ t: CheckRunner) {
         let shipped = FlargRoute(steps: [RouteStep(key: .d, down: true, atMs: 0), RouteStep(key: .d, down: false, atMs: 500)], durationMs: 500)
         t.check("own route first", back.effectiveSpotRoute(builtIn: shipped) == r)
         t.check("else the built-in one", MerchantConfig().effectiveSpotRoute(builtIn: shipped) == shipped)
-        t.check("none at all: the old search walk", MerchantConfig().effectiveSpotRoute(builtIn: nil) == nil)
+        t.check("none at all: no route", MerchantConfig().effectiveSpotRoute(builtIn: nil) == nil)
 
-        // Missed at the end: short steps around, movement only (the Fishing panel doesn't depend on the camera).
-        t.check("side steps after a miss", !SpotSearch.sideSteps.isEmpty && SpotSearch.sideSteps.allSatisfy { [.w, .a, .s, .d].contains($0.key) && $0.ms <= 600 })
     }
 }
 

@@ -48,12 +48,13 @@ func saleTripChecks(_ t: CheckRunner) {
         let rose = tile("Rosefin", 0.40), star = tile("Storfish", 0.48), tainted = tile("Tointed Rosefin", 0.56)
         let sellBtn = CGPoint(x: 0.27, y: 0.73), close = CGPoint(x: 0.76, y: 0.26)
 
-        var v = FishSaleTrip(config: cfg, builtIn: nil)
+        let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 8000)], durationMs: 8000)
+        var v = FishSaleTrip(config: cfg, builtIn: shipped)
         t.check("starts with a reset", v.next(.nothing, nowMs: 0) == .reset)
         t.check("clicks Respawn", v.next(.respawnPrompt(p), nowMs: 500) == .click(p))
         t.check("waits for the respawn", v.next(.nothing, nowMs: 800) == .wait(3000))
-        let w = v.next(.nothing, nowMs: 4000)
-        t.check("walks towards Flarg", { if case .walk = w { true } else { false } }(), "\(w)")
+        t.check("sets the camera (Collection)", v.next(.nothing, nowMs: 4000) == .alignCamera)
+        t.check("follows the route to Flarg", v.next(.nothing, nowMs: 4500) == .followRoute)
         t.check("Talk seen: press E", v.next(.talk, nowMs: 5000) == .press(.e))
         t.check("dialog: Sell Fish", v.next(.dialog(sellFish: p), nowMs: 6000) == .click(p))
 
@@ -125,21 +126,24 @@ func routeChecks(_ t: CheckRunner) {
         t.check("then follows the recorded route", v.next(.nothing, nowMs: 5000) == .followRoute)
         t.check("Talk at the end: E", v.next(.talk, nowMs: 6500) == .press(.e))
 
-        // Not there at the end: route again, then search.
+        // Not there at the end: Collection and the route again. Owner 2026-12-08: never the old search
+        // walk or steps around, only Collection and the route.
         var m = FishSaleTrip(config: cfg)
         var cmds: [SaleCommand] = []
         var now = 0
         while cmds.filter({ $0 == .reset }).count < 31 {
             let c = m.next(.nothing, nowMs: now); now += 600
+            if c == .alignCamera { m.cameraSet(true) }
             cmds.append(c)
             if case .giveUp = c { break }
         }
         let routes = cmds.filter { $0 == .followRoute }.count
-        let walks = cmds.filter { if case .walk = $0 { true } else { false } }.count
-        // Owner 2026-12-02 22:00: keep trying until Flarg is found; every third try is a search walk.
+        let aligns = cmds.filter { $0 == .alignCamera }.count
         let gaveUp = cmds.contains { if case .giveUp = $0 { true } else { false } }
-        t.check("30 tries: the route 20 times, a search walk 10 times, never gives up", routes == 20 && walks > 0 && !gaveUp,
-                "routes \(routes) walks \(walks) last \(cmds.last!)")
+        t.check("30 tries: Collection and the route each time, never gives up", routes == 30 && aligns == 30 && !gaveUp,
+                "routes \(routes) aligns \(aligns) last \(cmds.last!)")
+        t.check("only reset, Respawn, Collection, route and waits", cmds.allSatisfy { c in
+            switch c { case .reset, .alignCamera, .followRoute, .wait: true; default: false } }, "\(Set(cmds.map { "\($0)" }))")
     }
 }
 
@@ -157,14 +161,17 @@ func builtInRouteChecks(_ t: CheckRunner) {
         cfg.route = own
         t.check("an own route wins over the built-in one", cfg.effectiveRoute(builtIn: shipped) == own)
         cfg.route = nil
-        t.check("neither: search walk", cfg.effectiveRoute(builtIn: nil) == nil)
+        t.check("neither: no route", cfg.effectiveRoute(builtIn: nil) == nil)
+        var none = FishSaleTrip(config: cfg, builtIn: nil)
+        _ = none.next(.nothing, nowMs: 0); _ = none.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500)
+        let noRoute = none.next(.nothing, nowMs: 800)
+        t.check("no route at all: selling stops (no search walk)", { if case .giveUp = noRoute { true } else { false } }(), "\(noRoute)")
 
         var v = FishSaleTrip(config: cfg, builtIn: shipped)
         _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = v.next(.nothing, nowMs: 800)
         t.check("built-in route: align, then follow", v.next(.nothing, nowMs: 4000) == .alignCamera && v.next(.nothing, nowMs: 5000) == .followRoute)
-        t.check("route over, no Talk yet: look once", v.next(.nothing, nowMs: 9000) == .wait(500))
-        let step = v.next(.nothing, nowMs: 9500)
-        t.check("then short steps forward (slower walkers)", step == .walk(ms: 500, turn: nil, turnMs: 0), "\(step)")
+        t.check("route over, no Talk yet: look", v.next(.nothing, nowMs: 9000) == .wait(500))
+        t.check("and look again (a slower walker arrives a moment later)", v.next(.nothing, nowMs: 9500) == .wait(500))
         t.check("Talk appears: E", v.next(.talk, nowMs: 10_200) == .press(.e))
     }
 }
@@ -177,10 +184,13 @@ func dialogOpeningChecks(_ t: CheckRunner) {
         let boxes = ["Captain Flarg", "Talk", "Coptain Flarg", "Arrrrrrrrrr... What do you want??", "Click to skip."]
             .enumerated().map { TextBox(text: $1, rect: CGRect(x: 0.4, y: 0.47 + Double($0) * 0.05, width: 0.1, height: 0.02)) }
         t.check("text without buttons yet: the dialog is opening", SaleScreenReader.read(boxes) == .dialogOpening(skip: boxes[4].center))
-        var v = FishSaleTrip(config: FishSaleConfig.lists, builtIn: nil)
+        let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 800)], durationMs: 800)
+        var v = FishSaleTrip(config: FishSaleConfig.lists, builtIn: shipped)
         _ = v.next(.nothing, nowMs: 0)                                   // reset
         _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 50)   // Respawn
         _ = v.next(.nothing, nowMs: 80)                                  // wait for the spawn
+        _ = v.next(.nothing, nowMs: 90); v.cameraSet(true)               // Collection
+        _ = v.next(.nothing, nowMs: 95)                                  // route
         t.check("Talk: E", v.next(.talk, nowMs: 100) == .press(.e))
         var pressedAgain = false
         for i in 1...20 { if v.next(.dialogOpening(skip: nil), nowMs: 100 + i * 500) == .press(.e) { pressedAgain = true } }
@@ -473,41 +483,54 @@ func mutatedConfirmChecks(_ t: CheckRunner) {
     }
 }
 
-/// Owner 2026-12-02 16:08: the route missed Captain Flarg 5 times out of 7, each miss a full reset (~25 s).
-/// After the forward steps, short side steps (left, right, back) look for "Talk" before resetting.
+/// Owner 2026-12-08: after a missed route, the old search (steps around, camera tilts, walks) must go:
+/// only Collection and the route. And the route is never followed when Collection didn't open: the
+/// camera would look another way and the route would miss.
 @MainActor
 func nearFlargChecks(_ t: CheckRunner) {
-    t.run("route ended near Flarg: look around before resetting") {
+    t.run("route ended without Flarg: look, then reset; Collection required") {
         let shipped = FlargRoute(steps: [RouteStep(key: .w, down: true, atMs: 0), RouteStep(key: .w, down: false, atMs: 8000)], durationMs: 8000)
         var cfg = FishSaleConfig.lists; cfg.route = nil
         var v = FishSaleTrip(config: cfg, builtIn: shipped)
         _ = v.next(.nothing, nowMs: 0); _ = v.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = v.next(.nothing, nowMs: 800)
-        _ = v.next(.nothing, nowMs: 4000); _ = v.next(.nothing, nowMs: 5000)   // align, route
+        _ = v.next(.nothing, nowMs: 4000); v.cameraSet(true); _ = v.next(.nothing, nowMs: 5000)   // Collection, route
         var cmds: [SaleCommand] = []
         for i in 0..<40 {
             let c = v.next(.nothing, nowMs: 9_000 + i * 700)
             cmds.append(c)
             if c == .reset { break }
         }
-        t.check("steps to the left", cmds.contains(.step(.a, ms: 300)), "\(cmds)")
-        t.check("and to the right", cmds.contains(.step(.d, ms: 600)), "\(cmds)")
-        t.check("and back", cmds.contains(.step(.s, ms: 600)), "\(cmds)")
-        // Owner 2026-12-02 22:10: the camera is often aimed high over the head, so Flarg's "Talk" is out
-        // of view. After the side steps, tilt the camera up and down (Page Up / Page Down), looking each time.
-        let ups = cmds.compactMap { if case .step(.pageUp, let ms) = $0 { ms } else { nil } }.reduce(0, +)
-        let downs = cmds.compactMap { if case .step(.pageDown, let ms) = $0 { ms } else { nil } }.reduce(0, +)
-        t.check("then tilts the camera up and down", ups > 0 && downs > 0, "\(cmds)")
-        t.check("and leaves it as it was before the reset", ups == downs, "up \(ups) down \(downs)")
-        let firstTilt = cmds.firstIndex { if case .step(.pageUp, _) = $0 { true } else if case .step(.pageDown, _) = $0 { true } else { false } } ?? 0
-        let lastSide = cmds.lastIndex { if case .step(let k, _) = $0 { [.a, .d, .s].contains(k) } else { false } } ?? 99
-        t.check("tilts only after all the side steps", firstTilt > lastSide, "\(cmds)")
-        t.check("still resets after that", cmds.last == .reset, "\(cmds)")
-        t.check("Page Up and Page Down key codes", GameKey.pageUp.keyCode == 116 && GameKey.pageDown.keyCode == 121)
+        t.check("no Talk: a few looks, then a reset", cmds.last == .reset && cmds.dropLast().allSatisfy { if case .wait = $0 { true } else { false } } && cmds.count <= 8, "\(cmds)")
         var w = FishSaleTrip(config: cfg, builtIn: shipped)
         _ = w.next(.nothing, nowMs: 0); _ = w.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = w.next(.nothing, nowMs: 800)
-        _ = w.next(.nothing, nowMs: 4000); _ = w.next(.nothing, nowMs: 5000)
-        for i in 0..<5 { _ = w.next(.nothing, nowMs: 9_000 + i * 700) }
-        t.check("Talk after a side step: E", w.next(.talk, nowMs: 14_000) == .press(.e))
+        _ = w.next(.nothing, nowMs: 4000); w.cameraSet(true); _ = w.next(.nothing, nowMs: 5000)
+        _ = w.next(.nothing, nowMs: 9_000)
+        t.check("Talk while looking: E", w.next(.talk, nowMs: 9_500) == .press(.e))
+
+        var c = FishSaleTrip(config: cfg, builtIn: shipped)
+        _ = c.next(.nothing, nowMs: 0); _ = c.next(.respawnPrompt(CGPoint(x: 0.4, y: 0.4)), nowMs: 500); _ = c.next(.nothing, nowMs: 800)
+        t.check("Collection", c.next(.nothing, nowMs: 4000) == .alignCamera)
+        c.cameraSet(false)
+        t.check("Collection didn't open: never the route, reset again", c.next(.nothing, nowMs: 4500) == .reset)
+        var last: SaleCommand = .reset
+        var now = 5_000
+        for _ in 0..<60 {
+            last = c.next(.nothing, nowMs: now); now += 600
+            if last == .alignCamera { c.cameraSet(false) }
+            if case .giveUp = last { break }
+        }
+        t.check("Collection never opens: selling stops after 5 tries (fishing stops, the rest keeps going)",
+                { if case .giveUp = last { true } else { false } }(), "\(last)")
+        var d = FishSaleTrip(config: cfg, builtIn: shipped)
+        var routes = 0, aligns = 0
+        now = 0
+        for _ in 0..<200 {
+            let cmd = d.next(.nothing, nowMs: now); now += 600
+            if cmd == .alignCamera { aligns += 1; d.cameraSet(aligns % 3 != 0) }   // fails every third time
+            if cmd == .followRoute { routes += 1 }
+            if case .giveUp = cmd { routes = -1; break }
+        }
+        t.check("Collection failing now and then: keeps going", routes > 5, "\(routes)")
     }
 }
 

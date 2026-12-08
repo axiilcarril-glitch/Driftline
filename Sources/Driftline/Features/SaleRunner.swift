@@ -46,8 +46,8 @@ final class SaleRunner {
             defer { if case .wait = cmd {} else { previousCmd = cmd } }
             switch cmd {
             case .reset:
-                // The route and the side steps missed Flarg: keep a picture of where it ended (2 at most).
-                if case .step? = previousCmd, savedMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
+                // The route missed Flarg: keep a picture of where it ended (2 at most).
+                if case .followRoute? = previousCmd, savedMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
                     savedMisses += 1
                     let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
                     try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("flarg-missed-\(stamp).png"))
@@ -61,15 +61,9 @@ final class SaleRunner {
                 // panel (selected fish, Sell button) and nothing can be checked (owner 18:54).
                 try? InputPoster.shared.hover(atNormalized: Self.restPoint)
                 try await Task.sleep(for: .milliseconds(700))
-            case .step(let key, let ms):
-                try await InputPoster.shared.press(key, holdMs: ms)
-                try await Task.sleep(for: .milliseconds(300))
-            case .walk(let ms, let turn, let turnMs):
-                if let turn { try await InputPoster.shared.press(turn, holdMs: turnMs) }
-                try await InputPoster.shared.press(.w, holdMs: ms)
             case .alignCamera:
                 model.phase = "Setting the camera (Collection)"
-                _ = try await merchants.resetCameraWithCollection()
+                trip.cameraSet(try await merchants.resetCameraWithCollection())
             case .followRoute:
                 if let route = model.config.fishSale.effectiveRoute() {
                     model.phase = "Following the route to Captain Flarg"

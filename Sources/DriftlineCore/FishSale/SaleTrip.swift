@@ -147,10 +147,6 @@ public enum SaleScreenReader {
 public enum SaleCommand: Equatable, Sendable {
     case reset
     case click(CGPoint)
-    /// Hold W for `ms`, after turning the camera (`turn`) on the first leg of a try.
-    case walk(ms: Int, turn: GameKey?, turnMs: Int)
-    /// Hold one movement key (A, D, S) for `ms`: a short side step to look for Captain Flarg.
-    case step(GameKey, ms: Int)
     /// Set the camera with Collection (the route was recorded from there, owner 2026-12-03).
     case alignCamera
     /// Replay the owner's recorded route to Captain Flarg.
@@ -170,21 +166,20 @@ public struct FishSaleTrip: Sendable {
         case start
         case resetting(since: Int)
         case spawning
-        case walking(legs: Int)
         case afterRoute(checks: Int)
         case talking(presses: Int, since: Int)
         case shopping
         case closing
     }
 
-    public static let legMs = 1000
-    public static let legsPerTry = 14
-    // Owner 2026-12-02 22:00: no try limit. A spawn a few studs off makes the route miss now and
-    // then; with a full inventory there's nothing else to do, so keep looking until Flarg is found.
+    // Owner 2026-12-02 22:00: no try limit while the route can be followed. Owner 2026-12-08: only
+    // Collection and the route, no search walk; Collection failing 5 times in a row stops the selling.
+    public static let collectionMissesAllowed = 5
+    /// Looks for "Talk" after the route, 0.5 s apart.
+    public static let looksAfterRoute = 6
 
     private let config: FishSaleConfig
     private var phase = Phase.start
-    private var tryNumber = 0
     private var pending: String?
     private var shopMisses = 0
     private var scrolls = 0
@@ -197,6 +192,7 @@ public struct FishSaleTrip: Sendable {
     private var skipped = Set<String>()
     private var cancels: [String: Int] = [:]
     private var actions = 0
+    private var collectionMisses = 0
     private var openingSince: Int?
     private var lastSkip: Int?
     public private(set) var sold: [String: Int] = [:]
@@ -222,11 +218,14 @@ public struct FishSaleTrip: Sendable {
 
     private static func key(_ name: String) -> String { FishSaleConfig.parse(name).map { "\($0.mutation?.rawValue ?? "")|\($0.fish.name)" } ?? name }
 
-    /// Side steps after the route, each followed by a look: left, right, back to the middle, back, then the same.
-    /// Then the camera tilted up, more up, down past the start, and back (Page Up / Page Down): the
-    /// player often aims it high over the head, which keeps Flarg's "Talk" out of view (owner 2026-12-02 22:10).
-    static let lookAround: [(key: GameKey, ms: Int)] = [(.a, 300), (.d, 600), (.a, 300), (.s, 600), (.a, 300), (.d, 600),
-                                                       (.pageUp, 250), (.pageUp, 250), (.pageDown, 750), (.pageUp, 250)]
+    /// What opening Collection did (the app tells after `.alignCamera`). Not opened: the camera looks
+    /// another way and the route would miss, so reset and try again instead of following it.
+    public mutating func cameraSet(_ ok: Bool) {
+        guard case .afterRoute(checks: -1) = phase else { return }
+        if ok { collectionMisses = 0; return }
+        collectionMisses += 1
+        phase = .start
+    }
 
     public mutating func next(_ obs: SaleObservation, nowMs: Int) -> SaleCommand {
         actions += 1
@@ -259,7 +258,9 @@ public struct FishSaleTrip: Sendable {
 
         switch phase {
         case .start:
-            tryNumber += 1
+            if collectionMisses >= Self.collectionMissesAllowed {
+                return .giveUp("Collection didn't open \(collectionMisses) times in a row, so the camera couldn't be set for the route to Captain Flarg")
+            }
             actions = 0   // the step limit guards one try (a stuck shop), not the search for Flarg
             phase = .resetting(since: nowMs)
             return .reset
@@ -270,36 +271,17 @@ public struct FishSaleTrip: Sendable {
             return .wait(300)
 
         case .spawning:
-            // The route on most tries; every third one a search walk, in case the route keeps missing.
-            if route != nil, tryNumber % 3 != 0 { phase = .afterRoute(checks: -2) } else { phase = .walking(legs: 0) }
+            guard route != nil else { return .giveUp("No route to Captain Flarg: record one in Fish Sale") }
+            phase = .afterRoute(checks: -2)
             return .wait(3_000)
 
         case .afterRoute(let checks):
             if checks == -2 { phase = .afterRoute(checks: -1); return .alignCamera }
             if checks == -1 { phase = .afterRoute(checks: 0); return .followRoute }
             if case .talk = obs { phase = .talking(presses: 1, since: nowMs); return .press(.e) }
-            // Route over and no Talk yet: look once, then a few short steps forward (a slower walker
-            // than the one who recorded the route stops a little short).
-            if checks == 0 { phase = .afterRoute(checks: 1); return .wait(500) }
-            if checks <= 2 { phase = .afterRoute(checks: checks + 1); return .walk(ms: 500, turn: nil, turnMs: 0) }
-            // Still no Talk: a few short side steps around the route's end (owner 16:08: 5 misses out of 7,
-            // each a full reset).
-            if checks - 3 < Self.lookAround.count {
-                let m = Self.lookAround[checks - 3]
-                phase = .afterRoute(checks: checks + 1)
-                return .step(m.key, ms: m.ms)
-            }
-            phase = .start
-            return .wait(300)
-
-        case .walking(let legs):
-            if case .talk = obs { phase = .talking(presses: 1, since: nowMs); return .press(.e) }
-            if legs < Self.legsPerTry {
-                phase = .walking(legs: legs + 1)
-                // Try 1 straight ahead (owner's recording), then slightly left, then slightly right.
-                let turn: GameKey? = legs == 0 ? [nil, GameKey.left, GameKey.right][(tryNumber - 1) % 3] : nil
-                return .walk(ms: Self.legMs, turn: turn, turnMs: 120)
-            }
+            // Route over and no Talk yet: look a few times (a slower walker arrives a moment later),
+            // then reset and try again. Never the old search (owner 2026-12-08).
+            if checks < Self.looksAfterRoute { phase = .afterRoute(checks: checks + 1); return .wait(500) }
             phase = .start
             return .wait(300)
 

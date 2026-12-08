@@ -408,16 +408,12 @@ final class MerchantRunner {
 
     // MARK: Back to fishing
 
-    /// Owner's recipe: reset, straight 2 s, turn, straight + jump in 1 s legs, check for the Fish panel.
+    /// Back to the spot: reset, Collection, the recorded route; again until the Fish panel shows. Owner
+    /// 2026-12-08: no search walk or steps around, only Collection and the route.
     func returnToFishing(model: AppModel, isAtSpot: () async throws -> Bool) async throws -> Bool {
         var budget = ResetBudget(ResetBudgetConfig(maxResets: model.config.merchants.returnResets, windowSeconds: 3600))
         // The panel must still be there a moment later: the character can slide past the spot after
         // the key is released (owner 2026-12-02 11:27: found, then lost 2 s later and the run ended).
-        func found(_ a: SearchAttempt) {
-            RunLog.log("return: Fishing panel found (turn \(a.turnKey) \(a.turnMs) ms, tried first next time)")
-            model.config.merchants.returnHint = a
-            model.config.merchants.returnHints = SearchWalk.remember(a, in: model.config.merchants.returnHints)
-        }
         func settled() async throws -> Bool {
             guard try await isAtSpot() else { return false }
             try await Task.sleep(for: .milliseconds(1200))
@@ -426,69 +422,37 @@ final class MerchantRunner {
             return false
         }
         // The recorded route (owner 2026-12-02 22:55): camera set with Collection (owner 2026-12-03), replay, done when
-        // the Fishing panel shows; a few short steps around its end if not, then reset and replay again.
-        if let route = model.config.merchants.effectiveSpotRoute() {
-            var boardMisses = 0
-            for n in 0..<max(1, model.config.merchants.returnResets) {
-                guard model.running, budget.request() else { break }
-                model.phase = "Walking to the fishing spot (try \(n + 1))"
-                RunLog.log("return: route try \(n + 1)")
-                try await UserActivity.yield(to: model)
-                // A window left open ("Fishing Failed", owner 2026-12-03) hides the Fish button: close it first.
-                try await clearLeftovers()
-                if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
-                try await respawn()
-                try await Task.sleep(for: .milliseconds(3500))
-                guard try await resetCameraWithCollection() else {
-                    RunLog.log("return: camera not set (Collection), resetting again")
-                    // A picture of what the camera saw, to know why (owner 2026-12-03: 5 misses in a row).
-                    if boardMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
-                        boardMisses += 1
-                        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
-                        try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("camera-missed-\(stamp).png"))
-                        RunLog.log("return: saved camera-missed-\(stamp).png")
-                    }
-                    continue
-                }
-                _ = try await RouteRecording.play(route, reader: self, region: FishingRunner.textRegion) { RouteRecording.atFishingSpot($0) }
-                if try await settled() { RunLog.log("return: Fishing panel found after the route"); return true }
-                try await clearLeftovers()
-                if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
-                for step in SpotSearch.sideSteps {
-                    try await UserActivity.yield(to: model)
-                    try await InputPoster.shared.press(step.key, holdMs: step.ms)
-                    try await Task.sleep(for: .milliseconds(300))
-                    if try await settled() { RunLog.log("return: Fishing panel found after a short \(step.key) step"); return true }
-                }
-            }
+        // the Fishing panel shows; reset and replay again if not.
+        guard let route = model.config.merchants.effectiveSpotRoute() else {
+            RunLog.log("return: no route to the fishing spot (record one)")
             return false
         }
-        // No route yet: the old search walk.
-        // The way that worked last time first; the camera set with Collection first, so the same
-        // turn means the same direction every time (owner 2026-12-02: up to 10 tries of 37 s).
-        let hints = model.config.merchants.returnHints
-        for (n, a) in SearchWalk.attempts(count: model.config.merchants.returnResets, firsts: hints).enumerated() {
+        var boardMisses = 0
+        for n in 0..<max(1, model.config.merchants.returnResets) {
             guard model.running, budget.request() else { break }
-            model.phase = "Walking back to fishing (try \(n + 1))"
-            RunLog.log("return: attempt \(n + 1) turn \(a.turnKey) \(a.turnMs) ms")
+            model.phase = "Walking to the fishing spot (try \(n + 1))"
+            RunLog.log("return: route try \(n + 1)")
             try await UserActivity.yield(to: model)
+            // A window left open ("Fishing Failed", owner 2026-12-03) hides the Fish button: close it first.
             try await clearLeftovers()
-            if try await settled() { found(a); return true }
+            if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
-            if !(try await resetCameraWithCollection()) { RunLog.log("return: camera not set (Collection), walking from the spawn view") }
-            try await InputPoster.shared.press(.w, holdMs: SearchWalk.straightMs)
-            if try await settled() { found(a); return true }
-            try await InputPoster.shared.press(a.turnKey, holdMs: a.turnMs)
-            let t0 = Date()
-            while Date().timeIntervalSince(t0) * 1000 < Double(SearchWalk.attemptMs) {
-                try await UserActivity.yield(to: model)
-                try InputPoster.shared.down(.w)
-                try await InputPoster.shared.press(.space, holdMs: 80)
-                try await Task.sleep(for: .milliseconds(SearchWalk.legMs - 80))
-                InputPoster.shared.up(.w)
-                if try await settled() { found(a); return true }
+            guard try await resetCameraWithCollection() else {
+                RunLog.log("return: camera not set (Collection), resetting again")
+                // A picture of what the camera saw, to know why (owner 2026-12-03: 5 misses in a row).
+                if boardMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
+                    boardMisses += 1
+                    let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+                    try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("camera-missed-\(stamp).png"))
+                    RunLog.log("return: saved camera-missed-\(stamp).png")
+                }
+                continue
             }
+            _ = try await RouteRecording.play(route, reader: self, region: FishingRunner.textRegion) { RouteRecording.atFishingSpot($0) }
+            if try await settled() { RunLog.log("return: Fishing panel found after the route"); return true }
+            try await clearLeftovers()
+            if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
         }
         return false
     }
