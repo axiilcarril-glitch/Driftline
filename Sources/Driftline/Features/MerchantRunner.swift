@@ -26,6 +26,15 @@ final class MerchantRunner {
     func resetCameraWithCollection() async throws -> Bool {
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         try await setChat(open: false)    // open, it covers [Exit] (owner 2026-12-03)
+        // The Daily Rewards panel takes the click on the book (owner's picture, 2026-12-11 01:07).
+        var claims = 0
+        for _ in 0..<4 {
+            guard let d = DailyRewards.read(try await readText(in: whole)), let p = d.click(afterClaims: claims) else { break }
+            if p == d.claim { claims += 1 }
+            RunLog.log("camera: Daily Rewards panel open, click \(p == d.claim ? "Claim" : "X")")
+            try await InputPoster.shared.click(atNormalized: p)
+            try await Task.sleep(for: .milliseconds(900))
+        }
         try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
         try await Task.sleep(for: .milliseconds(600))
         try InputPoster.shared.hover(atNormalized: Self.collectionIcon)
@@ -50,6 +59,31 @@ final class MerchantRunner {
         let closed = !CollectionScreen.read(try await readText(in: whole)).isOpen
         RunLog.log("camera: Collection opened, \(closed ? "closed with [Exit]" : "still open after [Exit]")")
         return closed
+    }
+
+    /// Collection failures in a row, for the rejoin below.
+    private var collectionWatch = CollectionWatch()
+
+    /// Sets the camera with Collection. Owner 2026-12-08: when the game stops opening Collection, rejoin
+    /// the private server at the 3rd miss in a row (at most every 30 minutes), then try once more.
+    func setCamera(model: AppModel) async throws -> Bool {
+        if try await resetCameraWithCollection() { collectionWatch.opened(); return true }
+        guard collectionWatch.missed(at: Date().timeIntervalSince1970) else { return false }
+        guard RejoinLink.appURL(model.config.extras.rejoinLink) != nil else {
+            RunLog.log("camera: Collection didn't open \(CollectionWatch.missesBeforeRejoin) times in a row; no rejoin, the private server link isn't set")
+            return false
+        }
+        RunLog.log("camera: Collection didn't open \(CollectionWatch.missesBeforeRejoin) times in a row: rejoining")   // never the link
+        let phase = model.phase
+        model.phase = "Rejoining the private server (Collection wouldn't open)"
+        guard try await ExtrasRunner(merchants: self).rejoin(model: model) else {
+            model.stop(reason: "Couldn't rejoin the private server"); return false
+        }
+        model.biomeAlerts.notify(.merchant(name: "Rejoined the private server (Collection wouldn't open)"), model: model)
+        model.phase = phase
+        try await Task.sleep(for: .seconds(3))
+        if try await resetCameraWithCollection() { collectionWatch.opened(); return true }
+        return false
     }
 
     static func clickInventoryIcon() async throws {
@@ -445,7 +479,8 @@ final class MerchantRunner {
             if try await settled() { RunLog.log("return: Fishing panel found after closing a window"); return true }
             try await respawn()
             try await Task.sleep(for: .milliseconds(3500))
-            guard try await resetCameraWithCollection() else {
+            guard try await setCamera(model: model) else {
+                guard model.running else { return false }
                 RunLog.log("return: camera not set (Collection), resetting again")
                 // A picture of what the camera saw, to know why (owner 2026-12-03: 5 misses in a row).
                 if boardMisses < 2, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {

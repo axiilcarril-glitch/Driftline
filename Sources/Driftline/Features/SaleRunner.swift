@@ -63,7 +63,7 @@ final class SaleRunner {
                 try await Task.sleep(for: .milliseconds(700))
             case .alignCamera:
                 model.phase = "Setting the camera (Collection)"
-                trip.cameraSet(try await merchants.resetCameraWithCollection())
+                trip.cameraSet(try await merchants.setCamera(model: model))
             case .followRoute:
                 if let route = model.config.fishSale.effectiveRoute() {
                     model.phase = "Following the route to Captain Flarg"
