@@ -11,6 +11,8 @@ public enum VisitObservation: Equatable, Sendable {
     case exchanger(ExchangeScreen)
     case shop(ShopScreen, coins: Int?)
     case noMerchant
+    /// The Daily Rewards panel is in front: click its Claim or its X (owner 2026-12-11).
+    case dailyRewards(DailyRewards)
 }
 
 public enum VisitCommand: Equatable, Sendable {
@@ -53,6 +55,8 @@ public struct MerchantVisit: Sendable {
     /// Looks since the last click on the pending slot: the shop takes a moment to show it selected.
     private var pendingLooks = 0
     private var log: [String: Int] = [:]
+    /// Claim clicks on the Daily Rewards panel this visit.
+    private var dailyClaims = 0
     /// The counters read before the shop opened: the game hides them while a shop is open (owner 2026-12-06).
     private var hudCoins: Int?
     private var hudDarkPoints: Int?
@@ -103,6 +107,11 @@ public struct MerchantVisit: Sendable {
     public mutating func next(_ obs: VisitObservation, nowMs: Int) -> VisitCommand {
         // The game says no merchant is around: stop here and go back to fishing (owner, design §11.5).
         if case .noMerchant = obs { return .noMerchant }
+        // The panel hides everything and swallows E: its button first (owner 2026-12-11 07:54).
+        if case .dailyRewards(let d) = obs, let p = d.click(afterClaims: dailyClaims) {
+            if p == d.claim { dailyClaims += 1 }
+            return .click(p)
+        }
         if case .shop(let shop, let coins) = obs { return shopping(shop, coins: coins) }
         if case .dialog(let open) = obs { phase = .talking(waits: 0); return .click(open) }
         if case .jesterDialog(let open, let exch) = obs {

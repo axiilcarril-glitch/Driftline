@@ -270,6 +270,7 @@ final class MerchantRunner {
     /// inventory (its X). Owner 2026-12-02 10:14: both stayed open and the Fish button did nothing.
     func clearLeftovers() async throws {
         var sweep = LeftoverSweep()
+        var dailyClaims = 0
         while true {
             let boxes = try await readText(in: CGRect(x: 0, y: 0, width: 1, height: 1))
             let found = LeftoverWindow.find(boxes)
@@ -294,6 +295,11 @@ final class MerchantRunner {
                 case .collection(let e)?:
                     RunLog.log(String(format: "leftover: Collection open, click [Exit] at (%.3f, %.3f)", e.x, e.y))
                     try await InputPoster.shared.click(atNormalized: e)
+                case .dailyRewards(let d)?:
+                    guard let p = d.click(afterClaims: dailyClaims) else { break }
+                    if p == d.claim { dailyClaims += 1 }
+                    RunLog.log(String(format: "leftover: Daily Rewards panel, click %@ at (%.3f, %.3f)", p == d.claim ? "Claim" : "X", p.x, p.y))
+                    try await InputPoster.shared.click(atNormalized: p)
                 case nil: break
                 }
             }
@@ -334,6 +340,7 @@ final class MerchantRunner {
         }
         func box(_ f: (String) -> Bool) -> TextBox? { boxes.first { f($0.text.lowercased()) } }
         if MerchantChat.isNoMerchantWarning(boxes) { return .noMerchant }
+        if let d = DailyRewards.read(boxes) { RunLog.log("visit: Daily Rewards panel open"); return .dailyRewards(d) }
         if let ex = ExchangeReader.read(boxes) { return .exchanger(ex) }
         if let shop = ShopReader.read(boxes) {
             return .shop(shop, coins: shop.merchant == .jester ? HUD.darkPoints(texts: boxes) : HUD.coins(texts: boxes))

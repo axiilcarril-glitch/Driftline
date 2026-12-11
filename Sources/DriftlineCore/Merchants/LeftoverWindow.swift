@@ -14,9 +14,12 @@ public enum LeftoverWindow: Equatable {
     case fishResult(close: CGPoint)
     /// Collection's "Aura Collections [Exit]" screen left open: click [Exit].
     case collection(exit: CGPoint)
+    /// The Daily Rewards panel: Claim, then its X (owner 2026-12-11).
+    case dailyRewards(DailyRewards)
 
     public static func find(_ boxes: [TextBox]) -> LeftoverWindow? {
         func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
+        if let d = DailyRewards.read(boxes) { return .dailyRewards(d) }
         // Leave only counts next to the dialog's other buttons or its "Click to skip." line.
         // Folded, so "Open" is "apen" (it used to say "open", which never matched).
         let dialog = boxes.contains { ["apen", "whaareyau", "clicktaskip"].contains(fold($0.text)) }
