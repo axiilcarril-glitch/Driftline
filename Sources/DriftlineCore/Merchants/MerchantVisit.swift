@@ -49,6 +49,8 @@ public struct MerchantVisit: Sendable {
     private let maxTries: Int
     private var phase = Phase.start
     private var tries = 0
+    /// True once the Merchant Teleporter was used. Before that, a "Talk" belongs to someone else.
+    public var teleported: Bool { tries > 0 }
     private var processed = Set<Int>()
     private var pendingSlot: Int?
     private var pendingClicks = 0
@@ -104,10 +106,13 @@ public struct MerchantVisit: Sendable {
         if let darkPoints { hudDarkPoints = darkPoints }
     }
 
-    public mutating func next(_ obs: VisitObservation, nowMs: Int) -> VisitCommand {
+    public mutating func next(_ seen: VisitObservation, nowMs: Int) -> VisitCommand {
+        // Before the teleport, "Talk" is someone else's: Captain Flarg's when fishing stopped beside him
+        // (owner's logs 2026-12-11 and 13: E for 2 minutes, never teleported).
+        let obs = seen == .talkPrompt && !teleported ? VisitObservation.nothing : seen
         // The game says no merchant is around: stop here and go back to fishing (owner, design §11.5).
         if case .noMerchant = obs { return .noMerchant }
-        // The panel hides everything and swallows E: its button first (owner 2026-12-11 07:54).
+        // The panel is in front of everything: its button first (owner 2026-12-11).
         if case .dailyRewards(let d) = obs, let p = d.click(afterClaims: dailyClaims) {
             if p == d.claim { dailyClaims += 1 }
             return .click(p)

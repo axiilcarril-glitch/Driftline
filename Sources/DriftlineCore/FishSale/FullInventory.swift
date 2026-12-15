@@ -7,7 +7,7 @@ public enum FullInventory: Equatable, Sendable {
 
     public static func next(autoSell: Bool, sale: (summary: String, sold: Int)?) -> FullInventory {
         guard autoSell else { return .keepGoingWithoutFishing("Inventory full and auto-sell is off") }
-        guard let sale else { return .keepGoingWithoutFishing("Inventory full and Captain Flarg couldn't be found") }
+        guard let sale else { return .keepGoingWithoutFishing("Inventory full and the fish couldn't be sold to Captain Flarg") }
         guard sale.sold > 0 else { return .keepGoingWithoutFishing("Inventory full and nothing could be sold") }
         return .fishAgain
     }

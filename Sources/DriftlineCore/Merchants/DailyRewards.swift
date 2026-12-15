@@ -1,8 +1,8 @@
 import CoreGraphics
 
 /// The game's "Daily Rewards" panel (Login Reward, a row of days, a green Claim button, an X at the
-/// top right). Owner 2026-12-11: while it is open, E does nothing and the merchant's "Talk" still
-/// shows faintly behind it, so a visit pressed E until it timed out. Claim first, then close it.
+/// top right). Owner 2026-12-11: while it is open, the game behind it can't be used. Claim first, then
+/// close it. (The "Talk" showing behind it that day was Captain Flarg's: see MerchantVisit.teleported.)
 public struct DailyRewards: Equatable, Sendable {
     public let claim: CGPoint?
     public let close: CGPoint?

@@ -64,10 +64,17 @@ public enum SaleScreenReader {
             let quoted = q.text.firstIndex { "\"“”".contains($0) }.map { clean(String(q.text[$0...])) } ?? ""
             let name = !quoted.isEmpty ? quoted : nameBox.map { clean($0.text) } ?? ""
             let below = boxes.filter { $0.rect.minY > q.rect.maxY }
-            if let sell = below.filter({ word($0) == "sell" }).min(by: { $0.rect.minY < $1.rect.minY }) {
-                let cancel = below.first { ["cancel", "cancal", "cancei"].contains(word($0)) }
-                return .confirm(name: name, sell: sell.center, cancel: cancel?.center)
+            let cancel = below.first { ["cancel", "cancal", "cancei"].contains(word($0)) }
+            // The shop's own Sell shows behind the window, lower down: when the window's Sell wasn't read,
+            // it was clicked instead, 361 times (owner's log 2026-12-13 22:28). Only a Sell on Cancel's
+            // row counts, or one close under the question; else its place mirrored from Cancel.
+            let sells = below.filter { word($0) == "sell" && $0.rect.midY - q.rect.midY < 0.2 }
+            if let c = cancel {
+                let sell = sells.first { abs($0.rect.midY - c.rect.midY) < 0.03 && $0.rect.midX < c.rect.midX }
+                return .confirm(name: name, sell: sell?.center ?? CGPoint(x: 2 * q.rect.midX - c.rect.midX, y: c.rect.midY), cancel: c.center)
             }
+            if let sell = sells.min(by: { $0.rect.minY < $1.rect.minY }) { return .confirm(name: name, sell: sell.center, cancel: nil) }
+            return .shopOpen   // the window is up but no button was read: look again
         }
 
         if let sellAll = boxes.first(where: { isSellAll($0.text) }) { return .shop(shop(boxes, sellAll: sellAll)) }

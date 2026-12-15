@@ -245,7 +245,7 @@ final class MerchantRunner {
         while model.running, Date().timeIntervalSince(t0) < 120 {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
-            let obs = try await observeVisit()
+            let obs = try await observeVisit(teleported: v.teleported)
             // The coin counters show before the shop opens, not in it (owner 2026-12-06): remember them.
             if let hud = lastHUD {
                 v.sawHUD(coins: hud.coins, darkPoints: hud.darkPoints)
@@ -264,7 +264,7 @@ final class MerchantRunner {
             // What the shop shows, once per change: to know why something wasn't bought (owner 2026-12-04).
             if case .shop(let shop, let coins) = obs {
                 let line = "slots \(shop.slots.map(\.text)) selected \"\(shop.selected)\" price \(shop.unitPrice.map(String.init) ?? "?") stock \(shop.stockLeft.map(String.init) ?? "?") coins \(coins.map(String.init) ?? "?")"
-                if line != lastShopLine { lastShopLine = line; RunLog.log("visit: shop shows \(line)") }
+                if line != lastShopLine { lastShopLine = line; RunLog.log("visit: shop shows \(line)\(shop.selected.isEmpty ? "  text: \(lastTexts.prefix(30).joined(separator: " | "))" : "")") }
             }
             let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
             if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
@@ -362,10 +362,13 @@ final class MerchantRunner {
     struct HUDReading: Equatable { var coins: Int?; var darkPoints: Int? }
     /// The counters on the last visit frame, when any showed.
     private var lastHUD: HUDReading?
+    /// The last frame's text, logged when the shop's selected item can't be read.
+    private var lastTexts: [String] = []
 
-    private func observeVisit() async throws -> VisitObservation {
+    private func observeVisit(teleported: Bool) async throws -> VisitObservation {
         let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
         let boxes = try await Task.detached(priority: .userInitiated) { try TextReader.read(image) }.value
+        lastTexts = boxes.map(\.text).filter { $0.count > 2 }
         let hud = HUDReading(coins: HUD.coins(texts: boxes), darkPoints: HUD.darkPoints(texts: boxes))
         lastHUD = hud.coins == nil && hud.darkPoints == nil ? nil : hud
         let aspect = Double(image.width) / Double(image.height)
@@ -383,7 +386,8 @@ final class MerchantRunner {
             if let exch = DialogReader.exchangeButton(boxes) { return .jesterDialog(open: open, exchange: exch) }
             return .dialog(open: open)
         }
-        if box({ $0 == "talk" }) != nil { return .talkPrompt }
+        // Before the teleport it's someone else's, and it would hide the open inventory.
+        if teleported, box({ $0 == "talk" }) != nil { return .talkPrompt }
         if box({ $0.contains("inventory") }) != nil {
             let items = box { $0 == "items" }?.center
             let active = box { ["potion", "tool", "material"].contains($0) } != nil || box { $0.contains("teleporter") } != nil

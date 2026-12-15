@@ -69,12 +69,13 @@ public enum ShopReader {
         let purchaseBox = texts.first { fold($0.text).contains("purchase far") || fold($0.text).contains("purchase for") }
         // "Name | Rarity": the line ending in a rarity word (OCR may read the "|" as I, l or drop it).
         let rarities = ["uncommon", "common", "rare", "epic", "legendary", "mythic", "exotic", "divine", "unique"]
-        let selected: String = texts
+        var selected: String = texts
             .filter { $0.rect.midY > title.rect.midY }
             .sorted { $0.rect.minY < $1.rect.minY }
             .compactMap { box -> String? in
-                let lower = box.text.lowercased()
-                guard let rarity = rarities.first(where: { lower.hasSuffix($0) }) else { return nil }
+                // Folded like the rest: the game font's "a" reads as "o" ("Rore", "Legendory").
+                let lower = fold(box.text)
+                guard let rarity = rarities.first(where: { lower.hasSuffix(fold($0)) }) else { return nil }
                 var name = String(box.text.dropLast(rarity.count)).trimmingCharacters(in: .whitespaces)
                 // Remove exactly one separator ("|", or "I"/"l" when OCR misreads it), keeping "Spoid I".
                 if name.hasSuffix("|") { name.removeLast() }
@@ -95,6 +96,17 @@ public enum ShopReader {
             let below = texts.filter { $0.rect.midY > p.rect.maxY && $0.rect.midY < p.rect.maxY + p.rect.height * 3 && !$0.text.isEmpty }
             if let rowY = below.map(\.rect.midY).min() {
                 slots = below.filter { abs($0.rect.midY - rowY) < p.rect.height * 0.6 }.sorted { $0.rect.minX < $1.rect.minX }
+            }
+        }
+        // Lucky Penny's name was never read (owner's logs 2026-12-13): a rarity we don't know. Then the
+        // line that is exactly one of the shop's items, a separator and one word.
+        if selected.isEmpty, let p = purchaseBox {
+            let lines = texts.filter { $0.rect.midY > title.rect.midY && $0.rect.midY < p.rect.midY }.sorted { $0.rect.minY < $1.rect.minY }
+            for line in lines {
+                let parts = line.text.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+                guard parts.count == 2, parts[1].count >= 4, parts[1].allSatisfy(\.isLetter),
+                      slots.contains(where: { fold($0.text) == fold(parts[0]) }) else { continue }
+                selected = parts[0]; break
             }
         }
         // Quantity field: left of "Set to Max" on the same row.
