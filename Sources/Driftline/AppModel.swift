@@ -34,6 +34,8 @@ final class AppModel {
     var jakeRouteStatus: String?
     var cauldronRouteStatus: String?
     var routeRecording = false
+    /// The same task slot, replaying a route to try it (Test route button).
+    var routeTesting = false
     /// Potions tab: "Pop now" test running, and its last result.
     var potionTest = false
     var potionStatus: String?

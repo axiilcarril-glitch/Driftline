@@ -56,7 +56,51 @@ final class RouteRecording {
         model.routeRecording = false
         endMonitor()
         InputPoster.shared.disarm()
-        say("Recording cancelled: nothing saved.", model)
+        InputPoster.shared.releaseAll()
+        say(model.routeTesting ? "Test stopped." : "Recording cancelled: nothing saved.", model)
+        model.routeTesting = false
+    }
+
+    /// Test route button (owner 2026-12-16): replay the way once, right now, and say whether it arrives.
+    /// Nothing is pressed there.
+    func test(_ station: CraftStation, model: AppModel) {
+        guard task == nil else { return }
+        target = station == .jake ? .jake : .cauldron
+        guard !model.running, !model.potionTest else { say("Stop the macro first, then test the route.", model); return }
+        guard model.robloxRunning else { say("Open Roblox first.", model); return }
+        guard let route = model.config.crafting.effectiveRoute(to: station) else { return }
+        model.routeRecording = true
+        model.routeTesting = true
+        let id = UUID()
+        current = id
+        task = Task {
+            RunLog.begin()
+            RunLog.log("route test started (\(station.name))")
+            say("Testing the route: don't touch the keyboard or mouse.", model)
+            var result = "Test stopped."
+            do {
+                RobloxWindow.activate()
+                try await Task.sleep(for: .milliseconds(800))
+                UserInputMonitor.shared.start()
+                InputPoster.shared.arm()
+                result = switch try await CraftRunner(merchants: MerchantRunner()).walk(to: station, route) {
+                case .arrived: "It works: the route reached \(station.name)."
+                case .noCamera: "Collection didn't open, so the route wasn't played. Try again."
+                case .interrupted: "Stopped: you clicked or typed during the test. Try again without touching anything."
+                case .missed: "The route was played, but \(station.name) wasn't there at the end. Test again, or record it again."
+                }
+            } catch is CancellationError {} catch { result = "The test failed: \(error)" }
+            RunLog.log("route test ended: \(result)")
+            RunLog.end()
+            // A test stopped with the button already said so, and a newer task may be running.
+            guard current == id else { return }
+            InputPoster.shared.disarm()
+            InputPoster.shared.releaseAll()
+            say(result, model)
+            task = nil
+            model.routeRecording = false
+            model.routeTesting = false
+        }
     }
 
     private func run(model: AppModel) async {
@@ -93,7 +137,7 @@ final class RouteRecording {
                 }
             }
             let place = target.place
-            say("Recording — walk to \(target == .fishingSpot ? "the fishing spot" : target == .cauldron ? "the potion cauldron" : place) with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when \(target.ends).", model)
+            say("Recording — walk to \(target == .fishingSpot ? "the fishing spot" : target == .cauldron ? "the potion cauldron" : place) with W A S D (Z Q S D on a French keyboard) or ↑ ↓, Space, and ← → to turn (mouse turns aren't recorded). It stops by itself when \(target.ends).", model)
             let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
             while Date().timeIntervalSince(started) < 180 {
                 try Task.checkCancellation()

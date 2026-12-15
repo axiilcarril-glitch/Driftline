@@ -18,13 +18,18 @@ struct CraftingView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Check my crafts", isOn: $model.config.crafting.enabled)
+                Toggle("Crafting", isOn: $model.config.crafting.enabled).font(.headline)
+                Text(cfg.enabled
+                     ? "While the macro runs, Driftline goes to check your crafts, then comes back."
+                     : "Off: Driftline never goes to Jake or the cauldron.")
+                    .font(.callout).foregroundStyle(.secondary)
                 Picker("Check every", selection: $model.config.crafting.everyMinutes) {
                     Text("30 minutes").tag(30)
                     Text("hour").tag(60)
                     Text("2 hours").tag(120)
                     Text("4 hours").tag(240)
                 }
+                .disabled(!cfg.enabled)
                 if cfg.enabled {
                     if cfg.targets.isEmpty { warning("Choose a craft below.") }
                     ForEach(CraftStation.allCases.filter { !cfg.targets(at: $0).isEmpty && cfg.effectiveRoute(to: $0) == nil }, id: \.self) {
@@ -51,6 +56,7 @@ struct CraftingView: View {
                     Button("Add") { add(form.typed) }.disabled(form.typed.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .disabled(!cfg.enabled)
 
             Section("What Driftline may press") {
                 Toggle("Turn Auto on if it's off", isOn: $model.config.crafting.turnAutoOn)
@@ -58,6 +64,7 @@ struct CraftingView: View {
                 Toggle("Press Craft when everything is there", isOn: $model.config.crafting.craftWhenReady)
                 Text("This uses up the ingredients.").font(.callout).foregroundStyle(.secondary)
             }
+            .disabled(!cfg.enabled)
 
             routeSection("Route to Jake", .jake, own: $model.config.crafting.route, status: model.jakeRouteStatus,
                          builtIn: JakeRoute.builtIn != nil, stops: "Jake's “Talk”")
@@ -78,11 +85,16 @@ struct CraftingView: View {
             }
             HStack {
                 if model.routeRecording {
-                    Button("Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
+                    Button(model.routeTesting ? "Stop the test" : "Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
                 } else {
                     Button(own.wrappedValue == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model, target: target) }
                         .disabled(model.running)
-                        .help("Walk with W A S D, Space and ← →. Stops by itself when \(stops) shows.")
+                        .help("Walk with W A S D (Z Q S D on a French keyboard) or ↑ ↓, Space, and ← → to turn. Stops by itself when \(stops) shows.")
+                    if own.wrappedValue != nil || builtIn {
+                        Button("Test route") { RouteRecording.shared.test(target == .jake ? .jake : .cauldron, model: model) }
+                            .disabled(model.running || model.potionTest || !model.robloxRunning)
+                            .help("Walks there once, now, and says whether it arrives. Doesn't touch your crafts.")
+                    }
                     if own.wrappedValue != nil { Button("Delete route", role: .destructive) { own.wrappedValue = nil } }
                 }
             }

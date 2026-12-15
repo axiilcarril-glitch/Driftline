@@ -118,25 +118,36 @@ final class CraftRunner {
         try? InputPoster.shared.hover(atNormalized: Self.restPoint)
     }
 
-    /// Reset, Collection (camera), the recorded route: three tries.
-    private func go(to station: CraftStation, _ route: FlargRoute, model: AppModel) async throws -> Bool {
+    enum Walk { case arrived, noCamera, interrupted, missed }
+
+    /// Reset, Collection (camera), then the recorded route, once. Presses nothing on arrival.
+    /// `camera` is how the camera is set (during a run it may rejoin the server when Collection won't open).
+    func walk(to station: CraftStation, _ route: FlargRoute, camera: (() async throws -> Bool)? = nil) async throws -> Walk {
         func arrived(_ boxes: [TextBox]) -> Bool { CraftReader.observe(boxes, image: nil, at: station) == (station == .jake ? .talk : .cauldron) }
+        try await merchants.clearLeftovers()
+        try await merchants.respawn()
+        try await Task.sleep(for: .milliseconds(3500))
+        let ready = if let camera { try await camera() } else { try await merchants.resetCameraWithCollection() }
+        guard ready else { return .noCamera }
+        if try await RouteRecording.play(route, reader: merchants, region: Self.whole, arrived: arrived) { return .arrived }
+        let interrupted = UserInputMonitor.shared.secondsSinceUser < 1.5
+        for _ in 0..<6 {
+            if arrived(try await merchants.readText(in: Self.whole)) { return .arrived }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        RunLog.log("craft: \(station.name) isn't at the end of the route")
+        if !interrupted, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() { savePicture(img, "\(station.rawValue)-missed") }
+        return interrupted ? .interrupted : .missed
+    }
+
+    /// Three tries.
+    private func go(to station: CraftStation, _ route: FlargRoute, model: AppModel) async throws -> Bool {
         for n in 1...3 {
             guard model.running else { return false }
             try await UserActivity.yield(to: model)
             model.phase = "Going to \(station.name) (try \(n))"
             RunLog.log("craft: going to \(station.name), try \(n)")
-            try await merchants.clearLeftovers()
-            try await merchants.respawn()
-            try await Task.sleep(for: .milliseconds(3500))
-            guard try await merchants.setCamera(model: model) else { continue }
-            if try await RouteRecording.play(route, reader: merchants, region: Self.whole, arrived: arrived) { return true }
-            for _ in 0..<6 {
-                if arrived(try await merchants.readText(in: Self.whole)) { return true }
-                try await Task.sleep(for: .milliseconds(500))
-            }
-            RunLog.log("craft: \(station.name) isn't at the end of the route")
-            if n == 1, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() { savePicture(img, "\(station.rawValue)-missed") }
+            if case .arrived = try await walk(to: station, route, camera: { [merchants] in try await merchants.setCamera(model: model) }) { return true }
         }
         return false
     }

@@ -1,6 +1,6 @@
 /// The only keys Driftline can ever press. Q and every modifier are deliberately absent.
 public enum GameKey: String, CaseIterable, Codable, Sendable {
-    case w, a, s, d, space, e, r, escape, enter, slash, f, m, left, right, delete, pageUp, pageDown,
+    case w, a, s, d, space, e, r, escape, enter, slash, f, m, left, right, up, down, delete, pageUp, pageDown,
          d0, d1, d2, d3, d4, d5, d6, d7, d8, d9,
          // Letters to type in the inventory search (Q left out on purpose: it's never sent).
          b, c, g, h, i, j, k, l, n, o, p, t, u, v, x, y, z
@@ -22,6 +22,8 @@ public enum GameKey: String, CaseIterable, Codable, Sendable {
         case .m: 46
         case .left: 123
         case .right: 124
+        case .up: 126
+        case .down: 125
         case .delete: 51
         case .pageUp: 116
         case .pageDown: 121

@@ -133,6 +133,18 @@ func craftingChecks(_ t: CheckRunner) {
         t.check("another craft's name: not trusted", run(before: [], after: mine, title: "Godlike Potion").results.first?.problem != nil)
     }
 
+    t.run("routes: the up and down arrows walk too, so they are recorded") {
+        var r = RouteRecorder()
+        for (i, code) in [UInt16(126), 125, 123, 124].enumerated() {
+            r.key(code: code, down: true, isRepeat: false, atMs: i * 100)
+            r.key(code: code, down: false, isRepeat: false, atMs: i * 100 + 50)
+        }
+        let route = r.finish(atMs: 500)
+        t.check("all four arrows", route.steps.filter(\.down).map(\.key.rawValue) == ["up", "down", "left", "right"], "\(route.steps)")
+        let back = try JSONDecoder().decode(FlargRoute.self, from: JSONEncoder().encode(route))
+        t.check("saved and read back", back == route)
+    }
+
     t.run("crafting: two places, two routes") {
         var c = CraftConfig()
         let r = FlargRoute(steps: [], durationMs: 10)

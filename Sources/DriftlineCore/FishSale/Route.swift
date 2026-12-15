@@ -16,10 +16,10 @@ public struct FlargRoute: Codable, Equatable, Sendable {
     public var presses: Int { steps.filter(\.down).count }
 }
 
-/// Records movement keys only: W A S D, Space and the ← → camera keys. Key repeats are ignored,
+/// Records movement keys only: W A S D or ↑ ↓, Space and the ← → camera keys. Key repeats are ignored,
 /// and keys still held when recording stops are released at that moment.
 public struct RouteRecorder: Sendable {
-    public static let allowed: [GameKey] = [.w, .a, .s, .d, .space, .left, .right]
+    public static let allowed: [GameKey] = [.w, .a, .s, .d, .space, .left, .right, .up, .down]
     private var steps: [RouteStep] = []
     private var held = Set<GameKey>()
     public init() {}
