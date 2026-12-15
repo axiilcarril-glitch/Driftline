@@ -329,6 +329,9 @@ final class MerchantRunner {
                 case .collection(let e)?:
                     RunLog.log(String(format: "leftover: Collection open, click [Exit] at (%.3f, %.3f)", e.x, e.y))
                     try await InputPoster.shared.click(atNormalized: e)
+                case .workshop(let x)?:
+                    RunLog.log(String(format: "leftover: Jake's Workshop, click X at (%.3f, %.3f)", x.x, x.y))
+                    try await InputPoster.shared.click(atNormalized: x)
                 case .dailyRewards(let d)?:
                     guard let p = d.click(afterClaims: dailyClaims) else { break }
                     if p == d.claim { dailyClaims += 1 }

@@ -39,17 +39,19 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
     public var screenshots: Bool
     /// New auras from the chat's Server tab (owner, 2026-12-02). Off for older webhooks.
     public var auras: Bool = false
+    /// Crafting updates from Jake (owner 2026-12-15). Off for older webhooks.
+    public var crafting: Bool = false
     public var id: String { name }
     /// The message types ticked, in the order they're shown.
     public var kinds: [String] {
-        [(biomes, "Biomes"), (merchants, "Merchants"), (errors, "Errors"), (screenshots, "Screenshots"), (auras, "Auras")].filter(\.0).map(\.1)
+        [(biomes, "Biomes"), (merchants, "Merchants"), (errors, "Errors"), (screenshots, "Screenshots"), (auras, "Auras"), (crafting, "Crafting")].filter(\.0).map(\.1)
     }
     public init(name: String, url: String, enabled: Bool = true, biomes: Bool = true, merchants: Bool = true, errors: Bool = true,
                 screenshots: Bool = false) {
         self.name = name; self.url = url; self.enabled = enabled
         self.biomes = biomes; self.merchants = merchants; self.errors = errors; self.screenshots = screenshots
     }
-    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors, screenshots, auras }
+    enum CodingKeys: String, CodingKey { case name, url, enabled, biomes, merchants, errors, screenshots, auras, crafting }
     /// name and url are required; every toggle defaults to on.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -61,6 +63,7 @@ public struct WebhookConfig: Codable, Equatable, Sendable, Identifiable {
         errors = c.lenient(.errors, true)
         screenshots = c.lenient(.screenshots, false)
         auras = c.lenient(.auras, false)
+        crafting = c.lenient(.crafting, false)
     }
 }
 
@@ -101,12 +104,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var potions = PotionConfig()
     /// Discord captures, aura auto-lock, auto-rejoin (owner, 2026-12-02).
     public var extras = ExtrasConfig()
+    /// Crafting at Jake's (owner 2026-12-15).
+    public var crafting = CraftConfig()
 
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case startHotkey, stopHotkey, webhooks, notifyBiomes, macNotifications, resetBudget,
-             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, fishHereIfThere, potions, extras
+             userInputPauseSeconds, captureIntervalSeconds, checkForUpdates, acceptedTermsVersion, reelTuning, merchants, fishSale, fishingEnabled, fishHereIfThere, potions, extras, crafting
     }
 
     /// Every field is optional on disk so older or hand-edited files keep working.
@@ -130,5 +135,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
         fishHereIfThere = c.lenient(.fishHereIfThere, d.fishHereIfThere)
         potions = c.lenient(.potions, d.potions)
         extras = c.lenient(.extras, d.extras)
+        crafting = c.lenient(.crafting, d.crafting)
     }
 }

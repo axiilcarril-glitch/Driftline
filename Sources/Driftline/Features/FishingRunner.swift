@@ -39,7 +39,7 @@ final class FishingRunner {
         let merchants = MerchantRunner()
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
-        var captures = IntervalTimer(), auraLock = IntervalTimer()
+        var captures = IntervalTimer(), auraLock = IntervalTimer(), crafts = IntervalTimer()
         var equipPending = false, lastRareRoll = Date.distantPast
         var castWatch = CastWatch()
         var auraFeed = IntervalTimer()
@@ -194,7 +194,7 @@ final class FishingRunner {
 
                 // Auto-rejoin, Discord captures, aura auto-lock (owner, 2026-12-02): at a calm moment.
                 if calm, try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: true,
-                                          captures: &captures, auraLock: &auraLock, equipPending: &equipPending) {
+                                          captures: &captures, auraLock: &auraLock, crafts: &crafts, equipPending: &equipPending) {
                     guard model.running else { return }
                     fishing = FishingLoop(bitePoint: Self.reelClickPoint)
                     lastProgress = Date()
@@ -350,7 +350,7 @@ final class FishingRunner {
     /// Does the extras that are due. True when something was done (fishing must restart).
     /// Stops the run if it couldn't rejoin; throws LostFishing if it couldn't get back to the spot.
     private func extras(model: AppModel, merchants: MerchantRunner, nowS: Int, fishingOn: Bool,
-                        captures: inout IntervalTimer, auraLock: inout IntervalTimer, equipPending: inout Bool) async throws -> Bool {
+                        captures: inout IntervalTimer, auraLock: inout IntervalTimer, crafts: inout IntervalTimer, equipPending: inout Bool) async throws -> Bool {
         let x = model.config.extras
         let runner = ExtrasRunner(merchants: merchants)
         let isAtSpot: () async throws -> Bool = { [unowned self] in try await self.observe(withText: true).screen.isFishingPanel }
@@ -371,6 +371,20 @@ final class FishingRunner {
             try await Task.sleep(for: .seconds(3))
             if fishingOn, !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
                 throw LostFishing("Couldn't find the fishing spot again after rejoining")
+            }
+            return true
+        }
+        // Crafting at Jake's (owner 2026-12-15): first check right after Start, then every hour.
+        if model.config.crafting.active, crafts.due(nowS: nowS, everyMinutes: model.config.crafting.everyMinutes) {
+            crafts.done(nowS: nowS)
+            // Don't leave the spot for nothing; the Crafting tab says the route is missing.
+            guard model.config.crafting.effectiveRoute() != nil else { RunLog.log("craft: no route to Jake yet, not checked"); return false }
+            if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
+            model.phase = "Checking the crafts at Jake's"
+            try await CraftRunner(merchants: merchants).check(model: model)
+            guard model.running, fishingOn else { return true }
+            if !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
+                throw LostFishing("Couldn't find the fishing spot again after Jake")
             }
             return true
         }
@@ -450,7 +464,9 @@ final class FishingRunner {
         RunLog.log("\(reason): watching the chat for merchants only")
         var potions = PotionTrigger()
         var items = BiomeItemTimer()
-        var captures = IntervalTimer(), auraLock = IntervalTimer()
+        var captures = IntervalTimer(), auraLock = IntervalTimer(), crafts = IntervalTimer()
+        // Fishing stopped during this run: the crafts were checked already, next time in an hour.
+        if reason != "fishing off" { crafts.done(nowS: 0) }
         var equipPending = false
         let started = Date()
         var auraFeed = IntervalTimer()
@@ -490,7 +506,7 @@ final class FishingRunner {
                     model.biomeAlerts.notify(.merchant(name: "Biome items: \(summary)"), model: model)
                 }
                 _ = try await extras(model: model, merchants: merchants, nowS: nowS, fishingOn: false,
-                                     captures: &captures, auraLock: &auraLock, equipPending: &equipPending)
+                                     captures: &captures, auraLock: &auraLock, crafts: &crafts, equipPending: &equipPending)
                 guard model.running else { return }
                 model.phase = "Watching the chat for merchants (\(reason))"
                 let check = ChatCheck(merchants: merchants.peekDue(), auras: auraFeedDue(model: model, nowS: nowS, timer: &auraFeed))

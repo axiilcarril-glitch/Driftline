@@ -1,0 +1,138 @@
+import CoreGraphics
+import Foundation
+
+/// The "Add Ingredients" window that Open Recipe shows. Its red "Add Everything" is never used.
+public struct CraftWindow: Equatable, Sendable {
+    public var craft: CGPoint
+    public var close: CGPoint
+    public init(craft: CGPoint, close: CGPoint) { self.craft = craft; self.close = close }
+}
+
+/// Jake's Workshop as read from a frame (owner's screenshots 2026-12-16). Points are normalized.
+public struct CraftScreen: Equatable, Sendable {
+    public var tabs: [CraftTab: CGPoint]
+    public var search: CGPoint?
+    public var close: CGPoint?
+    /// The texts of the list on the right.
+    public var entries: [TextBox]
+    /// The chosen craft's name, top of the left panel.
+    public var title: String?
+    public var recipe: [CraftIngredient]
+    public var auto: CGPoint?
+    public var autoOn: Bool?
+    public var openRecipe: CGPoint?
+    public var window: CraftWindow?
+    /// Recipe lines with a name or a count missing.
+    public var unread = 0
+
+    public init(tabs: [CraftTab: CGPoint], search: CGPoint?, close: CGPoint?, entries: [TextBox], title: String?,
+                recipe: [CraftIngredient], auto: CGPoint?, autoOn: Bool?) {
+        self.tabs = tabs; self.search = search; self.close = close; self.entries = entries; self.title = title
+        self.recipe = recipe; self.auto = auto; self.autoOn = autoOn
+    }
+    public func entry(_ name: String) -> CGPoint? { entries.first { CraftNames.same($0.text, name) }?.center }
+}
+
+public enum CraftObservation: Equatable, Sendable {
+    case nothing
+    case talk
+    /// His dialog: [Open] [Who are you?] [Leave].
+    case dialog(CGPoint)
+    case workshop(CraftScreen)
+}
+
+public enum CraftReader {
+    public static func observe(_ boxes: [TextBox], image: RGBAImage?) -> CraftObservation {
+        if let s = read(boxes, image: image) { return .workshop(s) }
+        let f = boxes.map { (CraftNames.fold($0.text), $0) }
+        if let open = f.first(where: { $0.0 == "apen" })?.1, f.contains(where: { $0.0 == "leave" || $0.0 == "whaareyau" }) { return .dialog(open.center) }
+        // "Jake" right above "Talk".
+        if let talk = f.first(where: { $0.0 == "talk" })?.1,
+           f.contains(where: { $0.0 == "jake" && abs($0.1.rect.midY - talk.rect.midY) < 0.06 && abs($0.1.rect.midX - talk.rect.midX) < 0.06 }) { return .talk }
+        return .nothing
+    }
+
+    /// The menu, or nil when it isn't open. His sign reads "Jake's Workshop" too: the menu also has its tabs.
+    public static func read(_ boxes: [TextBox], image: RGBAImage?) -> CraftScreen? {
+        func fold(_ b: TextBox) -> String { CraftNames.fold(b.text) }
+        guard let head = boxes.first(where: { fold($0).contains("warkshap") && $0.rect.midX > 0.6 }) else { return nil }
+        var tabs: [CraftTab: CGPoint] = [:]
+        for b in boxes where b.rect.midX > 0.6 && b.rect.midY > head.rect.midY && b.rect.midY < head.rect.midY + 0.07 {
+            // "Aurol": the button's corner is read as a letter.
+            for t in CraftTab.allCases where fold(b).hasPrefix(CraftNames.fold(t.rawValue)) && fold(b).count <= t.rawValue.count + 1 { tabs[t] = b.center }
+        }
+        guard tabs.count >= 2 else { return nil }
+
+        let listX = head.rect.midX
+        let search = CGPoint(x: listX + 0.01, y: head.rect.midY + 0.0745)
+        let cross = boxes.first { ["x", "×"].contains($0.text.trimmingCharacters(in: .whitespaces).lowercased())
+            && abs($0.rect.midY - head.rect.midY) < 0.02 && $0.rect.midX > listX }
+        let close = cross?.center ?? CGPoint(x: listX + 0.1137, y: head.rect.midY - 0.001)
+        let entries = boxes.filter { $0.rect.midX > 0.7 && $0.rect.midY > search.y + 0.012 }
+
+        // Left panel.
+        let left = boxes.filter { $0.rect.midX < 0.28 }
+        let recipeTitle = left.first { fold($0) == "recipe" && $0.rect.midY > 0.5 }
+        let open = left.first { fold($0).contains("apenrecipe") }
+        var s = CraftScreen(tabs: tabs, search: search, close: close, entries: entries, title: nil, recipe: [], auto: nil, autoOn: nil)
+        s.openRecipe = open?.center
+        s.title = left.filter { $0.rect.midY > 0.255 && $0.rect.midY < 0.30 && fold($0).count >= 3 }
+            .min { $0.rect.minY < $1.rect.minY }?.text.trimmingCharacters(in: .whitespaces)
+
+        if let top = recipeTitle?.rect.midY, let bottom = open?.rect.midY {
+            let rows = left.filter { $0.rect.midY > top + 0.012 && $0.rect.midY < bottom - 0.03 }
+            var counts: [(TextBox, String, (Int, Int))] = []   // box, the name read with it, have/need
+            for b in rows { if let c = count(b.text) { counts.append((b, c.name, (c.have, c.need))) } }
+            var names = rows.filter { count($0.text) == nil && fold($0).count >= 3 && $0.rect.midX < 0.2 }
+            counts.sort { $0.0.rect.midY < $1.0.rect.midY }
+            func cut(_ b: TextBox) -> Bool { b.rect.midY > bottom - 0.04 || b.rect.midY < top + 0.02 }   // half hidden by scrolling
+            for (b, inline, n) in counts {
+                if CraftNames.fold(inline).count >= 3 { s.recipe.append(CraftIngredient(name: CraftNames.ingredient(inline), have: n.0, need: n.1)); continue }
+                if let i = names.indices.filter({ abs(names[$0].rect.midY - b.rect.midY) < 0.011 })
+                    .min(by: { abs(names[$0].rect.midY - b.rect.midY) < abs(names[$1].rect.midY - b.rect.midY) }) {
+                    s.recipe.append(CraftIngredient(name: CraftNames.ingredient(names.remove(at: i).text), have: n.0, need: n.1))
+                } else if !cut(b) { s.unread += 1 }
+            }
+            s.unread += names.filter { !cut($0) }.count
+        }
+
+        if let open {
+            // Auto sits on Open Recipe's row, at a fixed distance (its text is often misread: "Autn").
+            let p = CGPoint(x: open.rect.midX + 0.1137, y: open.rect.midY)
+            s.auto = p
+            if let image { s.autoOn = isGreen(image, around: p) }
+        }
+        s.window = window(boxes)
+        return s
+    }
+
+    /// On, the button is filled in green (23, 64, 18); off, it is nearly black.
+    static func isGreen(_ image: RGBAImage, around p: CGPoint) -> Bool {
+        var r = 0, g = 0, b = 0, n = 0
+        for dx in [-0.027, -0.023, 0.023, 0.027] { for dy in [-0.006, 0, 0.006] {
+            let x = Int((p.x + dx) * Double(image.width)), y = Int((p.y + dy) * Double(image.height))
+            guard x >= 0, y >= 0, x < image.width, y < image.height else { continue }
+            let c = image[x, y]; r += c.r; g += c.g; b += c.b; n += 1
+        } }
+        return n > 0 && g > 40 * n && Double(g) > 1.6 * Double(r) && Double(g) > 1.6 * Double(b)
+    }
+
+    static func window(_ boxes: [TextBox]) -> CraftWindow? {
+        guard let head = boxes.first(where: { CraftNames.fold($0.text).contains("addingredient") && $0.rect.midX > 0.3 && $0.rect.midX < 0.7 }),
+              let everything = boxes.first(where: { CraftNames.fold($0.text).contains("everything") && $0.rect.midY > head.rect.midY && $0.rect.midX < head.rect.midX && $0.rect.midX > 0.3 })
+        else { return nil }
+        // Craft is right of "Add Everything", on its row (its own text is misread: "Crofi").
+        return CraftWindow(craft: CGPoint(x: head.rect.midX + 0.0625, y: everything.rect.midY), close: CGPoint(x: head.rect.midX + 0.1185, y: head.rect.midY - 0.0005))
+    }
+
+    /// "(152 /152)", with the letters the font's digits are read as.
+    static func count(_ text: String) -> (name: String, have: Int, need: Int)? {
+        guard let r = text.range(of: #"[0-9OoDIl|SB][0-9OoDIl|SB,. ]*/\s*[0-9OoDIl|SB][0-9OoDIl|SB,. ]*\)?\s*$"#, options: .regularExpression) else { return nil }
+        let parts = text[r].split(separator: "/").map { p -> Int? in
+            let d = p.map { c -> Character in "OoD".contains(c) ? "0" : "Il|".contains(c) ? "1" : c == "S" ? "5" : c == "B" ? "8" : c }.filter(\.isNumber)
+            return d.isEmpty || d.count > 9 ? nil : Int(String(d))
+        }
+        guard parts.count == 2, let have = parts[0], let need = parts[1], need > 0 else { return nil }
+        return (String(text[..<r.lowerBound]).trimmingCharacters(in: CharacterSet(charactersIn: " (")), have, need)
+    }
+}

@@ -40,6 +40,7 @@ struct SettingsView: View {
                             Toggle("Errors", isOn: $hook.errors)
                             Toggle("Screenshots", isOn: $hook.screenshots)
                             Toggle("Auras", isOn: $hook.auras)
+                            Toggle("Crafting", isOn: $hook.crafting)
                         }
                         .toggleStyle(.tick(AppTab.settings.tickColor))
                         .fixedSize()

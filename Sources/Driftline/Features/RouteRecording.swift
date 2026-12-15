@@ -6,7 +6,13 @@ import DriftlineCore
 /// they press, until "Captain Flarg · Talk" shows (owner, 2026-12-01). Replayed by sale trips.
 /// Which route is being recorded: to Captain Flarg or to the fishing spot,
 /// each started after Collection sets the camera (owner 2026-12-03).
-enum RouteTarget { case flarg, fishingSpot }
+enum RouteTarget {
+    case flarg, fishingSpot
+    /// Jake's Workshop (owner 2026-12-15).
+    case jake
+    var place: String { switch self { case .flarg: "Captain Flarg"; case .fishingSpot: "The fishing spot"; case .jake: "Jake" } }
+    var ends: String { switch self { case .flarg: "“Talk” appears"; case .fishingSpot: "the Fishing panel appears"; case .jake: "Jake's “Talk” appears" } }
+}
 
 @MainActor
 final class RouteRecording {
@@ -20,7 +26,11 @@ final class RouteRecording {
     var isActive: Bool { task != nil }
 
     private func say(_ text: String, _ model: AppModel) {
-        if target == .flarg { model.routeStatus = text } else { model.spotRouteStatus = text }
+        switch target {
+        case .flarg: model.routeStatus = text
+        case .fishingSpot: model.spotRouteStatus = text
+        case .jake: model.jakeRouteStatus = text
+        }
     }
 
     func start(model: AppModel, target: RouteTarget = .flarg) {
@@ -49,9 +59,12 @@ final class RouteRecording {
     private func run(model: AppModel) async {
         let runner = MerchantRunner()
         RunLog.begin()
-        let toSpot = target == .fishingSpot
-        RunLog.log("route recording started (\(toSpot ? "fishing spot" : "Captain Flarg"))")
-        defer { RunLog.log("route recording ended: \((toSpot ? model.spotRouteStatus : model.routeStatus) ?? "-")"); RunLog.end() }
+        let target = target
+        RunLog.log("route recording started (\(target.place))")
+        defer {
+            let status = switch target { case .flarg: model.routeStatus; case .fishingSpot: model.spotRouteStatus; case .jake: model.jakeRouteStatus }
+            RunLog.log("route recording ended: \(status ?? "-")"); RunLog.end()
+        }
         do {
             say("Resetting your character…", model)
             RobloxWindow.activate()
@@ -76,15 +89,18 @@ final class RouteRecording {
                     RouteRecording.shared.recorder.key(code: e.keyCode, down: e.type == .keyDown, isRepeat: e.isARepeat, atMs: ms)
                 }
             }
-            say(toSpot ? "Recording — walk to the fishing spot with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when the Fishing panel appears."
-                       : "Recording — walk to Captain Flarg with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when “Talk” appears.", model)
-            let place = toSpot ? "The fishing spot" : "Captain Flarg"
+            let place = target.place
+            say("Recording — walk to \(target == .fishingSpot ? "the fishing spot" : place) with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when \(target.ends).", model)
+            let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
             while Date().timeIntervalSince(started) < 180 {
                 try Task.checkCancellation()
                 try await Task.sleep(for: .milliseconds(400))
-                let arrived = toSpot
-                    ? Self.atFishingSpot(try await runner.readText(in: FishingRunner.textRegion))
-                    : { if case .talk = SaleScreenReader.read($0) { true } else { false } }(try await runner.readText(in: CGRect(x: 0, y: 0, width: 1, height: 1)))
+                let boxes = try await runner.readText(in: target == .fishingSpot ? FishingRunner.textRegion : whole)
+                let arrived = switch target {
+                case .fishingSpot: Self.atFishingSpot(boxes)
+                case .flarg: SaleScreenReader.read(boxes) == .talk
+                case .jake: CraftReader.observe(boxes, image: nil) == .talk
+                }
                 if arrived {
                     let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
                     endMonitor()
@@ -92,7 +108,11 @@ final class RouteRecording {
                         say("\(place) reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again.", model)
                         return
                     }
-                    if toSpot { model.config.merchants.spotRoute = route } else { model.config.fishSale.route = route }
+                    switch target {
+                    case .flarg: model.config.fishSale.route = route
+                    case .fishingSpot: model.config.merchants.spotRoute = route
+                    case .jake: model.config.crafting.route = route
+                    }
                     RunLog.log("route recorded: \(route.presses) presses, \(route.durationMs) ms")
                     say("Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses.", model)
                     return

@@ -16,10 +16,13 @@ public enum LeftoverWindow: Equatable {
     case collection(exit: CGPoint)
     /// The Daily Rewards panel: Claim, then its X (owner 2026-12-11).
     case dailyRewards(DailyRewards)
+    /// Jake's Workshop menu (owner 2026-12-15): click its cross.
+    case workshop(close: CGPoint)
 
     public static func find(_ boxes: [TextBox]) -> LeftoverWindow? {
         func fold(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "o", with: "a").filter { $0.isLetter } }
         if let d = DailyRewards.read(boxes) { return .dailyRewards(d) }
+        if let w = CraftReader.read(boxes, image: nil), let x = w.window?.close ?? w.close { return .workshop(close: x) }
         // Leave only counts next to the dialog's other buttons or its "Click to skip." line.
         // Folded, so "Open" is "apen" (it used to say "open", which never matched).
         let dialog = boxes.contains { ["apen", "whaareyau", "clicktaskip"].contains(fold($0.text)) }

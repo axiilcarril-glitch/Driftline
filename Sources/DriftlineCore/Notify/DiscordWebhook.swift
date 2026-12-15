@@ -82,6 +82,7 @@ public actor WebhookSender {
             case .merchants: hook.merchants
             case .errors: hook.errors
             case .auras: hook.auras
+            case .crafting: hook.crafting
             case .test: true
             }
             guard hook.enabled, wanted else { results.append(.skipped(hook.name)); continue }

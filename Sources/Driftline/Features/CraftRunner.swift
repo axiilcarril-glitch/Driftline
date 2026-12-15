@@ -1,0 +1,136 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+/// Goes to Jake, reads the chosen crafts and sends what changed (owner 2026-12-15).
+@MainActor
+final class CraftRunner {
+    private let merchants: MerchantRunner
+    init(merchants: MerchantRunner) { self.merchants = merchants }
+
+    /// Over the middle of the window: on neither panel, and away from the chat.
+    private static let restPoint = CGPoint(x: 0.5, y: 0.2)
+    private static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    private func look() async throws -> (CraftObservation, CGImage, [TextBox]) {
+        let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+        let (obs, boxes) = try await Task.detached(priority: .userInitiated) {
+            let boxes = try TextReader.read(image)
+            return (CraftReader.observe(boxes, image: RGBAImage(cgImage: image)), boxes)
+        }.value
+        return (obs, image, boxes)
+    }
+
+    private func savePicture(_ image: CGImage, _ name: String) {
+        let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+        let file = "\(name)-\(stamp).png"
+        try? CaptureSession.writePNG(image, to: RunLog.directory.appendingPathComponent(file))
+        RunLog.log("craft: saved \(file)")
+    }
+
+    /// One check of every chosen craft. Failing never stops the run: it is said, and tried again next time.
+    func check(model: AppModel) async throws {
+        let cfg = model.config.crafting
+        func tell(_ name: String, _ text: String) {
+            RunLog.log("craft: \(name): \(text.replacingOccurrences(of: "\n", with: " | "))")
+            model.biomeAlerts.notify(.craft(name: name, text: text), model: model)
+        }
+        guard let route = cfg.effectiveRoute() else {
+            tell("not checked", "No route to Jake yet: record it in the Crafting tab."); return
+        }
+        guard try await goToJake(route, model: model) else {
+            if model.running { tell("not checked", "Couldn't reach Jake this time. Trying again at the next check.") }
+            return
+        }
+        guard model.running else { return }
+
+        var visit = CraftVisit(targets: cfg.targets, turnAutoOn: cfg.turnAutoOn, craftWhenReady: cfg.craftWhenReady)
+        let t0 = Date(), limit = 120.0 + 60 * Double(cfg.targets.count)
+        var told = 0
+        var failure: String? = "It took too long"
+        visiting: while model.running, Date().timeIntervalSince(t0) < limit {
+            try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
+            let (obs, image, boxes) = try await look()
+            let cmd = visit.next(obs)
+            if case .wait = cmd {} else { RunLog.log("craft: \(cmd)") }
+            while told < visit.results.count {
+                let r = visit.results[told]; told += 1
+                report(r, model: model, tell: tell)
+                if r.problem != nil || r.partial || r.craft == .unconfirmed {
+                    RunLog.log("craft: text: \(boxes.map(\.text).filter { $0.count > 2 }.prefix(60).joined(separator: " | "))")
+                    savePicture(image, "craft-unread")
+                }
+            }
+            switch cmd {
+            case .press(let k): try await InputPoster.shared.press(k, holdMs: 80); try await Task.sleep(for: .milliseconds(1000))
+            case .click(let p): try await click(p); try await Task.sleep(for: .milliseconds(700))
+            case .search(let p, let word):
+                try await click(p)
+                try await Task.sleep(for: .milliseconds(250))
+                for _ in 0..<25 { try await InputPoster.shared.press(.delete, holdMs: 25) }
+                try await InputPoster.shared.typeText(word)
+                try await Task.sleep(for: .milliseconds(800))
+            case .scroll(let p, let lines):
+                try await InputPoster.shared.scroll(atNormalized: p, lines: lines)
+                try? InputPoster.shared.hover(atNormalized: Self.restPoint)
+                try await Task.sleep(for: .milliseconds(600))
+            case .craft(let p):
+                try await click(p)
+                try await Task.sleep(for: .milliseconds(1200))
+                // What the game answers, to look at if it isn't confirmed.
+                let (_, after, texts) = try await look()
+                RunLog.log("craft: after Craft: \(texts.map(\.text).filter { $0.count > 2 }.prefix(60).joined(separator: " | "))")
+                savePicture(after, "craft-pressed")
+            case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .finished: failure = nil; break visiting
+            case .giveUp(let why):
+                failure = why
+                RunLog.log("craft: text: \(boxes.map(\.text).filter { $0.count > 2 }.prefix(60).joined(separator: " | "))")
+                savePicture(image, "craft-stuck")
+                break visiting
+            }
+        }
+        if let failure, model.running, told < cfg.targets.count { tell("not checked", "\(failure). Trying again at the next check.") }
+        try await merchants.clearLeftovers()
+    }
+
+    private func report(_ r: CraftResult, model: AppModel, tell: (String, String) -> Void) {
+        if let p = r.problem { tell(r.target.name, p); return }
+        let before = model.config.crafting.last.first { $0.name == r.target.name }?.recipe
+        tell(r.target.name, CraftReport.text(r.recipe, before: before, auto: r.auto, craft: r.craft, partial: r.partial))
+        // After a craft the recipe starts over: nothing to compare the next check with.
+        model.config.crafting.last.removeAll { $0.name == r.target.name }
+        if r.craft != .done { model.config.crafting.last.append(CraftProgress(name: r.target.name, recipe: r.recipe)) }
+    }
+
+    private func click(_ p: CGPoint) async throws {
+        try InputPoster.shared.hover(atNormalized: p)
+        try await Task.sleep(for: .milliseconds(120))
+        try await InputPoster.shared.click(atNormalized: p)
+        try? InputPoster.shared.hover(atNormalized: Self.restPoint)
+    }
+
+    /// Reset, Collection (camera), the recorded route: three tries.
+    private func goToJake(_ route: FlargRoute, model: AppModel) async throws -> Bool {
+        func atJake(_ boxes: [TextBox]) -> Bool { CraftReader.observe(boxes, image: nil) == .talk }
+        for n in 1...3 {
+            guard model.running else { return false }
+            try await UserActivity.yield(to: model)
+            model.phase = "Going to Jake (try \(n))"
+            RunLog.log("craft: going to Jake, try \(n)")
+            try await merchants.clearLeftovers()
+            try await merchants.respawn()
+            try await Task.sleep(for: .milliseconds(3500))
+            guard try await merchants.setCamera(model: model) else { continue }
+            if try await RouteRecording.play(route, reader: merchants, region: Self.whole, arrived: atJake) { return true }
+            for _ in 0..<6 {
+                if atJake(try await merchants.readText(in: Self.whole)) { return true }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            RunLog.log("craft: no Jake at the end of the route")
+            if n == 1, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() { savePicture(img, "jake-missed") }
+        }
+        return false
+    }
+}

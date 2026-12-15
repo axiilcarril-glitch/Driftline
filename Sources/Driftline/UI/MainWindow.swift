@@ -37,6 +37,7 @@ struct MainWindow: View {
                             case .merchants: MerchantsView(model: model)
                             case .fishSale: FishSaleView(model: model)
                             case .potions: PotionsView(model: model)
+                            case .crafting: CraftingView(model: model)
                             case .extras: ExtrasView(model: model)
                             case .comingSoon: ComingSoonView()
                             case .capture: CaptureView(model: model)
@@ -191,10 +192,10 @@ struct UpdateBanner: View {
 }
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case fishing, merchants, fishSale, potions, extras, capture, settings, comingSoon
+    case fishing, merchants, fishSale, potions, crafting, extras, capture, settings, comingSoon
     var id: String { rawValue }
     var title: String { self == .fishSale ? "Fish Sale" : self == .comingSoon ? "Coming Soon" : rawValue.capitalized }
-    static let main: [AppTab] = [.fishing, .merchants, .fishSale, .potions, .extras, .capture]
+    static let main: [AppTab] = [.fishing, .merchants, .fishSale, .potions, .crafting, .extras, .capture]
     static let other: [AppTab] = [.settings, .comingSoon]
 
     var hue: BiomeStyle.Hue {
@@ -203,6 +204,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .merchants: .amber
         case .fishSale: .green
         case .potions: .purple
+        case .crafting: .teal
         case .extras: .pink
         case .capture: .orange
         case .settings, .comingSoon: .grey
@@ -218,6 +220,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .merchants: "cart.fill"
         case .fishSale: "dollarsign"
         case .potions: "flask.fill"
+        case .crafting: "hammer.fill"
         case .extras: "wand.and.stars"
         case .capture: "camera.fill"
         case .settings: "gearshape.fill"

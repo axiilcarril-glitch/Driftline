@@ -1,0 +1,220 @@
+import CoreGraphics
+import Foundation
+import DriftlineCore
+
+private func box(_ s: String, _ x: Double, _ y: Double, w: Double = 0.06) -> TextBox {
+    TextBox(text: s, rect: CGRect(x: x - w / 2, y: y - 0.01, width: w, height: 0.02))
+}
+
+/// Crafting at Jake's (owner 2026-12-15): follow a craft's recipe, keep Auto on, report every hour.
+@MainActor
+func craftingChecks(_ t: CheckRunner) {
+    t.run("crafting: Jake's Workshop, the owner's screenshot") {
+        let image = try Fixtures.cgImage("jake-auto-on", folder: "crafting")
+        let boxes = try TextReader.read(image)
+        guard let s = CraftReader.read(boxes, image: RGBAImage(cgImage: image)) else {
+            t.check("the workshop is recognised", false, "\(boxes.map(\.text))"); return
+        }
+        let want = [("Diaboli", 152, 152), ("Precious", 152, 152), ("Magnetic", 75, 75), ("Sidereum", 31, 31),
+                    ("Nautilus", 5, 5), ("Exotic", 1, 5), ("Bounded", 2, 3)].map { CraftIngredient(name: $0.0, have: $0.1, need: $0.2) }
+        t.check("the 7 ingredients and their counts", s.recipe == want, "\(s.recipe)")
+        t.check("Auto is on", s.autoOn == true, "\(String(describing: s.autoOn))")
+        t.check("the Auto button", s.auto.map { abs($0.x - 0.225) < 0.02 && abs($0.y - 0.77) < 0.015 } == true, "\(String(describing: s.auto))")
+        t.check("the three tabs", Set(s.tabs.keys) == Set(CraftTab.allCases), "\(s.tabs)")
+        t.check("the close cross", s.close.map { abs($0.x - 0.9635) < 0.012 && abs($0.y - 0.198) < 0.012 } == true, "\(String(describing: s.close))")
+        t.check("the search bar", s.search.map { $0.x > 0.73 && abs($0.y - 0.273) < 0.015 } == true, "\(String(describing: s.search))")
+        for n in ["Gravitational Device", "Darkshader", "Ragnaröker", "Hologrammer"] {
+            t.check("\(n) in the list", s.entry(n) != nil)
+        }
+        t.check("an item not in view", s.entry("Exo Gauntlet") == nil)
+        t.check("no workshop, nothing read", CraftReader.read([box("Talk", 0.5, 0.5)], image: nil) == nil)
+    }
+
+    t.run("crafting: Jake's prompt, dialog, tabs and recipe window (owner's screenshots 2026-12-16)") {
+        func see(_ n: String) throws -> CraftObservation {
+            let image = try Fixtures.cgImage(n, folder: "crafting")
+            return CraftReader.observe(try TextReader.read(image), image: RGBAImage(cgImage: image))
+        }
+        func shop(_ n: String) throws -> CraftScreen? { if case .workshop(let s) = try see(n) { s } else { nil } }
+        t.check("his sign says Jake's Workshop too: still only Talk", try see("jake-talk") == .talk)
+        if case .dialog(let p) = try see("jake-dialog") { t.check("his dialog: Open", abs(p.x - 0.339) < 0.02 && abs(p.y - 0.88) < 0.015, "\(p)") }
+        else { t.check("his dialog: Open", false) }
+        let off = try shop("jake-auto-off")
+        t.check("Auto off", off?.autoOn == false, "\(String(describing: off?.autoOn))")
+        t.check("the chosen craft's name", off?.title.map { CraftNames.same($0, "Gravitational Device") } == true, "\(off?.title ?? "nil")")
+        t.check("no window yet", off != nil && off?.window == nil)
+        let open = try shop("jake-open-recipe")
+        t.check("Open Recipe: its Craft button", open?.window.map { abs($0.craft.x - 0.5625) < 0.015 && abs($0.craft.y - 0.649) < 0.01 } == true, "\(String(describing: open?.window))")
+        t.check("and its own cross", open?.window.map { abs($0.close.x - 0.6185) < 0.012 && abs($0.close.y - 0.385) < 0.012 } == true, "\(String(describing: open?.window))")
+        t.check("the recipe behind still reads 7 ingredients", open?.recipe.count == 7, "\(open?.recipe ?? [])")
+        let auras = try shop("jake-auras")
+        t.check("Eclipse: 3 ingredients", auras?.recipe == [CraftIngredient(name: "Lunar", have: 0, need: 1), CraftIngredient(name: "Solar", have: 0, need: 1),
+                                                           CraftIngredient(name: "Divinus", have: 1, need: 1)], "\(auras?.recipe ?? [])")
+        t.check("Eclipse is chosen, Auto off", auras?.title == "Eclipse" && auras?.autoOn == false, "\(auras?.title ?? "nil")")
+        for n in ["Eclipse", "Masterhand"] { t.check("aura tab: \(n)", auras?.entry(n) != nil) }
+        let items = try shop("jake-items")
+        for n in CraftCatalog.items { t.check("item tab: \(n)", items?.entry(n) != nil, "\(items?.entries.map(\.text) ?? [])") }
+        let left = LeftoverWindow.find(try TextReader.read(Fixtures.cgImage("jake-items", folder: "crafting")))
+        if case .workshop(let x)? = left { t.check("left open: its cross", abs(x.x - 0.9635) < 0.012) } else { t.check("left open: its cross", false, "\(String(describing: left))") }
+        t.check("a description isn't an entry", items?.entry("device") == nil)
+    }
+
+    t.run("crafting: names and search words") {
+        t.check("game font", CraftNames.same("Grovitotional Device", "Gravitational Device") && CraftNames.same("BOUNDEO", "Bounded"))
+        t.check("different crafts stay different", !CraftNames.same("Solar Device", "Lunar Device") && !CraftNames.same("Luck Glove", "Desire Glove"))
+        t.check("a short name must be exact", !CraftNames.same("Wind", "Wand"))
+        t.check("search word: plain letters only", CraftNames.searchWord("Ragnaröker") == "ragnar" && CraftNames.searchWord("Gravitational Device") == "gravitational")
+        for (n, w) in [("Solar Device", "solar"), ("Exo Gauntlet", "exo"), ("Luck Glove", "luck"), ("Aqua Device", "ua"), ("Biome Randomizer", "randomizer")] {
+            t.check("\(n): searched with \(w)", CraftNames.searchWord(n) == w, CraftNames.searchWord(n))
+        }
+        t.check("31 gears known", CraftCatalog.gears.count == 31 && Set(CraftCatalog.gears).count == 31)
+    }
+
+    t.run("crafting: the update sent to Discord") {
+        func i(_ n: String, _ h: Int, _ k: Int) -> CraftIngredient { CraftIngredient(name: n, have: h, need: k) }
+        let old = [i("Diaboli", 152, 152), i("Exotic", 0, 5), i("Boundeo", 2, 3)]
+        let new = [i("Diaboli", 152, 152), i("Exotic", 1, 5), i("Bounded", 2, 3)]
+        let r = CraftReport.text(new, before: old, auto: .alreadyOn)
+        t.check("how many are done", r.contains("1 of 3 ingredients done"), r)
+        t.check("what is missing, and what came in", r.contains("Exotic 1/5 (+1 since the last check)"), r)
+        t.check("no change", r.contains("Bounded 2/3 (no change)"), r)
+        t.check("done ones aren't listed", !r.contains("Diaboli"), r)
+        let finished = CraftReport.text([i("Diaboli", 152, 152)], before: [i("Diaboli", 150, 152)], auto: .alreadyOn)
+        t.check("one just finished is named", finished.contains("Just finished: Diaboli (+2)"), finished)
+        t.check("all there: ready", finished.contains("ready to craft"), finished)
+        let first = CraftReport.text(new, before: nil, auto: .turnedOn)
+        t.check("first check: no comparison", !first.contains("since") && first.contains("Exotic 1/5"), first)
+        t.check("Auto turned on is said", first.contains("turned Auto on"), first)
+        // The recipe starts over after a craft: never "-151".
+        t.check("crafted since: no negative number", !CraftReport.text([i("Exotic", 0, 5)], before: [i("Exotic", 5, 5)], auto: .alreadyOn).contains("-"))
+    }
+
+    t.run("crafting: one visit to Jake") {
+        let p = CGPoint(x: 0.225, y: 0.77), x = CGPoint(x: 0.96, y: 0.2), tab = CGPoint(x: 0.77, y: 0.235), bar = CGPoint(x: 0.85, y: 0.273)
+        let item = box("Gravitational Device", 0.85, 0.42, w: 0.12)
+        func rows(_ n: Range<Int>) -> [CraftIngredient] { n.map { CraftIngredient(name: "Aura number \("abcdefghij".map(String.init)[$0])", have: 1, need: 2) } }
+        func screen(title: String? = "Gravitational Device", _ r: [CraftIngredient], on: Bool?, entries: [TextBox]? = nil) -> CraftObservation {
+            .workshop(CraftScreen(tabs: [.gear: tab], search: bar, close: x, entries: entries ?? [item], title: title, recipe: r, auto: p, autoOn: on))
+        }
+        let target = CraftTarget(name: "Gravitational Device", tab: .gear)
+
+        @MainActor func start(pressAuto: Bool = true) -> CraftVisit {
+            var v = CraftVisit(targets: [target], turnAutoOn: pressAuto, craftWhenReady: false)
+            t.check("Talk: E", v.next(.talk) == .press(.e))
+            t.check("then wait for the menu", v.next(.nothing) == .wait(500))
+            t.check("menu open: the Gear tab", v.next(screen([], on: nil)) == .click(tab))
+            t.check("then search it", v.next(screen([], on: nil)) == .search(bar, "gravitational"))
+            t.check("then pick it", v.next(screen(title: "Darkshader", rows(0..<2), on: true)) == .click(item.center))
+            t.check("another craft's recipe is never read", v.next(screen(title: "Darkshader", rows(0..<2), on: true)) == .wait(500))
+            return v
+        }
+        var v = start()
+        if case .scroll(_, let up) = v.next(screen(rows(0..<7), on: true)) { t.check("its recipe: first to the top", up < 0) } else { t.check("its recipe: first to the top", false) }
+        if case .scroll(_, let down) = v.next(screen(rows(0..<7), on: true)) { t.check("then down, for the rest", down > 0) } else { t.check("then down, for the rest", false) }
+        if case .scroll = v.next(screen(rows(3..<9), on: true)) { t.check("new rows: further down", true) } else { t.check("new rows: further down", false) }
+        t.check("nothing new, Auto on: close, Auto untouched", v.next(screen(rows(3..<9), on: true)) == .click(x))
+        t.check("menu gone: finished", v.next(.nothing) == .finished)
+        t.check("9 ingredients, once each", v.results.count == 1 && v.results[0].recipe == rows(0..<9) && v.results[0].auto == .alreadyOn, "\(v.results)")
+
+        func readAll(_ v: inout CraftVisit, on: Bool?) -> CraftCommand {
+            _ = v.next(screen(rows(0..<2), on: on)); _ = v.next(screen(rows(0..<2), on: on))
+            return v.next(screen(rows(0..<2), on: on))
+        }
+        var off = start()
+        t.check("Auto off: press it", readAll(&off, on: false) == .click(p))
+        t.check("now on: close", off.next(screen(rows(0..<2), on: true)) == .click(x) && off.results.first?.auto == .turnedOn)
+        var stuck = start()
+        _ = readAll(&stuck, on: false)
+        t.check("still off after the click: look again", stuck.next(screen(rows(0..<2), on: false)) == .wait(500))
+        t.check("still off: never clicked a second time", stuck.next(screen(rows(0..<2), on: false)) == .click(x) && stuck.results.first?.auto == .off)
+        var keep = start(pressAuto: false)
+        t.check("Auto off and not allowed to press it: close", readAll(&keep, on: false) == .click(x) && keep.results.first?.auto == .off)
+
+        var n = 0
+        // Craft uses up the ingredients: only when every one is there, and only if allowed.
+        let full = [CraftIngredient(name: "Exotic", have: 5, need: 5)], half = [CraftIngredient(name: "Exotic", have: 4, need: 5)]
+        let window = CraftWindow(craft: CGPoint(x: 0.56, y: 0.65), close: CGPoint(x: 0.62, y: 0.385)), openR = CGPoint(x: 0.11, y: 0.77)
+        func ready(_ r: [CraftIngredient], open w: CraftWindow? = nil, unread: Int = 0) -> CraftObservation {
+            var s = CraftScreen(tabs: [.gear: tab], search: bar, close: x, entries: [item], title: "Gravitational Device", recipe: r, auto: p, autoOn: true)
+            s.openRecipe = openR; s.window = w; s.unread = unread
+            return .workshop(s)
+        }
+        func read(_ r: [CraftIngredient], craft: Bool, unread: Int = 0) -> (CraftVisit, CraftCommand) {
+            var v = CraftVisit(targets: [target], turnAutoOn: true, craftWhenReady: craft)
+            var c = CraftCommand.wait(0), n = 0
+            while n < 30, c != .click(x), c != .click(openR) { c = v.next(ready(r, unread: unread)); n += 1 }
+            return (v, c)
+        }
+        t.check("ready but not allowed: never crafted", read(full, craft: false).1 == .click(x))
+        t.check("one missing: never crafted", read(half, craft: true).1 == .click(x))
+        t.check("a line that can't be read: never crafted", read(full, craft: true, unread: 1).1 == .click(x))
+        var (c, first) = read(full, craft: true)
+        t.check("all there and allowed: Open Recipe", first == .click(openR))
+        t.check("window: Craft", c.next(ready(full, open: window)) == .craft(window.craft))
+        t.check("then its cross, never Craft again", c.next(ready(full, open: window)) == .click(window.close))
+        t.check("the recipe starts over: crafted", c.next(ready(half)) == .click(x) && c.results.first?.craft == .done, "\(c.results)")
+        var (d, _) = read(full, craft: true)
+        _ = d.next(ready(full, open: window)); _ = d.next(ready(full, open: window))
+        var e = CraftCommand.wait(0); n = 0
+        while n < 20, e != .click(x) { e = d.next(ready(full)); n += 1; if case .craft = e { break } }
+        t.check("nothing changed: says it isn't sure, no second Craft", e == .click(x) && d.results.first?.craft == .unconfirmed, "\(d.results)")
+
+        // Auto follows one craft at a time: only the first on the list may take it.
+        let second = CraftTarget(name: "Darkshader", tab: .gear)
+        var two = CraftVisit(targets: [second, target], turnAutoOn: true, craftWhenReady: false)
+        let both = [box("Darkshader", 0.85, 0.5), item]
+        var clicksOnAuto = 0; n = 0
+        while n < 60 {
+            let chosen = two.results.isEmpty ? "Darkshader" : "Gravitational Device"
+            let k = two.next(screen(title: chosen, rows(0..<2), on: two.results.isEmpty && clicksOnAuto > 0, entries: both)); n += 1
+            if k == .click(p) { clicksOnAuto += 1 }
+            if k == .click(x) { break }
+        }
+        t.check("two crafts: both read, Auto pressed for the first only", two.results.count == 2 && clicksOnAuto == 1, "\(two.results.count) \(clicksOnAuto)")
+
+        // The search found nothing: empty it and go through the list.
+        var far = CraftVisit(targets: [target], turnAutoOn: true, craftWhenReady: false)
+        var cleared = false, scrolled = 0, found = false; n = 0
+        while n < 60, !found {
+            let k = far.next(screen(title: nil, [], on: nil, entries: scrolled < 5 ? [] : [item])); n += 1
+            if k == .search(bar, "") { cleared = true }
+            if case .scroll(let at, let down) = k { t.check("scrolls the list on the right", at.x > 0.7 && down > 0); scrolled += 1 }
+            found = k == .click(item.center)
+        }
+        t.check("found further down the list", cleared && found && scrolled == 5, "\(cleared) \(scrolled)")
+
+        var none = CraftVisit(targets: [CraftTarget(name: "Exo Gauntlet", tab: .gear)], turnAutoOn: true, craftWhenReady: false)
+        var last = CraftCommand.wait(0)
+        n = 0
+        while n < 60, last != .click(x) { last = none.next(screen(title: nil, [], on: nil)); n += 1 }
+        t.check("not in Jake's list: say so and close", last == .click(x) && none.results.first?.problem != nil, "\(none.results)")
+
+        var lost = CraftVisit(targets: [target], turnAutoOn: true, craftWhenReady: false)
+        n = 0
+        while n < 200 { if case .giveUp = lost.next(.nothing) { break }; n += 1 }
+        t.check("no menu: gives up", n < 60, "\(n)")
+    }
+
+    t.run("crafting: settings") {
+        var c = AppConfig()
+        t.check("off until a craft is chosen", !c.crafting.active)
+        c.crafting.targets = [CraftTarget(name: "Exo Gauntlet", tab: .gear)]
+        c.crafting.enabled = true
+        c.crafting.last = [CraftProgress(name: "Exo Gauntlet", recipe: [CraftIngredient(name: "Exotic", have: 1, need: 5)])]
+        let back = try JSONDecoder().decode(AppConfig.self, from: JSONEncoder().encode(c))
+        t.check("saved and read back", back.crafting == c.crafting && back.crafting.active)
+        t.check("older settings still open", try JSONDecoder().decode(AppConfig.self, from: Data("{}".utf8)).crafting == CraftConfig())
+        t.check("every hour", c.crafting.everyMinutes == 60)
+        let hook = try JSONDecoder().decode(WebhookConfig.self, from: Data(#"{"name":"a","url":"b"}"#.utf8))
+        t.check("older webhooks: Crafting off", !hook.crafting)
+        t.check("goes to the Crafting webhooks", AlertEvent.craft(name: "X", text: "y").category == .crafting)
+    }
+
+    t.run("crafting: in front of Jake") {
+        let yes = [[box("Jake", 0.5, 0.4), box("Talk", 0.5, 0.44)], [box("Joke", 0.5, 0.4), box("Tolk", 0.5, 0.44)]]
+        for b in yes { t.check("\(b.map(\.text)): Talk", CraftReader.observe(b, image: nil) == .talk) }
+        t.check("Captain Flarg's Talk isn't Jake's", CraftReader.observe([box("Captain Flarg", 0.5, 0.4), box("Talk", 0.5, 0.44)], image: nil) == .nothing)
+        let open = box("Open", 0.34, 0.88)
+        t.check("his dialog: Open", CraftReader.observe([open, box("Leave", 0.66, 0.88)], image: nil) == .dialog(open.center))
+    }
+}

@@ -12,8 +12,8 @@ struct ComingSoonView: View {
              detail: "Use your Basic Blessings automatically."),
         Item(name: "Auto Grail of Resonance", symbol: "trophy",
              detail: "Use the Grail of Resonance automatically."),
-        Item(name: "Crafting", symbol: "hammer",
-             detail: "Craft items automatically. Being worked on, no date yet."),
+        Item(name: "Potion crafting", symbol: "hammer",
+             detail: "Follow your potion crafts like the ones at Jake's."),
     ]
 
     var body: some View {
