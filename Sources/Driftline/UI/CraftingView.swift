@@ -8,7 +8,7 @@ private final class CraftForm: ObservableObject {
     @Published var typed = ""
 }
 
-/// Crafts to follow at Jake's: what to craft, how often to check, the way there (owner 2026-12-15).
+/// Crafts to follow at Jake's and at the potion cauldron: what to craft, how often to check, the way there (owner 2026-12-15).
 struct CraftingView: View {
     @Bindable var model: AppModel
     @StateObject private var form = CraftForm()
@@ -18,7 +18,7 @@ struct CraftingView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Check my crafts at Jake's", isOn: $model.config.crafting.enabled)
+                Toggle("Check my crafts", isOn: $model.config.crafting.enabled)
                 Picker("Check every", selection: $model.config.crafting.everyMinutes) {
                     Text("30 minutes").tag(30)
                     Text("hour").tag(60)
@@ -27,7 +27,9 @@ struct CraftingView: View {
                 }
                 if cfg.enabled {
                     if cfg.targets.isEmpty { warning("Choose a craft below.") }
-                    if cfg.effectiveRoute() == nil { warning("Record the route to Jake below.") }
+                    ForEach(CraftStation.allCases.filter { !cfg.targets(at: $0).isEmpty && cfg.effectiveRoute(to: $0) == nil }, id: \.self) {
+                        warning("Record the route to \($0.name) below.")
+                    }
                     if !model.config.webhooks.contains(where: { $0.enabled && $0.crafting }) {
                         warning("For Discord updates, tick Crafting on a webhook in Settings.")
                     }
@@ -45,7 +47,7 @@ struct CraftingView: View {
                         }
                     }
                     .fixedSize()
-                    TextField("Or type its name", text: $form.typed, prompt: Text("Name as Jake shows it")).labelsHidden().onSubmit { add(form.typed) }
+                    TextField("Or type its name", text: $form.typed, prompt: Text("Name as the game shows it")).labelsHidden().onSubmit { add(form.typed) }
                     Button("Add") { add(form.typed) }.disabled(form.typed.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -57,31 +59,35 @@ struct CraftingView: View {
                 Text("This uses up the ingredients.").font(.callout).foregroundStyle(.secondary)
             }
 
-            Section("Route to Jake") {
-                if let r = cfg.route {
-                    Text("Your route: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s.")
-                } else if JakeRoute.builtIn != nil {
-                    Text("Built-in route. Record your own only if it misses.").foregroundStyle(.secondary)
-                } else {
-                    Text("No route yet.").foregroundStyle(.secondary)
-                }
-                HStack {
-                    if model.routeRecording {
-                        Button("Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
-                    } else {
-                        Button(cfg.route == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model, target: .jake) }
-                            .disabled(model.running)
-                            .help("Walk with W A S D, Space and ← →. Stops by itself when Jake's “Talk” shows.")
-                        if cfg.route != nil {
-                            Button("Delete route", role: .destructive) { model.config.crafting.route = nil }
-                        }
-                    }
-                }
-                if let s = model.jakeRouteStatus { Text(s).font(.callout) }
-            }
+            routeSection("Route to Jake", .jake, own: $model.config.crafting.route, status: model.jakeRouteStatus,
+                         builtIn: JakeRoute.builtIn != nil, stops: "Jake's “Talk”")
+            routeSection("Route to the potion cauldron", .cauldron, own: $model.config.crafting.cauldronRoute, status: model.cauldronRouteStatus,
+                         builtIn: CauldronRoute.builtIn != nil, stops: "the cauldron's “Craft Potion”")
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+    }
+
+    private func routeSection(_ title: String, _ target: RouteTarget, own: Binding<FlargRoute?>, status: String?,
+                              builtIn: Bool, stops: String) -> some View {
+        Section(title) {
+            if let r = own.wrappedValue {
+                Text("Your route: \(String(format: "%.1f", Double(r.durationMs) / 1000)) s.")
+            } else {
+                Text(builtIn ? "Built-in route. Record your own only if it misses." : "No route yet.").foregroundStyle(.secondary)
+            }
+            HStack {
+                if model.routeRecording {
+                    Button("Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
+                } else {
+                    Button(own.wrappedValue == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model, target: target) }
+                        .disabled(model.running)
+                        .help("Walk with W A S D, Space and ← →. Stops by itself when \(stops) shows.")
+                    if own.wrappedValue != nil { Button("Delete route", role: .destructive) { own.wrappedValue = nil } }
+                }
+            }
+            if let status { Text(status).font(.callout) }
+        }
     }
 
     private func warning(_ text: String) -> some View {

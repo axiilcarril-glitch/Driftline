@@ -46,6 +46,8 @@ public struct CraftVisit: Sendable {
     private var current: CraftResult
     private var misses = 0
     private var unreadLooks = 0
+    /// The recipe shown just before the click, nil if it couldn't be read whole.
+    private var before: [CraftIngredient]?
     public private(set) var results: [CraftResult] = []
 
     public init(targets: [CraftTarget], turnAutoOn: Bool, craftWhenReady: Bool) {
@@ -71,23 +73,27 @@ public struct CraftVisit: Sendable {
             return s.search.map { .search($0, CraftNames.searchWord(current.target.name)) } ?? .wait(300)
 
         case .pick(let looks):
-            if let p = s.entry(current.target.name) { phase = .picked(looks: 0, clicks: 1); return .click(p) }
+            if let p = s.entry(current.target.name) {
+                phase = .picked(looks: 0, clicks: 1)
+                before = s.unread == 0 ? s.recipe : nil
+                return .click(p)
+            }
             phase = .pick(looks: looks + 1)
             if looks < 4 { return .wait(500) }
             // The search didn't bring it up: empty it and go through the whole list.
             if looks == 4, let bar = s.search { return .search(bar, "") }
             if looks < 30 { return .scroll(CGPoint(x: s.search?.x ?? 0.86, y: 0.6), lines: 4) }
-            return fail("Not found in Jake's \(current.target.tab.rawValue) tab: check its name", s)
+            return fail("Not found in the \(current.target.tab.label) tab of \(current.target.tab.station.menu): check its name", s)
 
         case .picked(let looks, let clicks):
             // Only the chosen craft's own recipe is read, never the one shown before.
-            if let t = s.title, CraftNames.same(t, current.target.name), !s.recipe.isEmpty {
+            if !s.recipe.isEmpty, shows(s) || (looks >= 3 && coveredButChanged(s)) {
                 phase = .reading(scrolls: 0)
                 return .scroll(Self.recipeCentre(s), lines: -10)
             }
             if looks < 4 { phase = .picked(looks: looks + 1, clicks: clicks); return .wait(500) }
             if clicks < 2, let p = s.entry(current.target.name) { phase = .picked(looks: 0, clicks: clicks + 1); return .click(p) }
-            return fail("Its recipe didn't show after clicking it", s)
+            return fail("Couldn't make sure its recipe was the one on screen", s)
 
         case .reading(let scrolls):
             if s.unread > 0, unreadLooks < 3 { unreadLooks += 1; return .wait(300) }
@@ -150,6 +156,19 @@ public struct CraftVisit: Sendable {
         }
     }
 
+    private func shows(_ s: CraftScreen) -> Bool {
+        s.title.map { CraftNames.same($0, PotionCatalog.tileName(current.target.name)) } ?? false
+    }
+
+    /// Chat messages cover the name even with the chat closed (owner's screenshot 2026-12-16). Then the
+    /// recipe must be another one than before the click, and the name not readable as another craft's.
+    private func coveredButChanged(_ s: CraftScreen) -> Bool {
+        guard let before, s.unread == 0 else { return false }
+        if let t = s.title, CraftCatalog.all.contains(where: { CraftNames.same($0, t) }) || s.entries.contains(where: { CraftNames.same(CraftScreen.withoutTags($0.text), t) }) { return false }
+        let kept = s.recipe.filter { i in before.contains { $0.need == i.need && CraftNames.same($0.name, i.name) } }.count
+        return kept * 2 < s.recipe.count
+    }
+
     private static func recipeCentre(_ s: CraftScreen) -> CGPoint {
         CGPoint(x: 0.14, y: (s.openRecipe?.y ?? 0.77) - 0.115)
     }
@@ -159,12 +178,15 @@ public struct CraftVisit: Sendable {
         if case .closing = phase { return .finished }
         guard case .opening(let presses, let since, let looks) = phase else {
             misses += 1
-            return misses > 10 ? .giveUp("Jake's menu closed while reading it") : .wait(400)
+            return misses > 10 ? .giveUp("The menu closed while reading it") : .wait(400)
         }
-        if looks > 45 { return .giveUp("Jake's menu didn't open") }
-        if case .dialog(let open) = obs { phase = .opening(presses: presses, since: 0, looks: looks + 1); return .click(open) }
+        let place = targets[0].tab.station
+        if looks > 45 { return .giveUp("\(place.menu) didn't open") }
+        if case .dialog(let open) = obs, place == .jake { phase = .opening(presses: presses, since: 0, looks: looks + 1); return .click(open) }
         // His words come first and the buttons after: E again only if nothing came for 3 s.
-        if case .talk = obs, presses == 0 || since >= 6, presses < 4 { phase = .opening(presses: presses + 1, since: 0, looks: looks + 1); return .press(.e) }
+        // At the cauldron only its own F: Stella's Talk is never answered (owner 2026-12-16).
+        let key: GameKey? = switch (place, obs) { case (.jake, .talk): .e; case (.cauldron, .cauldron): .f; default: nil }
+        if let key, presses == 0 || since >= 6, presses < 4 { phase = .opening(presses: presses + 1, since: 0, looks: looks + 1); return .press(key) }
         phase = .opening(presses: presses, since: since + 1, looks: looks + 1)
         return .wait(500)
     }

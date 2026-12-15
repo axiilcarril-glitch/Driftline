@@ -10,8 +10,10 @@ enum RouteTarget {
     case flarg, fishingSpot
     /// Jake's Workshop (owner 2026-12-15).
     case jake
-    var place: String { switch self { case .flarg: "Captain Flarg"; case .fishingSpot: "The fishing spot"; case .jake: "Jake" } }
-    var ends: String { switch self { case .flarg: "“Talk” appears"; case .fishingSpot: "the Fishing panel appears"; case .jake: "Jake's “Talk” appears" } }
+    /// The potion cauldron beside Stella (owner 2026-12-16).
+    case cauldron
+    var place: String { switch self { case .flarg: "Captain Flarg"; case .fishingSpot: "The fishing spot"; case .jake: "Jake"; case .cauldron: "The potion cauldron" } }
+    var ends: String { switch self { case .flarg: "“Talk” appears"; case .fishingSpot: "the Fishing panel appears"; case .jake: "Jake's “Talk” appears"; case .cauldron: "the cauldron's “Craft Potion” appears (Stella's “Talk” doesn't count)" } }
 }
 
 @MainActor
@@ -30,6 +32,7 @@ final class RouteRecording {
         case .flarg: model.routeStatus = text
         case .fishingSpot: model.spotRouteStatus = text
         case .jake: model.jakeRouteStatus = text
+        case .cauldron: model.cauldronRouteStatus = text
         }
     }
 
@@ -62,7 +65,7 @@ final class RouteRecording {
         let target = target
         RunLog.log("route recording started (\(target.place))")
         defer {
-            let status = switch target { case .flarg: model.routeStatus; case .fishingSpot: model.spotRouteStatus; case .jake: model.jakeRouteStatus }
+            let status = switch target { case .flarg: model.routeStatus; case .fishingSpot: model.spotRouteStatus; case .jake: model.jakeRouteStatus; case .cauldron: model.cauldronRouteStatus }
             RunLog.log("route recording ended: \(status ?? "-")"); RunLog.end()
         }
         do {
@@ -90,7 +93,7 @@ final class RouteRecording {
                 }
             }
             let place = target.place
-            say("Recording — walk to \(target == .fishingSpot ? "the fishing spot" : place) with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when \(target.ends).", model)
+            say("Recording — walk to \(target == .fishingSpot ? "the fishing spot" : target == .cauldron ? "the potion cauldron" : place) with W A S D, Space and the ← → arrows (mouse turns aren't recorded). It stops by itself when \(target.ends).", model)
             let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
             while Date().timeIntervalSince(started) < 180 {
                 try Task.checkCancellation()
@@ -100,6 +103,7 @@ final class RouteRecording {
                 case .fishingSpot: Self.atFishingSpot(boxes)
                 case .flarg: SaleScreenReader.read(boxes) == .talk
                 case .jake: CraftReader.observe(boxes, image: nil) == .talk
+                case .cauldron: CraftReader.observe(boxes, image: nil, at: .cauldron) == .cauldron
                 }
                 if arrived {
                     let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
@@ -112,6 +116,7 @@ final class RouteRecording {
                     case .flarg: model.config.fishSale.route = route
                     case .fishingSpot: model.config.merchants.spotRoute = route
                     case .jake: model.config.crafting.route = route
+                    case .cauldron: model.config.crafting.cauldronRoute = route
                     }
                     RunLog.log("route recorded: \(route.presses) presses, \(route.durationMs) ms")
                     say("Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses.", model)

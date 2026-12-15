@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import DriftlineCore
 
-/// Goes to Jake, reads the chosen crafts and sends what changed (owner 2026-12-15).
+/// Goes to Jake and to the potion cauldron, reads the chosen crafts and sends what changed (owner 2026-12-15).
 @MainActor
 final class CraftRunner {
     private let merchants: MerchantRunner
@@ -12,11 +12,11 @@ final class CraftRunner {
     private static let restPoint = CGPoint(x: 0.5, y: 0.2)
     private static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
 
-    private func look() async throws -> (CraftObservation, CGImage, [TextBox]) {
+    private func look(_ station: CraftStation) async throws -> (CraftObservation, CGImage, [TextBox]) {
         let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
         let (obs, boxes) = try await Task.detached(priority: .userInitiated) {
             let boxes = try TextReader.read(image)
-            return (CraftReader.observe(boxes, image: RGBAImage(cgImage: image)), boxes)
+            return (CraftReader.observe(boxes, image: RGBAImage(cgImage: image), at: station), boxes)
         }.value
         return (obs, image, boxes)
     }
@@ -30,28 +30,35 @@ final class CraftRunner {
 
     /// One check of every chosen craft. Failing never stops the run: it is said, and tried again next time.
     func check(model: AppModel) async throws {
+        for station in model.config.crafting.reachable {
+            guard model.running else { return }
+            try await check(station, model: model)
+        }
+    }
+
+    private func check(_ station: CraftStation, model: AppModel) async throws {
         let cfg = model.config.crafting
+        let targets = cfg.targets(at: station)
+        model.phase = "Checking the crafts at \(station.menu)"
         func tell(_ name: String, _ text: String) {
             RunLog.log("craft: \(name): \(text.replacingOccurrences(of: "\n", with: " | "))")
             model.biomeAlerts.notify(.craft(name: name, text: text), model: model)
         }
-        guard let route = cfg.effectiveRoute() else {
-            tell("not checked", "No route to Jake yet: record it in the Crafting tab."); return
-        }
-        guard try await goToJake(route, model: model) else {
-            if model.running { tell("not checked", "Couldn't reach Jake this time. Trying again at the next check.") }
+        guard let route = cfg.effectiveRoute(to: station) else { return }
+        guard try await go(to: station, route, model: model) else {
+            if model.running { tell("\(station.menu) not checked", "Couldn't reach \(station.name) this time. Trying again at the next check.") }
             return
         }
         guard model.running else { return }
 
-        var visit = CraftVisit(targets: cfg.targets, turnAutoOn: cfg.turnAutoOn, craftWhenReady: cfg.craftWhenReady)
-        let t0 = Date(), limit = 120.0 + 60 * Double(cfg.targets.count)
+        var visit = CraftVisit(targets: targets, turnAutoOn: cfg.turnAutoOn && targets.first == cfg.targets.first, craftWhenReady: cfg.craftWhenReady)
+        let t0 = Date(), limit = 120.0 + 60 * Double(targets.count)
         var told = 0
         var failure: String? = "It took too long"
         visiting: while model.running, Date().timeIntervalSince(t0) < limit {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
-            let (obs, image, boxes) = try await look()
+            let (obs, image, boxes) = try await look(station)
             let cmd = visit.next(obs)
             if case .wait = cmd {} else { RunLog.log("craft: \(cmd)") }
             while told < visit.results.count {
@@ -79,7 +86,7 @@ final class CraftRunner {
                 try await click(p)
                 try await Task.sleep(for: .milliseconds(1200))
                 // What the game answers, to look at if it isn't confirmed.
-                let (_, after, texts) = try await look()
+                let (_, after, texts) = try await look(station)
                 RunLog.log("craft: after Craft: \(texts.map(\.text).filter { $0.count > 2 }.prefix(60).joined(separator: " | "))")
                 savePicture(after, "craft-pressed")
             case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
@@ -91,7 +98,7 @@ final class CraftRunner {
                 break visiting
             }
         }
-        if let failure, model.running, told < cfg.targets.count { tell("not checked", "\(failure). Trying again at the next check.") }
+        if let failure, model.running, told < targets.count { tell("\(station.menu) not checked", "\(failure). Trying again at the next check.") }
         try await merchants.clearLeftovers()
     }
 
@@ -112,24 +119,24 @@ final class CraftRunner {
     }
 
     /// Reset, Collection (camera), the recorded route: three tries.
-    private func goToJake(_ route: FlargRoute, model: AppModel) async throws -> Bool {
-        func atJake(_ boxes: [TextBox]) -> Bool { CraftReader.observe(boxes, image: nil) == .talk }
+    private func go(to station: CraftStation, _ route: FlargRoute, model: AppModel) async throws -> Bool {
+        func arrived(_ boxes: [TextBox]) -> Bool { CraftReader.observe(boxes, image: nil, at: station) == (station == .jake ? .talk : .cauldron) }
         for n in 1...3 {
             guard model.running else { return false }
             try await UserActivity.yield(to: model)
-            model.phase = "Going to Jake (try \(n))"
-            RunLog.log("craft: going to Jake, try \(n)")
+            model.phase = "Going to \(station.name) (try \(n))"
+            RunLog.log("craft: going to \(station.name), try \(n)")
             try await merchants.clearLeftovers()
             try await merchants.respawn()
             try await Task.sleep(for: .milliseconds(3500))
             guard try await merchants.setCamera(model: model) else { continue }
-            if try await RouteRecording.play(route, reader: merchants, region: Self.whole, arrived: atJake) { return true }
+            if try await RouteRecording.play(route, reader: merchants, region: Self.whole, arrived: arrived) { return true }
             for _ in 0..<6 {
-                if atJake(try await merchants.readText(in: Self.whole)) { return true }
+                if arrived(try await merchants.readText(in: Self.whole)) { return true }
                 try await Task.sleep(for: .milliseconds(500))
             }
-            RunLog.log("craft: no Jake at the end of the route")
-            if n == 1, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() { savePicture(img, "jake-missed") }
+            RunLog.log("craft: \(station.name) isn't at the end of the route")
+            if n == 1, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() { savePicture(img, "\(station.rawValue)-missed") }
         }
         return false
     }

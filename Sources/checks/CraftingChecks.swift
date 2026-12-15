@@ -20,7 +20,7 @@ func craftingChecks(_ t: CheckRunner) {
         t.check("the 7 ingredients and their counts", s.recipe == want, "\(s.recipe)")
         t.check("Auto is on", s.autoOn == true, "\(String(describing: s.autoOn))")
         t.check("the Auto button", s.auto.map { abs($0.x - 0.225) < 0.02 && abs($0.y - 0.77) < 0.015 } == true, "\(String(describing: s.auto))")
-        t.check("the three tabs", Set(s.tabs.keys) == Set(CraftTab.allCases), "\(s.tabs)")
+        t.check("the three tabs", Set(s.tabs.keys) == [.gear, .aura, .item] && s.station == .jake, "\(s.tabs)")
         t.check("the close cross", s.close.map { abs($0.x - 0.9635) < 0.012 && abs($0.y - 0.198) < 0.012 } == true, "\(String(describing: s.close))")
         t.check("the search bar", s.search.map { $0.x > 0.73 && abs($0.y - 0.273) < 0.015 } == true, "\(String(describing: s.search))")
         for n in ["Gravitational Device", "Darkshader", "Ragnaröker", "Hologrammer"] {
@@ -57,6 +57,91 @@ func craftingChecks(_ t: CheckRunner) {
         let left = LeftoverWindow.find(try TextReader.read(Fixtures.cgImage("jake-items", folder: "crafting")))
         if case .workshop(let x)? = left { t.check("left open: its cross", abs(x.x - 0.9635) < 0.012) } else { t.check("left open: its cross", false, "\(String(describing: left))") }
         t.check("a description isn't an entry", items?.entry("device") == nil)
+    }
+
+    t.run("crafting: the cauldron and Stella's Workshop (owner's screenshots 2026-12-16)") {
+        func see(_ n: String, _ st: CraftStation) throws -> CraftObservation {
+            let image = try Fixtures.cgImage(n, folder: "crafting")
+            return CraftReader.observe(try TextReader.read(image), image: RGBAImage(cgImage: image), at: st)
+        }
+        func shop(_ n: String) throws -> CraftScreen? { if case .workshop(let s) = try see(n, .cauldron) { s } else { nil } }
+        t.check("the cauldron's own button", try see("cauldron", .cauldron) == .cauldron)
+        t.check("not Jake", try see("cauldron", .jake) == .nothing)
+        let stella = [box("Stella", 0.4, 0.4), box("Talk", 0.4, 0.42)], cauldron = [box("Cauldron", 0.73, 0.554), box("Craft Potion", 0.75, 0.576)]
+        t.check("Stella's Talk: nothing", CraftReader.observe(stella, image: nil, at: .cauldron) == .nothing)
+        t.check("both on screen: the cauldron", CraftReader.observe(stella + cauldron, image: nil, at: .cauldron) == .cauldron)
+        t.check("her dialog: nothing to click", CraftReader.observe([box("Open", 0.34, 0.88), box("Leave", 0.66, 0.88)], image: nil, at: .cauldron) == .nothing)
+        t.check("Jake's menu isn't Stella's", try see("jake-items", .cauldron) == .nothing)
+
+        let p = try shop("stella-potions")
+        t.check("Stella's Workshop: Item and Lantern", p?.station == .cauldron && p.map { Set($0.tabs.keys) } == [.potion, .lantern], "\(String(describing: p?.tabs))")
+        t.check("nothing chosen: no recipe", p?.recipe.isEmpty == true)
+        for (n, y) in [("Fortune Potion I", 0.318), ("Fortune Potion II", 0.438), ("Fortune Potion III", 0.559), ("Haste Potion I", 0.681), ("Haste Potion II", 0.802)] {
+            t.check("\(n): its own line", p?.entry(n).map { abs($0.y - y) < 0.01 } == true, "\(String(describing: p?.entry(n)))")
+        }
+        t.check("Haste Potion III isn't in view", p != nil && p?.entry("Haste Potion III") == nil)
+        let l = try shop("stella-lanterns")
+        for n in CraftCatalog.lanterns { t.check("lantern: \(n)", l?.entry(n) != nil) }
+        let o = try shop("stella-open-recipe")
+        let want = [("Lucky Potion", 250, 250), ("Celestial", 1, 2), ("Exotic", 1, 1), ("Powered", 2, 2), ("Quartz", 5, 5)].map { CraftIngredient(name: $0.0, have: $0.1, need: $0.2) }
+        t.check("Heavenly Potion's recipe", o?.recipe == want, "\(o?.recipe ?? [])")
+        t.check("its Craft button", o?.window.map { abs($0.craft.x - 0.5625) < 0.015 && abs($0.craft.y - 0.649) < 0.01 } == true)
+        t.check("Godly Potion: the one with the Sky is Zeus", o?.entry("Godly Potion (Zeus)") != nil && o?.entry("Godly Potion (Hades)") == nil)
+        for n in ["Potion of Bound", "Heavenly Potion", "Diver Potion"] { t.check("in the list: \(n)", o?.entry(n) != nil) }
+        t.check("Auto off", o?.autoOn == false)
+    }
+
+    t.run("crafting: potions that differ only by their number or size") {
+        t.check("I, II and III", !CraftNames.same("Fortune Potion I", "Fortune Potion II") && !CraftNames.same("Fortune Potion II", "Fortune Potion III") && CraftNames.same("Fortune Potion l", "Fortune Potion I"))
+        t.check("Lucky Potion, L and XL", !CraftNames.same("Lucky Potion", "Lucky Potion L") && !CraftNames.same("Lucky Potion L", "Lucky Potion XL"))
+        for (n, w) in [("Fortune Potion III", "fortune"), ("Potion of Bound", "bound"), ("Wind Fairy Lantern", "fairy"), ("Godly Potion (Zeus)", "godly")] {
+            t.check("\(n): searched with \(w)", CraftNames.searchWord(n) == w, CraftNames.searchWord(n))
+        }
+    }
+
+    t.run("crafting: one visit to the cauldron") {
+        let x = CGPoint(x: 0.96, y: 0.2), tab = CGPoint(x: 0.79, y: 0.235), bar = CGPoint(x: 0.86, y: 0.273)
+        let item = box("Heavenly Potion", 0.85, 0.65, w: 0.12)
+        let mine = [CraftIngredient(name: "Lucky Potion", have: 1, need: 250), CraftIngredient(name: "Celestial", have: 1, need: 2)]
+        let other = [CraftIngredient(name: "Diaboli", have: 1, need: 5), CraftIngredient(name: "Wind", have: 1, need: 2)]
+        func screen(_ title: String?, _ r: [CraftIngredient]) -> CraftObservation {
+            var s = CraftScreen(tabs: [.potion: tab], search: bar, close: x, entries: [item], title: title, recipe: r, auto: nil, autoOn: nil)
+            s.station = .cauldron
+            return .workshop(s)
+        }
+        func visit() -> CraftVisit { CraftVisit(targets: [CraftTarget(name: "Heavenly Potion", tab: .potion)], turnAutoOn: true, craftWhenReady: false) }
+        var v = visit()
+        t.check("Stella's Talk or dialog: never answered", v.next(.talk) == .wait(500) && v.next(.dialog(x)) == .wait(500))
+        t.check("the cauldron: F", v.next(.cauldron) == .press(.f))
+
+        // Chat messages cover the name (owner's screenshot): the recipe must have changed with the click.
+        func run(before: [CraftIngredient], after: [CraftIngredient], title: String) -> CraftVisit {
+            var v = visit(); var clicked = false
+            _ = v.next(.cauldron)
+            for _ in 0..<60 {
+                let c = v.next(screen(title, clicked ? after : before))
+                if c == .click(item.center) { clicked = true }
+                if c == .click(x) { break }
+            }
+            return v
+        }
+        let chat = "[Rainy]: Strong wihastabdshowere eep"
+        t.check("name covered, recipe changed: read", run(before: [], after: mine, title: chat).results.first?.recipe == mine)
+        t.check("name covered, another recipe replaced: read", run(before: other, after: mine, title: chat).results.first?.recipe == mine)
+        let same = run(before: other, after: other, title: chat).results.first
+        t.check("name covered, same recipe as before: not trusted", same?.problem != nil && same?.recipe.isEmpty == true, "\(String(describing: same))")
+        t.check("another craft's name: not trusted", run(before: [], after: mine, title: "Godlike Potion").results.first?.problem != nil)
+    }
+
+    t.run("crafting: two places, two routes") {
+        var c = CraftConfig()
+        let r = FlargRoute(steps: [], durationMs: 10)
+        c.targets = [CraftTarget(name: "Heavenly Potion", tab: .potion), CraftTarget(name: "Exo Gauntlet", tab: .gear), CraftTarget(name: "Frozen Lantern", tab: .lantern)]
+        t.check("grouped by place", c.targets(at: .cauldron).map(\.name) == ["Heavenly Potion", "Frozen Lantern"] && c.targets(at: .jake).map(\.name) == ["Exo Gauntlet"])
+        c.cauldronRoute = r
+        t.check("each its own route", c.effectiveRoute(to: .cauldron) == r && c.route == nil)
+        let back = try JSONDecoder().decode(CraftConfig.self, from: JSONEncoder().encode(c))
+        t.check("saved and read back", back == c)
     }
 
     t.run("crafting: names and search words") {

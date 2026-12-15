@@ -374,17 +374,16 @@ final class FishingRunner {
             }
             return true
         }
-        // Crafting at Jake's (owner 2026-12-15): first check right after Start, then every hour.
+        // Crafting at Jake's and at the cauldron (owner 2026-12-15): first check right after Start, then every hour.
         if model.config.crafting.active, crafts.due(nowS: nowS, everyMinutes: model.config.crafting.everyMinutes) {
             crafts.done(nowS: nowS)
             // Don't leave the spot for nothing; the Crafting tab says the route is missing.
-            guard model.config.crafting.effectiveRoute() != nil else { RunLog.log("craft: no route to Jake yet, not checked"); return false }
+            guard !model.config.crafting.reachable.isEmpty else { RunLog.log("craft: no route recorded yet, not checked"); return false }
             if fishingOn { try await merchants.leaveFishing { [unowned self] in try await self.observe(withText: true) } }
-            model.phase = "Checking the crafts at Jake's"
             try await CraftRunner(merchants: merchants).check(model: model)
             guard model.running, fishingOn else { return true }
             if !(try await merchants.returnToFishing(model: model, isAtSpot: isAtSpot)) {
-                throw LostFishing("Couldn't find the fishing spot again after Jake")
+                throw LostFishing("Couldn't find the fishing spot again after checking the crafts")
             }
             return true
         }

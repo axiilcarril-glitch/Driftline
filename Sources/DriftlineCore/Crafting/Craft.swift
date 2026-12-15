@@ -1,7 +1,20 @@
 import Foundation
 
-/// The three tabs of Jake's Workshop.
-public enum CraftTab: String, Codable, CaseIterable, Sendable { case gear = "Gear", aura = "Aura", item = "Item" }
+/// The two places to craft: Jake's Workshop, and the cauldron beside Stella (owner 2026-12-16).
+public enum CraftStation: String, CaseIterable, Sendable {
+    case jake, cauldron
+    public var tabs: [CraftTab] { CraftTab.allCases.filter { $0.station == self } }
+    public var name: String { self == .jake ? "Jake" : "the potion cauldron" }
+    public var menu: String { self == .jake ? "Jake's Workshop" : "Stella's Workshop" }
+}
+
+/// The tabs of both menus: Gear, Aura and Item at Jake's, Item (potions) and Lantern at Stella's.
+public enum CraftTab: String, Codable, CaseIterable, Sendable {
+    case gear = "Gear", aura = "Aura", item = "Item", potion = "Potion", lantern = "Lantern"
+    public var station: CraftStation { self == .potion || self == .lantern ? .cauldron : .jake }
+    /// What the game writes on the tab.
+    public var label: String { self == .potion ? "Item" : rawValue }
+}
 
 /// A craft the player wants to follow.
 public struct CraftTarget: Codable, Equatable, Hashable, Sendable {
@@ -36,14 +49,21 @@ public struct CraftConfig: Codable, Equatable, Sendable {
     /// Uses up the ingredients, so off until the player turns it on.
     public var craftWhenReady = false
     public var route: FlargRoute?
+    /// The way to the potion cauldron.
+    public var cauldronRoute: FlargRoute?
     public var last: [CraftProgress] = []
 
     public init() {}
     public var active: Bool { enabled && !targets.isEmpty }
     /// The owner's own route first, else the built-in one.
-    public func effectiveRoute(builtIn: FlargRoute? = JakeRoute.builtIn) -> FlargRoute? { route ?? builtIn }
+    public func effectiveRoute(to station: CraftStation) -> FlargRoute? {
+        station == .jake ? route ?? JakeRoute.builtIn : cauldronRoute ?? CauldronRoute.builtIn
+    }
+    public func targets(at station: CraftStation) -> [CraftTarget] { targets.filter { $0.tab.station == station } }
+    /// Where there is something to check and a way to get there.
+    public var reachable: [CraftStation] { CraftStation.allCases.filter { !targets(at: $0).isEmpty && effectiveRoute(to: $0) != nil } }
 
-    enum CodingKeys: String, CodingKey { case enabled, targets, everyMinutes, turnAutoOn, craftWhenReady, route, last }
+    enum CodingKeys: String, CodingKey { case enabled, targets, everyMinutes, turnAutoOn, craftWhenReady, route, cauldronRoute, last }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = CraftConfig()
@@ -53,6 +73,7 @@ public struct CraftConfig: Codable, Equatable, Sendable {
         turnAutoOn = c.lenient(.turnAutoOn, d.turnAutoOn)
         craftWhenReady = c.lenient(.craftWhenReady, d.craftWhenReady)
         route = c.lenient(.route, d.route)
+        cauldronRoute = c.lenient(.cauldronRoute, d.cauldronRoute)
         last = c.lenient(.last, [Lossy<CraftProgress>]()).compactMap(\.value)
     }
 }
@@ -60,6 +81,11 @@ public struct CraftConfig: Codable, Equatable, Sendable {
 /// The way from the spawn to Jake, the same for everyone (owner 2026-12-15). Before each release, copy
 /// the owner's `crafting.route` from config.json here. None recorded yet.
 public enum JakeRoute {
+    public static let builtIn: FlargRoute? = nil
+}
+
+/// The way from the spawn to the potion cauldron: same rule, from the owner's `crafting.cauldronRoute`.
+public enum CauldronRoute {
     public static let builtIn: FlargRoute? = nil
 }
 
@@ -77,8 +103,17 @@ public enum CraftCatalog {
     /// The whole Item tab (owner's screenshot 2026-12-16).
     public static let items = ["Strange Controller", "Biome Randomizer", "Item Collector", "Singularity Catalyst"]
 
+    /// Stella's Item tab: seen on the owner's screenshots of 2026-12-16, plus Haste III, Godlike and the two
+    /// other Godly versions (not seen there). New ones can be typed in the app.
+    public static let potions = ["Fortune Potion I", "Fortune Potion II", "Fortune Potion III", "Haste Potion I", "Haste Potion II",
+                                 "Haste Potion III", "Rage Potion", "Diver Potion", "Potion of Bound", "Heavenly Potion",
+                                 "Godly Potion (Zeus)", "Godly Potion (Poseidon)", "Godly Potion (Hades)", "Godlike Potion"]
+    /// The start of her Lantern tab (the list goes on below).
+    public static let lanterns = ["Wind Fairy Lantern", "Frozen Lantern", "Abyssal Lantern", "Gilded Dust Lantern", "Eternal Flaming Lantern"]
+    static let all = CraftTab.allCases.flatMap(names)
+
     public static func names(_ tab: CraftTab) -> [String] {
-        switch tab { case .gear: gears; case .aura: auras; case .item: items }
+        switch tab { case .gear: gears; case .aura: auras; case .item: items; case .potion: potions; case .lantern: lanterns }
     }
 }
 
@@ -90,26 +125,47 @@ public enum CraftNames {
     }
     /// The same name, one misread letter allowed in a long one.
     public static func same(_ a: String, _ b: String) -> Bool {
-        let x = fold(a), y = fold(b)
+        let (p, i) = split(a), (q, j) = split(b)
+        guard i == j else { return false }
+        let x = fold(p), y = fold(q)
         guard !x.isEmpty, !y.isEmpty else { return false }
         return x == y || (min(x.count, y.count) >= 7 && FishSaleConfig.distance(x, y) <= 1)
+    }
+    /// "Fortune Potion II" → ("Fortune Potion", "II"): what tells such potions apart is never guessed.
+    /// I is read as l, 1 or |, and II as U.
+    static func split(_ s: String) -> (String, String) {
+        let words = s.split(separator: " ").map(String.init)
+        guard words.count > 1, let last = words.last, last.count <= 3 else { return (s, "") }
+        let rest = words.dropLast().joined(separator: " ")
+        if last == "L" || last == "XL" { return (rest, last) }
+        guard last.allSatisfy({ "Il1|U".contains($0) }) else { return (s, "") }
+        return (rest, last.map { $0 == "U" ? "II" : "I" }.joined())
+    }
+    /// The same numbered potion, badly read ("Fnrtune Dntinn UI" for Fortune Potion III, dark green on black).
+    static func looksLike(_ read: String, _ name: String) -> Bool {
+        let (p, i) = split(read), (q, j) = split(name)
+        let x = Array(fold(p)), y = Array(fold(q))
+        return !i.isEmpty && i == j && x.count == y.count && x.count >= 9 && zip(x, y).filter { $0 != $1 }.count <= x.count / 3
     }
     /// What to type in Jake's search bar: the longest run of plain letters (no accents, never Q),
     /// leaving out the words many gears share.
     public static func searchWord(_ name: String) -> String {
-        let words = name.lowercased().split { !($0.isASCII && $0.isLetter) || $0 == "q" }.map(String.init)
-        let own = words.filter { $0.count >= 2 && !["device", "gauntlet", "glove", "the"].contains($0) }
+        let words = PotionCatalog.tileName(name).lowercased().split { !($0.isASCII && $0.isLetter) || $0 == "q" }.map(String.init)
+        let own = words.filter { $0.count >= 2 && !["device", "gauntlet", "glove", "the", "potion", "lantern"].contains($0) }
         return (own.isEmpty ? words : own).reduce("") { $1.count > $0.count ? $1 : $0 }
     }
     /// Ingredients as the game writes them, to undo the font's o/a.
     static let ingredients = [
         "Aquamarine", "Aquatic", "Arcane", "Astral", "Bleeding", "Bounded", "Celestial", "Common", "Copper", "Corrosive", "Crystallized",
         "Diaboli", "Divinus", "Emerald", "Exotic", "Flushed", "Forbidden", "Gear Basing", "Gilded", "Glacier", "Good", "Hazard", "Ink",
-        "Jackpot", "Lunar", "Magnetic", "Natural", "Nautilus", "Precious", "Quartz", "Rage", "Rare", "Ruby", "Sapphire", "Sidereum",
+        "Jackpot", "Lunar", "Magnetic", "Natural", "Nautilus", "Powered", "Precious", "Quartz", "Rage", "Rare", "Ruby", "Sapphire", "Sidereum",
         "Solar", "Starlight", "Topaz", "Uncommon", "Undead", "Wind",
-    ]
+        "Lucky Potion", "Lucky Potion L", "Lucky Potion XL", "Speed Potion", "Speed Potion L", "Speed Potion XL",
+    ] + CraftCatalog.potions
     static func ingredient(_ read: String) -> String {
-        ingredients.first { fold($0) == fold(read) } ?? ingredients.first { same($0, read) } ?? read.trimmingCharacters(in: .whitespaces)
+        ingredients.first { fold($0) == fold(read) && split($0).1 == split(read).1 } ?? ingredients.first { same($0, read) }
+            // "Ouartz": short, so one wrong letter only from six up.
+            ?? ingredients.first { let a = fold($0), b = fold(read); return a.count == 6 && b.count == 6 && FishSaleConfig.distance(a, b) <= 1 } ?? read.trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -124,7 +180,7 @@ public enum CraftReport {
         var lines = ["\(now.filter(\.done).count) of \(now.count) ingredients done"]
         let missing = now.filter { !$0.done }
         if craft == .done { lines.append("**Crafted!** Its recipe has started over.") }
-        else if craft == .unconfirmed { lines.append("Pressed Craft, but couldn't confirm it worked: check it at Jake's.") }
+        else if craft == .unconfirmed { lines.append("Pressed Craft, but couldn't confirm it worked: check it in the game.") }
         else if missing.isEmpty, !partial { lines.append("Everything is there: ready to craft.") }
         if craft == .notTried, !missing.isEmpty {
             lines.append("Still needed:")

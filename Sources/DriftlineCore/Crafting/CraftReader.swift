@@ -10,6 +10,7 @@ public struct CraftWindow: Equatable, Sendable {
 
 /// Jake's Workshop as read from a frame (owner's screenshots 2026-12-16). Points are normalized.
 public struct CraftScreen: Equatable, Sendable {
+    public var station = CraftStation.jake
     public var tabs: [CraftTab: CGPoint]
     public var search: CGPoint?
     public var close: CGPoint?
@@ -30,7 +31,24 @@ public struct CraftScreen: Equatable, Sendable {
         self.tabs = tabs; self.search = search; self.close = close; self.entries = entries; self.title = title
         self.recipe = recipe; self.auto = auto; self.autoOn = autoOn
     }
-    public func entry(_ name: String) -> CGPoint? { entries.first { CraftNames.same($0.text, name) }?.center }
+    public func entry(_ name: String) -> CGPoint? {
+        let tile = PotionCatalog.tileName(name)
+        let hits = entries.filter { CraftNames.same(Self.withoutTags($0.text), tile) }
+        // The three Godly Potions have the same name: the text under it tells which.
+        if tile != name {
+            return hits.first { h in
+                let under = entries.filter { $0.rect.midY > h.rect.midY && $0.rect.midY < h.rect.midY + 0.07 }.map(\.text).joined(separator: " ")
+                return PotionCatalog.version(of: under) == name
+            }?.center
+        }
+        return (hits.first ?? entries.first { CraftNames.looksLike($0.text, name) })?.center
+    }
+    /// "[Lantern] Frozen Lantern [Pocket]" → "Frozen Lantern". A name that is itself in brackets is kept.
+    static func withoutTags(_ s: String) -> String {
+        let t = s.replacingOccurrences(of: #"^\s*\[\s*\S+?\s*[\]1|]\s*"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*\[\s*\S+\s*[\]1|]?\s*$"#, with: "", options: .regularExpression)
+        return CraftNames.fold(t).count >= 3 ? t : s
+    }
 }
 
 public enum CraftObservation: Equatable, Sendable {
@@ -39,12 +57,22 @@ public enum CraftObservation: Equatable, Sendable {
     /// His dialog: [Open] [Who are you?] [Leave].
     case dialog(CGPoint)
     case workshop(CraftScreen)
+    /// "Cauldron · Craft Potion", on F (owner 2026-12-16).
+    case cauldron
 }
 
 public enum CraftReader {
-    public static func observe(_ boxes: [TextBox], image: RGBAImage?) -> CraftObservation {
-        if let s = read(boxes, image: image) { return .workshop(s) }
+    public static func observe(_ boxes: [TextBox], image: RGBAImage?, at station: CraftStation = .jake) -> CraftObservation {
+        if let s = read(boxes, image: image) { return s.station == station ? .workshop(s) : .nothing }
         let f = boxes.map { (CraftNames.fold($0.text), $0) }
+        if station == .cauldron {
+            // Stella stands right beside it and her Talk doesn't open the menu: only the cauldron's own
+            // button counts, and nothing of hers is ever answered (owner 2026-12-16).
+            guard let craft = f.first(where: { $0.0 == "craftpatian" })?.1,
+                  f.contains(where: { CraftNames.same($0.0, "cauldron") && abs($0.1.rect.midY - craft.rect.midY) < 0.05 && abs($0.1.rect.minX - craft.rect.minX) < 0.05 })
+            else { return .nothing }
+            return .cauldron
+        }
         if let open = f.first(where: { $0.0 == "apen" })?.1, f.contains(where: { $0.0 == "leave" || $0.0 == "whaareyau" }) { return .dialog(open.center) }
         // "Jake" right above "Talk".
         if let talk = f.first(where: { $0.0 == "talk" })?.1,
@@ -56,10 +84,11 @@ public enum CraftReader {
     public static func read(_ boxes: [TextBox], image: RGBAImage?) -> CraftScreen? {
         func fold(_ b: TextBox) -> String { CraftNames.fold(b.text) }
         guard let head = boxes.first(where: { fold($0).contains("warkshap") && $0.rect.midX > 0.6 }) else { return nil }
+        let station = fold(head).contains("stell") ? CraftStation.cauldron : .jake
         var tabs: [CraftTab: CGPoint] = [:]
         for b in boxes where b.rect.midX > 0.6 && b.rect.midY > head.rect.midY && b.rect.midY < head.rect.midY + 0.07 {
             // "Aurol": the button's corner is read as a letter.
-            for t in CraftTab.allCases where fold(b).hasPrefix(CraftNames.fold(t.rawValue)) && fold(b).count <= t.rawValue.count + 1 { tabs[t] = b.center }
+            for t in station.tabs where fold(b).hasPrefix(CraftNames.fold(t.label)) && fold(b).count <= t.label.count + 1 { tabs[t] = b.center }
         }
         guard tabs.count >= 2 else { return nil }
 
@@ -75,6 +104,7 @@ public enum CraftReader {
         let recipeTitle = left.first { fold($0) == "recipe" && $0.rect.midY > 0.5 }
         let open = left.first { fold($0).contains("apenrecipe") }
         var s = CraftScreen(tabs: tabs, search: search, close: close, entries: entries, title: nil, recipe: [], auto: nil, autoOn: nil)
+        s.station = station
         s.openRecipe = open?.center
         s.title = left.filter { $0.rect.midY > 0.255 && $0.rect.midY < 0.30 && fold($0).count >= 3 }
             .min { $0.rect.minY < $1.rect.minY }?.text.trimmingCharacters(in: .whitespaces)

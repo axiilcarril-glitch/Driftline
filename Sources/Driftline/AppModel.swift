@@ -32,6 +32,7 @@ final class AppModel {
     var routeStatus: String?
     var spotRouteStatus: String?
     var jakeRouteStatus: String?
+    var cauldronRouteStatus: String?
     var routeRecording = false
     /// Potions tab: "Pop now" test running, and its last result.
     var potionTest = false
