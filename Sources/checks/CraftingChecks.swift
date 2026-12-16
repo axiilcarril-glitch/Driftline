@@ -145,6 +145,42 @@ func craftingChecks(_ t: CheckRunner) {
         t.check("saved and read back", back == route)
     }
 
+    t.run("routes: a key pressed as soon as Collection closes isn't lost") {
+        // Owner 2026-12-16: the camera turn at the start of the cauldron route was missing. Driftline listens
+        // from the click on [Exit], and is ready (where a replay starts) 1400 ms later.
+        var early = RouteRecorder()
+        early.key(code: 124, down: true, isRepeat: false, atMs: 600)
+        early.key(code: 124, down: false, isRepeat: false, atMs: 1900)
+        early.key(code: 13, down: true, isRepeat: false, atMs: 2500)
+        early.key(code: 13, down: false, isRepeat: false, atMs: 3000)
+        let a = early.finish(atMs: 3400, readyMs: 1400)
+        t.check("a turn begun before ready is whole, and starts the route",
+                a.steps == [RouteStep(key: .right, down: true, atMs: 0), RouteStep(key: .right, down: false, atMs: 1300),
+                            RouteStep(key: .w, down: true, atMs: 1900), RouteStep(key: .w, down: false, atMs: 2400)] && a.durationMs == 2800, "\(a)")
+
+        var later = RouteRecorder()
+        later.key(code: 13, down: true, isRepeat: false, atMs: 2000)
+        later.key(code: 13, down: false, isRepeat: false, atMs: 2500)
+        let b = later.finish(atMs: 3000, readyMs: 1400)
+        t.check("first key after ready: counted from ready, as before", b.steps.map(\.atMs) == [600, 1100] && b.durationMs == 1600, "\(b)")
+
+        var heldRepeat = RouteRecorder()
+        heldRepeat.key(code: 124, down: true, isRepeat: true, atMs: 40)
+        heldRepeat.key(code: 124, down: true, isRepeat: true, atMs: 70)
+        heldRepeat.key(code: 124, down: false, isRepeat: false, atMs: 900)
+        let c = heldRepeat.finish(atMs: 2000, readyMs: 1400)
+        t.check("already held when listening starts: held from the start",
+                c.steps == [RouteStep(key: .right, down: true, atMs: 0), RouteStep(key: .right, down: false, atMs: 900)], "\(c)")
+
+        var heldQuiet = RouteRecorder()
+        heldQuiet.key(code: 13, down: true, isRepeat: false, atMs: 200)
+        heldQuiet.key(code: 124, down: false, isRepeat: false, atMs: 700)
+        let d = heldQuiet.finish(atMs: 2000, readyMs: 1400)
+        t.check("the same when only its release is seen",
+                d.steps.first == RouteStep(key: .right, down: true, atMs: 0) && d.steps.contains(RouteStep(key: .right, down: false, atMs: 700)), "\(d)")
+        t.check("camera turns are counted", a.turns == 1 && b.turns == 0)
+    }
+
     t.run("crafting: two places, two routes") {
         var c = CraftConfig()
         let r = FlargRoute(steps: [], durationMs: 10)

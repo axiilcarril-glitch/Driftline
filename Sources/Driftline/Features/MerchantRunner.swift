@@ -23,7 +23,8 @@ final class MerchantRunner {
     /// Opens Collection, then presses its [Exit]: the game turns the camera back the same way every time,
     /// so a route recorded after it always starts looking the same way (owner 2026-12-03). The screen hides
     /// the left menu, so [Exit] is the only way out (owner's screenshot). False if it didn't open.
-    func resetCameraWithCollection() async throws -> Bool {
+    /// `onExit` runs after each click on [Exit]: the player can move from then on.
+    func resetCameraWithCollection(onExit: (() -> Void)? = nil) async throws -> Bool {
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         try await setChat(open: false)    // open, it covers [Exit] (owner 2026-12-03)
         // The Daily Rewards panel takes the click on the book (owner's picture, 2026-12-11 01:07).
@@ -53,6 +54,7 @@ final class MerchantRunner {
             let screen = CollectionScreen.read(try await readText(in: whole))
             guard screen.isOpen, let exit = screen.exit else { break }
             try await InputPoster.shared.click(atNormalized: exit)
+            onExit?()
             try InputPoster.shared.hover(atNormalized: SaleRunner.restPoint)
             try await Task.sleep(for: .milliseconds(900))
         }

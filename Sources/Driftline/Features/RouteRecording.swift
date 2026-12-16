@@ -121,21 +121,18 @@ final class RouteRecording {
             try await Task.sleep(for: .milliseconds(3500))
             // Collection opened and closed: the camera always ends up the same way (owner 2026-12-03).
             say("Setting the camera (Collection)…", model)
-            let aligned = try await runner.resetCameraWithCollection()
+            // Listening starts with the click on [Exit]: the next second, spent checking that Collection
+            // closed, used to lose the first camera turn (owner 2026-12-16).
+            let aligned = try await runner.resetCameraWithCollection { self.listen() }
             InputPoster.shared.disarm()
             guard aligned else {
+                endMonitor()
                 say("Collection didn't open: nothing recorded. Try again.", model)
                 return
             }
 
-            recorder = RouteRecorder()
-            started = Date()
-            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { e in
-                MainActor.assumeIsolated {
-                    let ms = Int(Date().timeIntervalSince(RouteRecording.shared.started) * 1000)
-                    RouteRecording.shared.recorder.key(code: e.keyCode, down: e.type == .keyDown, isRepeat: e.isARepeat, atMs: ms)
-                }
-            }
+            if monitor == nil { listen() }
+            let readyMs = Int(Date().timeIntervalSince(started) * 1000)
             let place = target.place
             say("Recording — walk to \(target == .fishingSpot ? "the fishing spot" : target == .cauldron ? "the potion cauldron" : place) with W A S D (Z Q S D on a French keyboard) or ↑ ↓, Space, and ← → to turn (mouse turns aren't recorded). It stops by itself when \(target.ends).", model)
             let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -150,7 +147,7 @@ final class RouteRecording {
                 case .cauldron: CraftReader.observe(boxes, image: nil, at: .cauldron) == .cauldron
                 }
                 if arrived {
-                    let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000))
+                    let route = recorder.finish(atMs: Int(Date().timeIntervalSince(started) * 1000), readyMs: readyMs)
                     endMonitor()
                     guard route.presses > 0 else {
                         say("\(place) reached, but no key was seen. Allow Driftline in System Settings → Privacy & Security → Input Monitoring, then record again.", model)
@@ -162,8 +159,8 @@ final class RouteRecording {
                     case .jake: model.config.crafting.route = route
                     case .cauldron: model.config.crafting.cauldronRoute = route
                     }
-                    RunLog.log("route recorded: \(route.presses) presses, \(route.durationMs) ms")
-                    say("Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses.", model)
+                    RunLog.log("route recorded: \(route.presses) presses, \(route.turns) camera turns, \(route.durationMs) ms (ready after \(readyMs) ms)")
+                    say("Route saved: \(String(format: "%.1f", Double(route.durationMs) / 1000)) s, \(route.presses) key presses, \(route.turns) of them camera turns (← →).", model)
                     return
                 }
             }
@@ -175,6 +172,19 @@ final class RouteRecording {
             endMonitor()
             InputPoster.shared.disarm()
             say("Recording failed: \(error)", model)
+        }
+    }
+
+    /// Starts (or restarts) the recording from now.
+    private func listen() {
+        endMonitor()
+        recorder = RouteRecorder()
+        started = Date()
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { e in
+            MainActor.assumeIsolated {
+                let ms = Int(Date().timeIntervalSince(RouteRecording.shared.started) * 1000)
+                RouteRecording.shared.recorder.key(code: e.keyCode, down: e.type == .keyDown, isRepeat: e.isARepeat, atMs: ms)
+            }
         }
     }
 
