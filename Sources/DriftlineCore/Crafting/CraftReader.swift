@@ -27,6 +27,8 @@ public struct CraftScreen: Equatable, Sendable {
     public var window: CraftWindow?
     /// "You've crafted Fortune Potion I.": the name, while the game shows it.
     public var crafted: String?
+    /// The game asks "Are you sure you want to add every unlocked aura and item you own in the recipe?".
+    public var warning = false
     /// Recipe lines with a name or a count missing.
     public var unread = 0
 
@@ -137,6 +139,7 @@ public enum CraftReader {
             if let image { s.autoOn = isGreen(image, around: p) }
         }
         s.window = window(boxes)
+        s.warning = isWarning(boxes)
         s.crafted = craftedName(boxes)
         return s
     }
@@ -172,14 +175,30 @@ public enum CraftReader {
         return nil
     }
 
+    /// Found from its title, Add Everything or Craft, whichever is read: over a busy background the title
+    /// wasn't, and Driftline kept pressing Open Recipe (owner's log 2026-12-24). They are at fixed distances.
     static func window(_ boxes: [TextBox]) -> CraftWindow? {
-        guard let head = boxes.first(where: { CraftNames.fold($0.text).contains("addingredient") && $0.rect.midX > 0.3 && $0.rect.midX < 0.7 }),
-              let everything = boxes.first(where: { reads($0, as: "addeverything") && $0.rect.midY > head.rect.midY && $0.rect.midY < head.rect.midY + 0.35
-                  && $0.rect.midX < head.rect.midX - 0.03 && $0.rect.midX > 0.3 })
-        else { return nil }
-        // Craft is right of "Add Everything", on its row (its own text is misread: "Crofi").
-        return CraftWindow(craft: CGPoint(x: head.rect.midX + 0.0625, y: everything.rect.midY), close: CGPoint(x: head.rect.midX + 0.1185, y: head.rect.midY - 0.0005),
-                           everything: CGPoint(x: head.rect.midX - 0.0625, y: everything.rect.midY))
+        guard !isWarning(boxes) else { return nil }
+        let middle = boxes.filter { $0.rect.midX > 0.3 && $0.rect.midX < 0.7 }
+        let head = middle.first { CraftNames.fold($0.text).contains("addingredient") }
+        // Below the title, and never "Add everything completed." at the bottom of the screen.
+        let row = middle.filter { b in head.map { b.rect.midY > $0.rect.midY && b.rect.midY < $0.rect.midY + 0.35 } ?? (b.rect.midY > 0.5 && b.rect.midY < 0.8) }
+        let everything = row.first { reads($0, as: "addeverything") && $0.rect.midX < (head?.rect.midX ?? 0.5) - 0.03 }
+        let craft = row.first { FishSaleConfig.distance(CraftNames.fold($0.text), "craft") <= 1 && $0.rect.midX > (head?.rect.midX ?? 0.5) + 0.03 }
+        guard let button = everything ?? craft else { return nil }
+        let x = head?.rect.midX ?? everything.map { $0.rect.midX + 0.0625 } ?? button.rect.midX - 0.0625
+        let y = button.rect.midY, top = head?.rect.midY ?? y - 0.2635
+        return CraftWindow(craft: CGPoint(x: x + 0.0625, y: y), close: CGPoint(x: x + 0.1185, y: top - 0.0005), everything: CGPoint(x: x - 0.0625, y: y))
+    }
+
+    /// "WARNING: Are you sure you want to add every unlocked aura and item you own in the recipe? This can't
+    /// be reversed.", over the same window (owner's picture 2026-12-24).
+    static func isWarning(_ boxes: [TextBox]) -> Bool {
+        boxes.contains { b in
+            guard b.rect.midX > 0.35, b.rect.midX < 0.65, b.rect.midY > 0.38, b.rect.midY < 0.65 else { return false }
+            let f = CraftNames.fold(b.text)
+            return ["warning", "areyausure", "cantbereversed", "dantshawthis"].contains { f.contains($0) }
+        }
     }
 
     /// "(152 /152)", with the letters the font's digits are read as.

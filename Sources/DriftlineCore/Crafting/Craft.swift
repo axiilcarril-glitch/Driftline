@@ -63,7 +63,12 @@ public struct CraftConfig: Codable, Equatable, Sendable {
     /// Where there is something to check and a way to get there.
     public var reachable: [CraftStation] { CraftStation.allCases.filter { !targets(at: $0).isEmpty && effectiveRoute(to: $0) != nil } }
 
-    enum CodingKeys: String, CodingKey { case enabled, targets, everyMinutes, turnAutoOn, craftWhenReady, route, cauldronRoute, last }
+    /// Craft here: seconds from one press of Craft to the next, chosen by the user (owner 2026-12-24).
+    public var hereEverySeconds = 10
+    /// One round takes about 5 s; Roblox disconnects after 20 minutes without input.
+    public static func hereSeconds(_ n: Int) -> Int { min(900, max(5, n)) }
+
+    enum CodingKeys: String, CodingKey { case enabled, targets, everyMinutes, turnAutoOn, craftWhenReady, route, cauldronRoute, last, hereEverySeconds }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = CraftConfig()
@@ -75,6 +80,7 @@ public struct CraftConfig: Codable, Equatable, Sendable {
         route = c.lenient(.route, d.route)
         cauldronRoute = c.lenient(.cauldronRoute, d.cauldronRoute)
         last = c.lenient(.last, [Lossy<CraftProgress>]()).compactMap(\.value)
+        hereEverySeconds = Self.hereSeconds(c.lenient(.hereEverySeconds, d.hereEverySeconds))
     }
 }
 

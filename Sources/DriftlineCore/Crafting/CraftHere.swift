@@ -4,20 +4,21 @@ import CoreGraphics
 /// Driftline only presses Add Everything, then Craft, again and again. It never walks and never picks a recipe.
 public struct CraftHere: Sendable {
     public enum Command: Equatable, Sendable {
-        case open(CGPoint), addEverything(CGPoint), craft(CGPoint), wait(Int), stop(String)
+        /// `nextRound`: this one is over, wait for the time the user chose.
+        /// `askUser`: the game's warning about Add Everything is up. It can't be undone, so only the user answers it.
+        case open(CGPoint), addEverything(CGPoint), craft(CGPoint), wait(Int), nextRound, askUser, stop(String)
     }
     private enum Phase { case start, added, crafted(wasComplete: Bool, said: Bool, looks: Int) }
 
-    /// Between two rounds while ingredients are missing.
-    public static let pauseMs = 10_000
     public private(set) var crafted = 0
     /// What was crafted last, as the game says it.
     public private(set) var lastName: String?
     private var phase = Phase.start
     /// The recipe on screen at the start: Add Everything must never fill another one.
     private var mine: [CraftIngredient]?
-    private var blank = 0, strange = 0, opens = 0
+    private var blank = 0, strange = 0, opens = 0, unseen = 0
     public init() {}
+    public static func waitLeft(every seconds: Int, elapsed: Double) -> Double { max(0, Double(seconds) - elapsed) }
 
     public mutating func next(_ screen: CraftScreen?) -> Command {
         guard let s = screen, !s.recipe.isEmpty, let open = s.openRecipe else {
@@ -32,6 +33,7 @@ public struct CraftHere: Sendable {
             return strange < 3 ? .wait(500) : .stop("Another recipe is on screen")
         }
         strange = 0
+        if s.warning { unseen = 0; return .askUser }
 
         if case .crafted(let wasComplete, let said, let looks) = phase {
             // The game's own words, unless they were already there before Craft; or a full recipe that started over.
@@ -39,17 +41,20 @@ public struct CraftHere: Sendable {
                 crafted += 1
                 lastName = s.crafted ?? lastName ?? s.title
                 phase = .start
-                return next(s)
+                return .nextRound
             }
             if wasComplete, looks < 3 { phase = .crafted(wasComplete: true, said: said, looks: looks + 1); return .wait(500) }
             phase = .start
-            return .wait(Self.pauseMs)
+            return .nextRound
         }
         guard let w = s.window else {
+            // Just after Add Everything the window is still there or changing: look again first.
+            if case .added = phase, opens == 0, unseen < 2 { unseen += 1; return .wait(400) }
             opens += 1
             return opens <= 4 ? .open(open) : .stop("Open Recipe doesn't show its window")
         }
         opens = 0
+        unseen = 0
         if case .added = phase {
             phase = .crafted(wasComplete: s.unread == 0 && s.recipe.allSatisfy(\.done), said: s.crafted != nil, looks: 0)
             return .craft(w.craft)

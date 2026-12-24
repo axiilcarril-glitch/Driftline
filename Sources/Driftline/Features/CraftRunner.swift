@@ -108,6 +108,11 @@ final class CraftRunner {
         var here = CraftHere()
         var tally = CraftTally()
         var pictures = 0
+        var roundStart = Date()
+        var asking = false
+        func say(_ more: String = "") {
+            model.craftHereStatus = "Crafting here: \(here.crafted) crafted. \(more)Stop with the button or \(model.config.stopHotkey.name)."
+        }
         func tell(ending: Bool = false) {
             guard let text = tally.due(at: Date().timeIntervalSince1970, ending: ending) else { return }
             RunLog.log("craft here: \(tally.name): \(text)")
@@ -117,6 +122,8 @@ final class CraftRunner {
         while true {
             try Task.checkCancellation()
             try await UserActivity.yield(to: model)
+            // The user went to another app during the wait and is idle again.
+            if !RobloxWindow.isFrontmost() { RobloxWindow.activate(); try await Task.sleep(for: .milliseconds(700)) }
             let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
             let (screen, texts) = try await Task.detached(priority: .userInitiated) {
                 let boxes = try TextReader.read(image)
@@ -126,8 +133,8 @@ final class CraftRunner {
             let cmd = here.next(screen)
             if here.crafted > before { tally.add(here.lastName ?? "Craft") }
             tell()
-            model.craftHereStatus = "Crafting here: \(here.crafted) crafted. Stop with the button or \(model.config.stopHotkey.name)."
-            if case .wait = cmd {} else { RunLog.log("craft here: \(cmd) · \(here.crafted) crafted") }
+            if cmd != .askUser { asking = false; say() }
+            if case .wait = cmd {} else if asking {} else { RunLog.log("craft here: \(cmd) · \(here.crafted) crafted") }
             /// What the game shows after a press, for the first two rounds.
             func after(_ what: String) async throws {
                 guard pictures < 4 else { return }
@@ -137,9 +144,26 @@ final class CraftRunner {
             }
             switch cmd {
             case .open(let p): try await click(p); try await Task.sleep(for: .milliseconds(800))
-            case .addEverything(let p): try await click(p); try await Task.sleep(for: .milliseconds(1000)); try await after("added")
+            case .addEverything(let p): roundStart = Date(); try await click(p); try await Task.sleep(for: .milliseconds(1000)); try await after("added")
             case .craft(let p): try await click(p); try await Task.sleep(for: .milliseconds(1200)); try await after("crafted")
             case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .askUser:
+                if !asking {
+                    savePicture(image, "craft-here-warning")
+                    model.biomeAlerts.notify(.craft(name: "answer the game", text: "Add Everything shows a warning, and Driftline won't accept it for you. Answer it in the game; tick \"Don't show this again for this item\" to be asked only once."), model: model)
+                }
+                asking = true
+                model.craftHereStatus = "Waiting for you: answer the game's warning. Tick “Don't show this again for this item” so it only asks once. Driftline then goes on by itself."
+                try await Task.sleep(for: .milliseconds(1000))
+            case .nextRound:
+                // Second by second: the setting can be changed meanwhile, and the last crafts told on time.
+                while true {
+                    let left = CraftHere.waitLeft(every: model.config.crafting.hereEverySeconds, elapsed: Date().timeIntervalSince(roundStart))
+                    if left <= 0 { break }
+                    if left > 2 { say("Next in \(Int(left.rounded(.up))) s. ") }
+                    try await Task.sleep(for: .milliseconds(Int(min(1, left) * 1000) + 1))
+                    tell()
+                }
             case .stop(let why):
                 RunLog.log("craft here: text: \(texts.prefix(60).joined(separator: " | "))")
                 savePicture(image, "craft-here-stopped")

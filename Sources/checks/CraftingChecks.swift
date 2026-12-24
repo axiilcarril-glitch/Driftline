@@ -196,11 +196,13 @@ func craftingChecks(_ t: CheckRunner) {
         t.check("the window is closed: Open Recipe", c.next(menu(1, window: false)) == .open(openR))
         t.check("Add Everything first", c.next(menu(1)) == .addEverything(w.everything))
         t.check("then Craft", c.next(menu(5)) == .craft(w.craft))
-        t.check("the recipe started over: crafted, straight on", c.next(menu(0)) == .addEverything(w.everything) && c.crafted == 1, "\(c.crafted)")
+        t.check("the recipe started over: crafted, then the chosen wait", c.next(menu(0)) == .nextRound && c.crafted == 1, "\(c.crafted)")
+        t.check("and Add Everything again", c.next(menu(0)) == .addEverything(w.everything))
         t.check("Craft again", c.next(menu(2)) == .craft(w.craft))
-        t.check("ingredients still missing: not counted, wait for more", c.next(menu(2)) == .wait(CraftHere.pauseMs) && c.crafted == 1)
+        t.check("ingredients still missing: not counted, the same wait", c.next(menu(2)) == .nextRound && c.crafted == 1)
         t.check("then start again", c.next(menu(2)) == .addEverything(w.everything))
-        t.check("window closed by Craft: opened again", c.next(menu(2, window: false)) == .open(openR))
+        t.check("window not seen just after Add Everything: looked for again before Open Recipe",
+                (0..<3).map { _ in c.next(menu(2, window: false)) } == [.wait(400), .wait(400), .open(openR)])
 
         func last(_ c: inout CraftHere, _ s: CraftScreen?) -> [CraftHere.Command] { (0..<30).map { _ in c.next(s) } }
         func stops(_ l: [CraftHere.Command]) -> Bool { if case .stop? = l.last { true } else { false } }
@@ -243,9 +245,50 @@ func craftingChecks(_ t: CheckRunner) {
         var c = CraftHere()
         _ = c.next(at(0, nil))
         t.check("Craft", c.next(at(4, nil)) == .craft(w.craft))
-        t.check("the game says so: counted, even if the recipe wasn't seen full", c.next(at(0, "Fortune Potion I")) == .addEverything(w.everything) && c.crafted == 1 && c.lastName == "Fortune Potion I")
+        t.check("the game says so: counted, even if the recipe wasn't seen full", c.next(at(0, "Fortune Potion I")) == .nextRound && c.crafted == 1 && c.lastName == "Fortune Potion I")
+        _ = c.next(at(0, "Fortune Potion I"))
         _ = c.next(at(2, "Fortune Potion I"))
-        t.check("the message of the craft before isn't counted twice", c.next(at(2, "Fortune Potion I")) == .wait(CraftHere.pauseMs) && c.crafted == 1, "\(c.crafted)")
+        t.check("the message of the craft before isn't counted twice", c.next(at(2, "Fortune Potion I")) == .nextRound && c.crafted == 1, "\(c.crafted)")
+    }
+
+    t.run("craft here: the user chooses the time between two presses of Craft (owner 2026-12-24)") {
+        var c = CraftConfig()
+        t.check("10 seconds by default", c.hereEverySeconds == 10)
+        c.hereEverySeconds = 90
+        t.check("saved with the settings", try JSONDecoder().decode(CraftConfig.self, from: JSONEncoder().encode(c)).hereEverySeconds == 90)
+        func load(_ json: String) throws -> Int { try JSONDecoder().decode(CraftConfig.self, from: Data(json.utf8)).hereEverySeconds }
+        t.check("older settings still load", try load(#"{"enabled": true}"#) == 10)
+        t.check("never faster than one round takes", try load(#"{"hereEverySeconds": 0}"#) == 5 && CraftConfig.hereSeconds(-3) == 5)
+        t.check("never so long that Roblox disconnects (20 minutes idle)", try load(#"{"hereEverySeconds": 99999}"#) == 900)
+        t.check("the rest of the wait, counted from the round's start", CraftHere.waitLeft(every: 60, elapsed: 4) == 56 && CraftHere.waitLeft(every: 5, elapsed: 7) == 0)
+    }
+
+    t.run("craft here: it kept pressing Open Recipe (owner's log 2026-12-24 01:37)") {
+        func shop(_ n: String) throws -> (CraftScreen?, [TextBox]) {
+            let boxes = try TextReader.read(Fixtures.cgImage(n, folder: "crafting"))
+            return (CraftReader.read(boxes, image: nil), boxes)
+        }
+        // The window's title wasn't read, its two buttons were.
+        let (open, boxes) = try shop("stella-title-unread")
+        func right(_ w: CraftWindow?) -> Bool { w.map { abs($0.craft.x - 0.5625) < 0.01 && abs($0.craft.y - 0.649) < 0.01 && abs($0.everything.x - 0.4375) < 0.01 && abs($0.everything.y - 0.649) < 0.01
+            && abs($0.close.x - 0.6185) < 0.01 && abs($0.close.y - 0.385) < 0.01 } ?? false }
+        func without(_ words: [String]) -> CraftWindow? { CraftReader.read(boxes.filter { b in !words.contains { b.text.contains($0) && b.rect.midX > 0.3 && b.rect.midX < 0.7 } }, image: nil)?.window }
+        t.check("the window is seen", right(open?.window), "\(String(describing: open?.window))")
+        t.check("without its title", right(without(["Ingredients"])))
+        t.check("with only Add Everything", right(without(["Ingredients", "Craft", "Croft"])))
+        t.check("with only Craft", right(without(["Ingredients", "Every"])))
+        t.check("none of them: no window", without(["Ingredients", "Craft", "Croft", "Every"]) == nil)
+        t.check("and no warning", open?.warning == false)
+
+        // The game's own warning: only the user answers it, it can't be undone.
+        let (ask, _) = try shop("stella-warning")
+        t.check("the warning is seen, and isn't the window", ask?.warning == true && ask?.window == nil, "\(String(describing: ask?.window))")
+        guard let o = open, let a = ask, let w = o.window else { t.check("both screens", false); return }
+        var full = a; full.recipe = o.recipe
+        var c = CraftHere()
+        t.check("Add Everything", c.next(o) == .addEverything(w.everything))
+        t.check("the warning: nothing pressed, however long", (0..<200).allSatisfy { _ in c.next(full) == .askUser })
+        t.check("answered: Craft", c.next(o) == .craft(w.craft))
     }
 
     t.run("craft here: Discord isn't flooded") {

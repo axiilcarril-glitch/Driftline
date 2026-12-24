@@ -14,13 +14,23 @@ struct CraftingView: View {
     @StateObject private var form = CraftForm()
 
     private var cfg: CraftConfig { model.config.crafting }
+    private var hereSeconds: Binding<Int> {
+        Binding(get: { model.config.crafting.hereEverySeconds }, set: { model.config.crafting.hereEverySeconds = CraftConfig.hereSeconds($0) })
+    }
 
     var body: some View {
         Form {
             Section("Craft here (no walking)") {
                 Text("Stand at Jake or the potion cauldron, open the menu and choose a craft. Driftline presses Add Everything, then Craft, again and again until you stop it. It works even with Crafting off below.")
                     .font(.callout).foregroundStyle(.secondary)
-                warning("Add Everything puts all the ingredients you have into the recipe on screen.")
+                warning("Add Everything puts all the ingredients you have into the recipe on screen. The first time, the game asks you to confirm: answer it yourself and tick “Don't show this again for this item”.")
+                HStack {
+                    Text("Press Craft every")
+                    TextField("10", value: hereSeconds, format: .number).labelsHidden().multilineTextAlignment(.trailing).frame(width: 60)
+                    Stepper("seconds", value: hereSeconds, in: 5...900, step: 5)
+                }
+                Text("From 5 seconds to 900 (15 minutes): Roblox disconnects after 20 minutes without input.")
+                    .font(.callout).foregroundStyle(.secondary)
                 if !model.config.webhooks.contains(where: { $0.enabled && $0.crafting }) {
                     warning("To hear about each craft on Discord, tick Crafting on a webhook in Settings.")
                 }
