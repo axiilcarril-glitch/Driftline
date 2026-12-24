@@ -39,7 +39,7 @@ final class RouteRecording {
     func start(model: AppModel, target: RouteTarget = .flarg) {
         guard task == nil else { return }
         self.target = target
-        guard !model.running else { say("Stop fishing first, then record the route.", model); return }
+        guard !model.running, !model.potionTest, !model.craftingHere else { say("Stop the macro first, then record the route.", model); return }
         guard model.robloxRunning else { say("Open Roblox first.", model); return }
         model.routeRecording = true
         let id = UUID()
@@ -66,7 +66,7 @@ final class RouteRecording {
     func test(_ station: CraftStation, model: AppModel) {
         guard task == nil else { return }
         target = station == .jake ? .jake : .cauldron
-        guard !model.running, !model.potionTest else { say("Stop the macro first, then test the route.", model); return }
+        guard !model.running, !model.potionTest, !model.craftingHere else { say("Stop the macro first, then test the route.", model); return }
         guard model.robloxRunning else { say("Open Roblox first.", model); return }
         guard let route = model.config.crafting.effectiveRoute(to: station) else { return }
         model.routeRecording = true

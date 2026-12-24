@@ -45,6 +45,7 @@ func craftingChecks(_ t: CheckRunner) {
         t.check("no window yet", off != nil && off?.window == nil)
         let open = try shop("jake-open-recipe")
         t.check("Open Recipe: its Craft button", open?.window.map { abs($0.craft.x - 0.5625) < 0.015 && abs($0.craft.y - 0.649) < 0.01 } == true, "\(String(describing: open?.window))")
+        t.check("its Add Everything button", open?.window.map { abs($0.everything.x - 0.4375) < 0.015 && abs($0.everything.y - 0.649) < 0.01 } == true, "\(String(describing: open?.window))")
         t.check("and its own cross", open?.window.map { abs($0.close.x - 0.6185) < 0.012 && abs($0.close.y - 0.385) < 0.012 } == true, "\(String(describing: open?.window))")
         t.check("the recipe behind still reads 7 ingredients", open?.recipe.count == 7, "\(open?.recipe ?? [])")
         let auras = try shop("jake-auras")
@@ -181,6 +182,85 @@ func craftingChecks(_ t: CheckRunner) {
         t.check("camera turns are counted", a.turns == 1 && b.turns == 0)
     }
 
+    t.run("craft here: Add Everything and Craft, no walking (owner 2026-12-24)") {
+        let w = CraftWindow(craft: CGPoint(x: 0.56, y: 0.65), close: CGPoint(x: 0.62, y: 0.385), everything: CGPoint(x: 0.44, y: 0.65))
+        let openR = CGPoint(x: 0.11, y: 0.77)
+        func menu(_ have: Int, window: Bool = true, names: [String] = ["Lucky Potion", "Quartz"], chosen: Bool = true) -> CraftScreen {
+            var s = CraftScreen(tabs: [:], search: nil, close: nil, entries: [], title: nil,
+                                recipe: chosen ? names.map { CraftIngredient(name: $0, have: have, need: 5) } : [], auto: nil, autoOn: nil)
+            s.openRecipe = chosen ? openR : nil
+            s.window = window ? w : nil
+            return s
+        }
+        var c = CraftHere()
+        t.check("the window is closed: Open Recipe", c.next(menu(1, window: false)) == .open(openR))
+        t.check("Add Everything first", c.next(menu(1)) == .addEverything(w.everything))
+        t.check("then Craft", c.next(menu(5)) == .craft(w.craft))
+        t.check("the recipe started over: crafted, straight on", c.next(menu(0)) == .addEverything(w.everything) && c.crafted == 1, "\(c.crafted)")
+        t.check("Craft again", c.next(menu(2)) == .craft(w.craft))
+        t.check("ingredients still missing: not counted, wait for more", c.next(menu(2)) == .wait(CraftHere.pauseMs) && c.crafted == 1)
+        t.check("then start again", c.next(menu(2)) == .addEverything(w.everything))
+        t.check("window closed by Craft: opened again", c.next(menu(2, window: false)) == .open(openR))
+
+        func last(_ c: inout CraftHere, _ s: CraftScreen?) -> [CraftHere.Command] { (0..<30).map { _ in c.next(s) } }
+        func stops(_ l: [CraftHere.Command]) -> Bool { if case .stop? = l.last { true } else { false } }
+        func presses(_ l: [CraftHere.Command]) -> Bool { l.contains { switch $0 { case .open, .addEverything, .craft: true; default: false } } }
+        var other = CraftHere()
+        _ = other.next(menu(1))
+        t.check("another recipe misread once: nothing pressed, goes on", { if case .wait = other.next(menu(1, names: ["Diaboli", "Wind"])) { true } else { false } }()
+                && other.next(menu(1)) == .craft(w.craft))
+        let changed = last(&other, menu(1, names: ["Diaboli", "Wind"]))
+        t.check("another recipe chosen: stops without pressing", stops(changed) && !presses(changed), "\(changed)")
+        var none = CraftHere(); let a = last(&none, nil)
+        t.check("no menu on screen: stops without pressing", stops(a) && !presses(a))
+        var unchosen = CraftHere(); let b = last(&unchosen, menu(0, window: false, chosen: false))
+        t.check("no recipe chosen: stops without pressing", stops(b) && !presses(b))
+        var stuck = CraftHere()
+        t.check("Open Recipe never opens: stops", stops(last(&stuck, menu(1, window: false))))
+    }
+
+    t.run("craft here: \"You've crafted\" (owner's screenshot 2026-12-24)") {
+        func shop(_ n: String) throws -> CraftScreen? {
+            let image = try Fixtures.cgImage(n, folder: "crafting")
+            return CraftReader.read(try TextReader.read(image), image: nil)
+        }
+        let s = try shop("stella-crafted")
+        t.check("what was crafted", s?.crafted == "Fortune Potion I", "\(s?.crafted ?? "nil")")
+        t.check("its recipe started over, the window still open", s?.recipe == [CraftIngredient(name: "Lucky Potion", have: 0, need: 10)] && s?.window != nil, "\(s?.recipe ?? [])")
+        t.check("nothing crafted on the other screen", try shop("stella-open-recipe")?.crafted == nil)
+        // "Add everything completed." only says the button was pressed (owner 2026-12-24).
+        let added = try shop("stella-added")
+        t.check("Add everything completed: not a craft", added != nil && added?.crafted == nil)
+        t.check("nor the button", added?.window.map { abs($0.everything.y - 0.649) < 0.01 && abs($0.craft.y - 0.649) < 0.01 } == true, "\(String(describing: added?.window))")
+        t.check("the message read first: still not the button", CraftReader.read([box("Stella's Workshop", 0.85, 0.198, w: 0.13), box("Item", 0.787, 0.235), box("Lantern", 0.912, 0.235),
+            box("Add everything completed.", 0.499, 0.859, w: 0.11), box("Add Ingredients", 0.5, 0.386), box("Add Everything", 0.437, 0.649)], image: nil)?.window.map { abs($0.everything.y - 0.649) < 0.01 } == true)
+        t.check("read with the font's o for a", CraftReader.craftedName([box("You've crofted Gravitotional Device.", 0.5, 0.86, w: 0.2)]) == "Gravitational Device")
+        t.check("a name not in the lists is kept", CraftReader.craftedName([box("You've crafted New Thing.", 0.5, 0.86, w: 0.2)]) == "New Thing")
+        t.check("the same words in the chat don't count", CraftReader.craftedName([box("You've crafted New Thing.", 0.12, 0.3, w: 0.2)]) == nil)
+
+        guard let base = s, let w = base.window else { t.check("the window", false); return }
+        func at(_ have: Int, _ said: String?) -> CraftScreen { var x = base; x.recipe = [CraftIngredient(name: "Lucky Potion", have: have, need: 10)]; x.crafted = said; return x }
+        var c = CraftHere()
+        _ = c.next(at(0, nil))
+        t.check("Craft", c.next(at(4, nil)) == .craft(w.craft))
+        t.check("the game says so: counted, even if the recipe wasn't seen full", c.next(at(0, "Fortune Potion I")) == .addEverything(w.everything) && c.crafted == 1 && c.lastName == "Fortune Potion I")
+        _ = c.next(at(2, "Fortune Potion I"))
+        t.check("the message of the craft before isn't counted twice", c.next(at(2, "Fortune Potion I")) == .wait(CraftHere.pauseMs) && c.crafted == 1, "\(c.crafted)")
+    }
+
+    t.run("craft here: Discord isn't flooded") {
+        var y = CraftTally()
+        t.check("nothing crafted, nothing sent", y.due(at: 0) == nil && y.due(at: 0, ending: true) == nil)
+        y.add("Fortune Potion I")
+        t.check("the first at once", y.due(at: 5) == "Crafted 1.", "")
+        y.add("Fortune Potion I"); y.add("Fortune Potion I")
+        t.check("the next ones wait", y.due(at: 30) == nil)
+        t.check("then together", y.due(at: 65) == "Crafted 2 more, 3 since the start.")
+        t.check("told once", y.due(at: 200) == nil)
+        y.add("Fortune Potion I")
+        t.check("stopping tells the rest", y.due(at: 201, ending: true) == "Crafted 1 more, 4 since the start.")
+    }
+
     t.run("crafting: two places, two routes") {
         var c = CraftConfig()
         let r = FlargRoute(steps: [], durationMs: 10)
@@ -266,7 +346,7 @@ func craftingChecks(_ t: CheckRunner) {
         var n = 0
         // Craft uses up the ingredients: only when every one is there, and only if allowed.
         let full = [CraftIngredient(name: "Exotic", have: 5, need: 5)], half = [CraftIngredient(name: "Exotic", have: 4, need: 5)]
-        let window = CraftWindow(craft: CGPoint(x: 0.56, y: 0.65), close: CGPoint(x: 0.62, y: 0.385)), openR = CGPoint(x: 0.11, y: 0.77)
+        let window = CraftWindow(craft: CGPoint(x: 0.56, y: 0.65), close: CGPoint(x: 0.62, y: 0.385), everything: CGPoint(x: 0.44, y: 0.65)), openR = CGPoint(x: 0.11, y: 0.77)
         func ready(_ r: [CraftIngredient], open w: CraftWindow? = nil, unread: Int = 0) -> CraftObservation {
             var s = CraftScreen(tabs: [.gear: tab], search: bar, close: x, entries: [item], title: "Gravitational Device", recipe: r, auto: p, autoOn: true)
             s.openRecipe = openR; s.window = w; s.unread = unread

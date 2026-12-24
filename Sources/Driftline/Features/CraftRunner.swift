@@ -102,6 +102,52 @@ final class CraftRunner {
         try await merchants.clearLeftovers()
     }
 
+    /// Craft here: only Add Everything and Craft, on the recipe already on screen, until stopped. Never moves
+    /// the character (owner 2026-12-24). Returns why it stopped by itself.
+    func craftHere(model: AppModel) async throws -> String {
+        var here = CraftHere()
+        var tally = CraftTally()
+        var pictures = 0
+        func tell(ending: Bool = false) {
+            guard let text = tally.due(at: Date().timeIntervalSince1970, ending: ending) else { return }
+            RunLog.log("craft here: \(tally.name): \(text)")
+            model.biomeAlerts.notify(.craft(name: tally.name, text: text), model: model)
+        }
+        defer { tell(ending: true) }
+        while true {
+            try Task.checkCancellation()
+            try await UserActivity.yield(to: model)
+            let (image, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+            let (screen, texts) = try await Task.detached(priority: .userInitiated) {
+                let boxes = try TextReader.read(image)
+                return (CraftReader.read(boxes, image: nil), boxes.map(\.text).filter { $0.count > 2 })
+            }.value
+            let before = here.crafted
+            let cmd = here.next(screen)
+            if here.crafted > before { tally.add(here.lastName ?? "Craft") }
+            tell()
+            model.craftHereStatus = "Crafting here: \(here.crafted) crafted. Stop with the button or \(model.config.stopHotkey.name)."
+            if case .wait = cmd {} else { RunLog.log("craft here: \(cmd) · \(here.crafted) crafted") }
+            /// What the game shows after a press, for the first two rounds.
+            func after(_ what: String) async throws {
+                guard pictures < 4 else { return }
+                pictures += 1
+                let (shown, _) = try await ScreenGrabber.grabRobloxWindowWithFrame()
+                savePicture(shown, "craft-here-\(what)")
+            }
+            switch cmd {
+            case .open(let p): try await click(p); try await Task.sleep(for: .milliseconds(800))
+            case .addEverything(let p): try await click(p); try await Task.sleep(for: .milliseconds(1000)); try await after("added")
+            case .craft(let p): try await click(p); try await Task.sleep(for: .milliseconds(1200)); try await after("crafted")
+            case .wait(let ms): try await Task.sleep(for: .milliseconds(ms))
+            case .stop(let why):
+                RunLog.log("craft here: text: \(texts.prefix(60).joined(separator: " | "))")
+                savePicture(image, "craft-here-stopped")
+                return "\(why). \(here.crafted) crafted."
+            }
+        }
+    }
+
     private func report(_ r: CraftResult, model: AppModel, tell: (String, String) -> Void) {
         if let p = r.problem { tell(r.target.name, p); return }
         let before = model.config.crafting.last.first { $0.name == r.target.name }?.recipe

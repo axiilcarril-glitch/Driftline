@@ -64,7 +64,7 @@ struct PotionsView: View {
             Section("Try it") {
                 HStack {
                     Button(model.potionTest ? "Popping…" : "Pop now") { model.testPotions() }
-                        .disabled(model.running || model.potionTest)
+                        .disabled(model.busy)
                     Text("Uses the chosen potions once, now.")
                         .font(.callout).foregroundStyle(.secondary)
                 }

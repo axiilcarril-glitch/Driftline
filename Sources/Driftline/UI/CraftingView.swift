@@ -17,6 +17,21 @@ struct CraftingView: View {
 
     var body: some View {
         Form {
+            Section("Craft here (no walking)") {
+                Text("Stand at Jake or the potion cauldron, open the menu and choose a craft. Driftline presses Add Everything, then Craft, again and again until you stop it. It works even with Crafting off below.")
+                    .font(.callout).foregroundStyle(.secondary)
+                warning("Add Everything puts all the ingredients you have into the recipe on screen.")
+                if !model.config.webhooks.contains(where: { $0.enabled && $0.crafting }) {
+                    warning("To hear about each craft on Discord, tick Crafting on a webhook in Settings.")
+                }
+                if model.craftingHere {
+                    Button("Stop") { model.stop() }
+                } else {
+                    Button("Start crafting here") { model.craftHere() }.disabled(model.busy || !model.robloxRunning)
+                }
+                if let status = model.craftHereStatus { Text(status).font(.callout) }
+            }
+
             Section {
                 Toggle("Crafting", isOn: $model.config.crafting.enabled).font(.headline)
                 Text(cfg.enabled
@@ -88,11 +103,11 @@ struct CraftingView: View {
                     Button(model.routeTesting ? "Stop the test" : "Stop (don't save)") { RouteRecording.shared.cancel(model: model) }
                 } else {
                     Button(own.wrappedValue == nil ? "Record route" : "Record again") { RouteRecording.shared.start(model: model, target: target) }
-                        .disabled(model.running)
+                        .disabled(model.busy)
                         .help("Walk with W A S D (Z Q S D on a French keyboard) or ↑ ↓, Space, and ← → to turn. Stops by itself when \(stops) shows.")
                     if own.wrappedValue != nil || builtIn {
                         Button("Test route") { RouteRecording.shared.test(target == .jake ? .jake : .cauldron, model: model) }
-                            .disabled(model.running || model.potionTest || !model.robloxRunning)
+                            .disabled(model.busy || !model.robloxRunning)
                             .help("Walks there once, now, and says whether it arrives. Doesn't touch your crafts.")
                     }
                     if own.wrappedValue != nil { Button("Delete route", role: .destructive) { own.wrappedValue = nil } }

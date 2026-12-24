@@ -1,11 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// The "Add Ingredients" window that Open Recipe shows. Its red "Add Everything" is never used.
+/// The "Add Ingredients" window that Open Recipe shows. Its red "Add Everything" is pressed only by
+/// "Craft here" (owner 2026-12-24), never by the hourly check.
 public struct CraftWindow: Equatable, Sendable {
     public var craft: CGPoint
     public var close: CGPoint
-    public init(craft: CGPoint, close: CGPoint) { self.craft = craft; self.close = close }
+    public var everything: CGPoint
+    public init(craft: CGPoint, close: CGPoint, everything: CGPoint) { self.craft = craft; self.close = close; self.everything = everything }
 }
 
 /// Jake's Workshop as read from a frame (owner's screenshots 2026-12-16). Points are normalized.
@@ -23,6 +25,8 @@ public struct CraftScreen: Equatable, Sendable {
     public var autoOn: Bool?
     public var openRecipe: CGPoint?
     public var window: CraftWindow?
+    /// "You've crafted Fortune Potion I.": the name, while the game shows it.
+    public var crafted: String?
     /// Recipe lines with a name or a count missing.
     public var unread = 0
 
@@ -102,7 +106,7 @@ public enum CraftReader {
         // Left panel.
         let left = boxes.filter { $0.rect.midX < 0.28 }
         let recipeTitle = left.first { fold($0) == "recipe" && $0.rect.midY > 0.5 }
-        let open = left.first { fold($0).contains("apenrecipe") }
+        let open = left.first { reads($0, as: "apenrecipe") }
         var s = CraftScreen(tabs: tabs, search: search, close: close, entries: entries, title: nil, recipe: [], auto: nil, autoOn: nil)
         s.station = station
         s.openRecipe = open?.center
@@ -133,6 +137,7 @@ public enum CraftReader {
             if let image { s.autoOn = isGreen(image, around: p) }
         }
         s.window = window(boxes)
+        s.crafted = craftedName(boxes)
         return s
     }
 
@@ -147,12 +152,34 @@ public enum CraftReader {
         return n > 0 && g > 40 * n && Double(g) > 1.6 * Double(r) && Double(g) > 1.6 * Double(b)
     }
 
+    /// A button's words, up to two letters misread: "Ooen Recioe", "Add Evervthing" (owner's screenshots 2026-12-24).
+    static func reads(_ b: TextBox, as word: String) -> Bool {
+        let f = CraftNames.fold(b.text)
+        return f.contains(word) || (abs(f.count - word.count) <= 1 && FishSaleConfig.distance(f, word) <= 2)
+    }
+
+    /// The green line at the bottom after a craft, "You've crafted Fortune Potion I." (owner's screenshot
+    /// 2026-12-24). "Add everything completed.", at the same place, only says that button was pressed.
+    public static func craftedName(_ boxes: [TextBox]) -> String? {
+        for b in boxes where b.rect.midX > 0.35 && b.rect.midX < 0.65 && b.rect.midY > 0.75 {
+            let words = b.text.split(separator: " ").map(String.init)
+            guard let i = words.prefix(3).firstIndex(where: { FishSaleConfig.distance(CraftNames.fold($0), "crafted") <= 1 }),
+                  i > 0, CraftNames.fold(words[0]).hasPrefix("yau") else { continue }
+            let name = words[(i + 1)...].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " .,!"))
+            guard CraftNames.fold(name).count >= 3 else { continue }
+            return CraftCatalog.all.first { CraftNames.same($0, name) } ?? name
+        }
+        return nil
+    }
+
     static func window(_ boxes: [TextBox]) -> CraftWindow? {
         guard let head = boxes.first(where: { CraftNames.fold($0.text).contains("addingredient") && $0.rect.midX > 0.3 && $0.rect.midX < 0.7 }),
-              let everything = boxes.first(where: { CraftNames.fold($0.text).contains("everything") && $0.rect.midY > head.rect.midY && $0.rect.midX < head.rect.midX && $0.rect.midX > 0.3 })
+              let everything = boxes.first(where: { reads($0, as: "addeverything") && $0.rect.midY > head.rect.midY && $0.rect.midY < head.rect.midY + 0.35
+                  && $0.rect.midX < head.rect.midX - 0.03 && $0.rect.midX > 0.3 })
         else { return nil }
         // Craft is right of "Add Everything", on its row (its own text is misread: "Crofi").
-        return CraftWindow(craft: CGPoint(x: head.rect.midX + 0.0625, y: everything.rect.midY), close: CGPoint(x: head.rect.midX + 0.1185, y: head.rect.midY - 0.0005))
+        return CraftWindow(craft: CGPoint(x: head.rect.midX + 0.0625, y: everything.rect.midY), close: CGPoint(x: head.rect.midX + 0.1185, y: head.rect.midY - 0.0005),
+                           everything: CGPoint(x: head.rect.midX - 0.0625, y: everything.rect.midY))
     }
 
     /// "(152 /152)", with the letters the font's digits are read as.

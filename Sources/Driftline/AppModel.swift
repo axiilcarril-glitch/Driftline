@@ -40,6 +40,12 @@ final class AppModel {
     var potionTest = false
     var potionStatus: String?
     @ObservationIgnored private var potionTask: Task<Void, Never>?
+    /// Crafting tab: "Craft here" running, and its last word.
+    var craftingHere = false
+    var craftHereStatus: String?
+    @ObservationIgnored private var craftHereTask: Task<Void, Never>?
+    /// One thing sends input at a time.
+    var busy: Bool { running || potionTest || routeRecording || craftingHere }
 
     @ObservationIgnored let store = ConfigStore(directory: ConfigStore.defaultDirectory)
     @ObservationIgnored let webhookSender = WebhookSender()
@@ -90,7 +96,7 @@ final class AppModel {
 
     /// Arms the run (awake, focus) and starts the fishing runner.
     func start() {
-        guard !running, !potionTest, !routeRecording else { return }   // one thing sends input at a time
+        guard !busy else { return }
         guard !config.needsTermsAcceptance else { statusMessage = "Accept the terms first"; return }
         guard permissionsOK else { statusMessage = "Grant permissions first"; return }
         guard robloxRunning else {
@@ -111,7 +117,7 @@ final class AppModel {
 
     /// Potions tab button: pop the chosen potions once now, without a biome (to try it out).
     func testPotions() {
-        guard !running, !potionTest, !routeRecording else { return }
+        guard !busy else { return }
         guard permissionsOK else { potionStatus = "Grant permissions first"; return }
         guard robloxRunning else { potionStatus = "Open Roblox first"; return }
         guard !config.potions.plan.isEmpty else { potionStatus = "Choose at least one potion first"; return }
@@ -133,14 +139,44 @@ final class AppModel {
         }
     }
 
+    /// Crafting tab button: Add Everything then Craft on the recipe on screen, until stopped (owner 2026-12-24).
+    func craftHere() {
+        guard !busy else { return }
+        guard permissionsOK else { craftHereStatus = "Grant permissions first"; return }
+        guard robloxRunning else { craftHereStatus = "Open Roblox first"; return }
+        craftingHere = true
+        craftHereStatus = "Starting…"
+        keepAwake.begin()
+        craftHereTask = Task {
+            RunLog.begin()
+            RunLog.log("craft here started")
+            RobloxWindow.activate()
+            var end = "Stopped."
+            do {
+                try await Task.sleep(for: .milliseconds(1200))   // over 1 s: the click on the button isn't the user taking over
+                InputPoster.shared.arm()
+                end = try await CraftRunner(merchants: MerchantRunner()).craftHere(model: self)
+            } catch is CancellationError {} catch { if !Task.isCancelled { end = "Stopped: \(error)" } }
+            InputPoster.shared.disarm()
+            InputPoster.shared.releaseAll()
+            RunLog.log("run ended: craft here: \(end)")
+            RunLog.end()
+            keepAwake.end()
+            craftHereStatus = end
+            craftingHere = false
+            craftHereTask = nil
+        }
+    }
+
     func stop(reason: String = "Stopped") {
         potionTask?.cancel()
+        craftHereTask?.cancel()
         if routeRecording { RouteRecording.shared.cancel(model: self) }   // the stop hotkey stops a recording too
         InputPoster.shared.disarm()
         runTask?.cancel()
         runTask = nil
         InputPoster.shared.releaseAll()
-        keepAwake.end()
+        if !craftingHere { keepAwake.end() }   // Craft here ends its own
         let wasRunning = running
         running = false
         statusMessage = reason
