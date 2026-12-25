@@ -41,6 +41,11 @@ done
 mkdir -p dist && touch dist/.metadata_never_index .build/.metadata_never_index  # keep build copies out of Spotlight
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Driftline"
+# Debug symbols hold this Mac's folder names, so the user's name: never ship them.
+strip -S -x "$APP/Contents/MacOS/Driftline"
+if LC_ALL=C grep -q -a -F "$HOME" "$APP/Contents/MacOS/Driftline"; then
+  echo "!!  The app still contains this Mac's home folder name. Nothing was built."; exit 1
+fi
 BUILD="$(date +%Y%m%d.%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo local)"
 sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
