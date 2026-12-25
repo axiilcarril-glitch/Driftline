@@ -85,12 +85,50 @@ public struct CraftConfig: Codable, Equatable, Sendable {
 }
 
 /// The way from the spawn to Jake, the same for everyone (owner 2026-12-15). Before each release, copy
-/// the owner's `crafting.route` from config.json here. None recorded yet.
+/// the owner's `crafting.route` from config.json here. Copied 2026-12-25; its test reached Jake.
 public enum JakeRoute {
-    public static let builtIn: FlargRoute? = nil
+    public static let builtIn: FlargRoute? = FlargRoute(steps: [
+        RouteStep(key: .right, down: true, atMs: 198),
+        RouteStep(key: .right, down: false, atMs: 1698),
+        RouteStep(key: .w, down: true, atMs: 2133),
+        RouteStep(key: .space, down: true, atMs: 3154),
+        RouteStep(key: .space, down: false, atMs: 3261),
+        RouteStep(key: .space, down: true, atMs: 3695),
+        RouteStep(key: .space, down: false, atMs: 3838),
+        RouteStep(key: .space, down: true, atMs: 4311),
+        RouteStep(key: .space, down: false, atMs: 4445),
+        RouteStep(key: .space, down: true, atMs: 4869),
+        RouteStep(key: .space, down: false, atMs: 5013),
+        RouteStep(key: .w, down: false, atMs: 5197),
+        RouteStep(key: .space, down: true, atMs: 5547),
+        RouteStep(key: .space, down: false, atMs: 5732),
+        RouteStep(key: .space, down: true, atMs: 6115),
+        RouteStep(key: .space, down: false, atMs: 6344),
+        RouteStep(key: .space, down: true, atMs: 6702),
+        RouteStep(key: .w, down: true, atMs: 6828),
+        RouteStep(key: .w, down: false, atMs: 6954),
+        RouteStep(key: .w, down: true, atMs: 7262),
+        RouteStep(key: .w, down: false, atMs: 7611),
+        RouteStep(key: .w, down: true, atMs: 7830),
+        RouteStep(key: .w, down: false, atMs: 8144),
+        RouteStep(key: .w, down: true, atMs: 8334),
+        RouteStep(key: .w, down: false, atMs: 8666),
+        RouteStep(key: .w, down: true, atMs: 8902),
+        RouteStep(key: .w, down: false, atMs: 9185),
+        RouteStep(key: .d, down: true, atMs: 9359),
+        RouteStep(key: .right, down: true, atMs: 10271),
+        RouteStep(key: .right, down: false, atMs: 10498),
+        RouteStep(key: .w, down: true, atMs: 10927),
+        RouteStep(key: .d, down: false, atMs: 10960),
+        RouteStep(key: .space, down: false, atMs: 11294),
+        RouteStep(key: .a, down: true, atMs: 11981),
+        RouteStep(key: .a, down: false, atMs: 13202),
+        RouteStep(key: .w, down: false, atMs: 13234),
+    ], durationMs: 13242)
 }
 
 /// The way from the spawn to the potion cauldron: same rule, from the owner's `crafting.cauldronRoute`.
+/// None yet: the owner's recordings haven't reached the cauldron in a test (2026-12-25).
 public enum CauldronRoute {
     public static let builtIn: FlargRoute? = nil
 }

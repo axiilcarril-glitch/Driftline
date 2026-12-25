@@ -369,13 +369,15 @@ func sellAllNoConfirmChecks(_ t: CheckRunner) {
 @MainActor
 func shippedRouteChecks(_ t: CheckRunner) {
     t.run("the owner's route ships with the app") {
-        guard let r = FlargRoute.builtIn else { t.check("a built-in route exists", false); return }
-        t.check("movement keys only", r.steps.allSatisfy { RouteRecorder.allowed.contains($0.key) })
-        let held = r.steps.reduce(into: [GameKey: Int]()) { $0[$1.key, default: 0] += $1.down ? 1 : -1 }
-        t.check("every key pressed is released", held.values.allSatisfy { $0 == 0 })
-        t.check("in time order, within its length", zip(r.steps, r.steps.dropFirst()).allSatisfy { $0.atMs <= $1.atMs }
-                && (r.steps.last?.atMs ?? 0) <= r.durationMs)
-        t.check("a new user (no own route) follows it", FishSaleConfig.lists.effectiveRoute() == r)
+        for (name, route) in [("Flarg", FlargRoute.builtIn), ("the spot", SpotRoute.builtIn), ("Jake", JakeRoute.builtIn)] {
+            guard let r = route else { t.check("a built-in route exists: \(name)", false); continue }
+            t.check("\(name): movement keys only", r.steps.allSatisfy { RouteRecorder.allowed.contains($0.key) })
+            let held = r.steps.reduce(into: [GameKey: Int]()) { $0[$1.key, default: 0] += $1.down ? 1 : -1 }
+            t.check("\(name): every key pressed is released", held.values.allSatisfy { $0 == 0 })
+            t.check("\(name): in time order, within its length", zip(r.steps, r.steps.dropFirst()).allSatisfy { $0.atMs <= $1.atMs }
+                    && (r.steps.last?.atMs ?? 0) <= r.durationMs)
+        }
+        t.check("a new user (no own route) follows it", FishSaleConfig.lists.effectiveRoute() == FlargRoute.builtIn)
     }
 }
 

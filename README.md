@@ -28,7 +28,10 @@ Each tab is one feature. Turn on what you want:
 - **Fish Sale:** when the inventory is full, it sells to Captain Flarg. Everything by default, or
   only the fish you tick.
 - **Merchants:** alerts you when Mari or Jester shows up, and can teleport to them to buy your list
-  (needs the Merchant Teleporter). It never spends below the minimum you set.
+  (needs the Merchant Teleporter). It never spends below the minimum you set, and can
+  trade the items you tick to Jester.
+- **Crafting:** walks to Jake every hour, reads the recipes you chose and tells you what is still
+  missing. Or stand at Jake or the cauldron and let it press Add Everything and Craft for you.
 - **Potions:** pick the biomes and the potions to use when one of them starts.
 - **Extras:** Discord pictures of your inventory, aura auto-lock, daily rejoin of your private server.
 - **Settings:** Discord webhooks for alerts. New to webhooks? See
