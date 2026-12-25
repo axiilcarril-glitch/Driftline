@@ -22,6 +22,12 @@ public struct SupervisorPolicy: Sendable {
         self.userInputPauseSeconds = userInputPauseSeconds; self.watchdogSeconds = watchdogSeconds
     }
 
+    /// The app's every-second check. Driftline closes Roblox itself to rejoin the private server: that must not
+    /// end the run (owner 2026-12-25 04:54).
+    public static func stopsForClosedRoblox(running: Bool, robloxRunning: Bool, rejoining: Bool) -> Bool {
+        running && !robloxRunning && !rejoining
+    }
+
     public func decide(_ i: SupervisorInput) -> SupervisorAction {
         if !i.robloxRunning { return .stop(reason: "Roblox closed") }
         if i.secondsSinceUserInput < userInputPauseSeconds { return .pauseForUser }

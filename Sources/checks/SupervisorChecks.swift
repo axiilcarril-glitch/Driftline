@@ -24,3 +24,14 @@ func supervisorChecks(_ t: CheckRunner) {
         t.check("normal proceeds", p.decide(ok) == .proceed)
     }
 }
+
+/// Owner 2026-12-25 04:54: Driftline quit Roblox to rejoin, and its own check ended the run a second later.
+@MainActor
+func robloxClosedChecks(_ t: CheckRunner) {
+    t.run("Roblox closed: not while rejoining") {
+        t.check("Roblox closed during a run: stop", SupervisorPolicy.stopsForClosedRoblox(running: true, robloxRunning: false, rejoining: false))
+        t.check("closed by Driftline to rejoin: keep going", !SupervisorPolicy.stopsForClosedRoblox(running: true, robloxRunning: false, rejoining: true))
+        t.check("no run: nothing to stop", !SupervisorPolicy.stopsForClosedRoblox(running: false, robloxRunning: false, rejoining: false))
+        t.check("Roblox open: keep going", !SupervisorPolicy.stopsForClosedRoblox(running: true, robloxRunning: true, rejoining: false))
+    }
+}

@@ -13,6 +13,8 @@ final class AppModel {
     var equippedAura: String?
     var inMainMenu = false
     var robloxRunning = false
+    /// True while Driftline itself closes and reopens Roblox (ExtrasRunner.rejoin).
+    @ObservationIgnored var rejoining = false
     var lastAlertResults: [WebhookResult] = []
     var permissionsOK = false
     var running = false
@@ -91,7 +93,7 @@ final class AppModel {
     func refreshStatus() {
         permissionsOK = Permissions.allGranted
         robloxRunning = RobloxWindow.runningApp() != nil
-        if running && !robloxRunning { stop(reason: "Roblox closed") }
+        if SupervisorPolicy.stopsForClosedRoblox(running: running, robloxRunning: robloxRunning, rejoining: rejoining) { stop(reason: "Roblox closed") }
     }
 
     /// Arms the run (awake, focus) and starts the fishing runner.

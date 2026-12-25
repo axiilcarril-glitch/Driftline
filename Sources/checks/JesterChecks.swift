@@ -62,13 +62,18 @@ func jesterChecks(_ t: CheckRunner) {
         _ = v.next(.exchanger(maxed), nowMs: 1400)                // first read: wait for a second one
         t.check("own 7, keep 2: exchange 5",
                 v.next(.exchanger(maxed), nowMs: 1500) == .buy(quantityField: maxed.quantityField!, quantity: 5, purchase: maxed.exchange!))
-        let icicle = ExchangeReader.read(exchanger(selected: "Eternal Flame"))!
+        // Set to Max again: 2 left, so the 5 really went.
+        t.check("after the trade: Set to Max to see what is left", v.next(.exchanger(sel), nowMs: 1600) == .click(sel.setMax!))
+        let left = ExchangeReader.read(exchanger(qty: "2"))!
+        t.check("2 left: look twice", v.next(.exchanger(left), nowMs: 1700) == .wait(300))
+        let icicle = left
         t.check("then the next ticked item", v.next(.exchanger(icicle), nowMs: 2000) == .click(icicle.slots[4].center))
         let ice = ExchangeReader.read(exchanger(selected: "Icicle"))!
         _ = v.next(.exchanger(ice), nowMs: 2500)                  // Set to Max
         let few = ExchangeReader.read(exchanger(selected: "Icicle", qty: "4"))!
         _ = v.next(.exchanger(few), nowMs: 2800)
         let afterFew = v.next(.exchanger(few), nowMs: 3000)
+        t.check("the trade is reported once checked", v.summary.contains("Exchanged 5 × Curruptaine") && !v.summary.contains("confirmed"), v.summary)
         t.check("own 4, keep 5: nothing traded, window closed", afterFew == .click(few.close!), "\(afterFew)")
         t.check("back at the dialog: Open the shop", v.next(.jesterDialog(open: open, exchange: exch), nowMs: 3500) == .click(open))
 
@@ -150,6 +155,45 @@ func jesterSafetyChecks(_ t: CheckRunner) {
         t.check("changed: still waiting", { if case .buy = second { false } else { true } }(), "\(second)")
         let s7 = screen("Icicle", "7")
         t.check("same twice: trade 7 − 2", w.next(.exchanger(s7), nowMs: 400) == .buy(quantityField: s7.quantityField!, quantity: 5, purchase: s7.exchange!))
+    }
+
+    // Owner 2026-12-25: "Exchanged" was said as soon as Exchange was clicked.
+    t.run("Jester: a trade is only reported once it is seen") {
+        @MainActor func traded(keep: Int, own: Int) -> MerchantVisit {
+            var v = MerchantVisit(wishlist: [], bought: [:], minCoins: 0, exchange: ["Icicle": keep])
+            _ = v.next(.jesterDialog(open: CGPoint(x: 0.3, y: 0.88), exchange: CGPoint(x: 0.45, y: 0.88)), nowMs: 0)
+            _ = v.next(.exchanger(screen("Icicle", "1")), nowMs: 100)
+            _ = v.next(.exchanger(screen("Icicle", "\(own)")), nowMs: 200)
+            let c = v.next(.exchanger(screen("Icicle", "\(own)")), nowMs: 300)
+            t.check("trades \(own - keep)", { if case .buy(_, own - keep, _) = c { true } else { false } }(), "\(c)")
+            return v
+        }
+        var no = traded(keep: 2, own: 7)
+        var trades = 0, last = VisitCommand.wait(0)
+        for i in 0..<40 {
+            last = no.next(.exchanger(screen("Icicle", "7")), nowMs: 400 + i * 300)
+            if case .buy = last { trades += 1 }
+            if case .giveUp = last { break }
+        }
+        t.check("still 7: said, and never traded again", no.summary.contains("Couldn't exchange Icicle") && !no.summary.contains("Exchanged") && trades == 0, no.summary)
+        t.check("the X does nothing 8 times: give up", { if case .giveUp = last { true } else { false } }(), "\(last)")
+
+        var all = traded(keep: 0, own: 7)
+        let without = ExchangeReader.read([box("Item Exchanger", 0.6, 0.12, 0.15), box("Curruptaine", 0.55, 0.2), box("Set to Max", 0.8, 0.45),
+                                           box("Exchange", 0.55, 0.52), box("Curruptaine", 0.42, 0.6)])!
+        _ = all.next(.exchanger(without), nowMs: 500); _ = all.next(.exchanger(without), nowMs: 900)
+        t.check("all traded: the item is gone", all.summary.contains("Exchanged 7 × Icicle") && !all.summary.contains("confirmed"), all.summary)
+
+        let cut = traded(keep: 0, own: 7)
+        t.check("not seen yet: not confirmed", cut.summary.contains("exchange not confirmed: 7 × Icicle"), cut.summary)
+    }
+
+    t.run("Jester: Exchange all button") {
+        var c = MerchantConfig()
+        c.jesterExchange = ["Void Coin": 3]
+        t.check("not all yet", !c.allExchangesTicked)
+        c.tickAllExchanges()
+        t.check("all 11 ticked, the limit already set stays", c.allExchangesTicked && c.jesterExchange.count == 11 && c.jesterExchange["Void Coin"] == 3 && c.jesterExchange["Icicle"] == 0)
     }
 
     t.run("Jester safety: Oblivion Potion keeps its Void Coins") {

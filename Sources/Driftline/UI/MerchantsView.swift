@@ -6,6 +6,7 @@ final class WishForm: ObservableObject {
     @Published var name = MerchantCatalog.mari[0]
     @Published var custom = ""
     @Published var jesterName = MerchantCatalog.jesterBuy[0]
+    @Published var askExchangeAll = false
 }
 
 struct MerchantsView: View {
@@ -55,6 +56,17 @@ struct MerchantsView: View {
             }
             // Owner 2026-12-03: every item can be traded, Void Coins too, each with its own limit.
             Section("Jester: exchange for Dark Points") {
+                HStack {
+                    Button("Exchange all") { form.askExchangeAll = true }
+                        .disabled(model.config.merchants.allExchangesTicked)
+                    Button("Untick all") { model.config.merchants.jesterExchange = [:] }
+                        .disabled(model.config.merchants.jesterExchange.isEmpty)
+                }
+                .confirmationDialog("Exchange every item with Jester?", isPresented: $form.askExchangeAll) {
+                    Button("Exchange all") { model.config.merchants.tickAllExchanges() }
+                } message: {
+                    Text("Void Coins too. At each visit Driftline trades everything above each item's \"keep at least\" (0 unless you set it). Trades can't be undone.")
+                }
                 ForEach(MerchantCatalog.jesterExchange, id: \.name) { item in
                     HStack {
                         Toggle(isOn: exchangeTicked(item.name)) {

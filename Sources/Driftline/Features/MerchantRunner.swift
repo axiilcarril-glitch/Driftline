@@ -268,7 +268,14 @@ final class MerchantRunner {
                 let line = "slots \(shop.slots.map(\.text)) selected \"\(shop.selected)\" price \(shop.unitPrice.map(String.init) ?? "?") stock \(shop.stockLeft.map(String.init) ?? "?") coins \(coins.map(String.init) ?? "?")"
                 if line != lastShopLine { lastShopLine = line; RunLog.log("visit: shop shows \(line)\(shop.selected.isEmpty ? "  text: \(lastTexts.prefix(30).joined(separator: " | "))" : "")") }
             }
+            let missed = v.missedPurchases
             let cmd = v.next(obs, nowMs: Int(Date().timeIntervalSince(t0) * 1000))
+            // A picture of a purchase that didn't go through, to know why (owner 2026-12-25).
+            if v.missedPurchases > missed, let (img, _) = try? await ScreenGrabber.grabRobloxWindowWithFrame() {
+                let stamp = { let f = DateFormatter(); f.dateFormat = "HH-mm-ss"; return f.string(from: Date()) }()
+                try? CaptureSession.writePNG(img, to: RunLog.directory.appendingPathComponent("purchase-missed-\(stamp).png"))
+                RunLog.log("visit: the purchase didn't go through, saved purchase-missed-\(stamp).png")
+            }
             if case .wait = cmd {} else { RunLog.log("visit: \(cmd)") }
             switch cmd {
             case .openInventory: try await Self.clickInventoryIcon(); try await Task.sleep(for: .milliseconds(700))
@@ -299,7 +306,7 @@ final class MerchantRunner {
             }
         }
         model.sessionBought = v.bought
-        return .done("Visit took too long")
+        return .done("Visit took too long. " + v.summary)
     }
 
     /// Closes what a visit can leave in front of the game: a merchant's dialog (Leave) and the

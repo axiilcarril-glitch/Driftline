@@ -112,9 +112,14 @@ public enum ShopReader {
         // Quantity field: left of "Set to Max" on the same row.
         let setMax = texts.first { fold($0.text).contains("set ta max") || fold($0.text).contains("set to max") }
         let quantity = setMax.map { CGPoint(x: $0.rect.minX - $0.rect.width * 0.9, y: $0.rect.midY) }
-        // Close cross: an "X" box on the title row, else the window's right edge (end of the slot row).
+        // Close cross: an "X" box on the title row, else its place in the window. The title and the Purchase text
+        // are centred on fixed places, so the X is always 2.825 times their distance right of the title. (It was
+        // guessed from the end of the last item's name: with a short one, "Gear B", the click missed the X for
+        // 90 seconds, owner's logs 2026-12-25.)
         let xBox = texts.first { ["x", "×"].contains($0.text.trimmingCharacters(in: .whitespaces).lowercased()) && abs($0.rect.midY - title.rect.midY) < title.rect.height * 1.5 }
-        let close = xBox?.center ?? slots.last.map { CGPoint(x: $0.rect.maxX - 0.005, y: title.rect.midY) }
+        let close = xBox?.center ?? purchaseBox.map {
+            CGPoint(x: min(0.995, title.rect.midX + (title.rect.midX - $0.rect.midX) * 2.825), y: title.rect.midY)
+        }
 
         return ShopScreen(merchant: merchant, selected: selected, stockLeft: stock,
                           unitPrice: purchaseBox.flatMap { NumberText.parse($0.text) },
@@ -144,6 +149,8 @@ public struct ExchangeScreen: Equatable, Sendable {
     public var exchange: CGPoint?
     public var slots: [TextBox]
     public var close: CGPoint?
+    /// Another likely place for the X when it isn't read: tried every other click.
+    public var otherClose: CGPoint?
 }
 
 public enum ExchangeReader {
@@ -178,7 +185,10 @@ public enum ExchangeReader {
         }
         let xBox = texts.first { ["x", "×"].contains($0.text.trimmingCharacters(in: .whitespaces).lowercased()) && abs($0.rect.midY - title.rect.midY) < title.rect.height * 1.5 }
         let close = xBox?.center ?? slots.last.map { CGPoint(x: $0.rect.maxX - 0.005, y: title.rect.midY) }
+        // Placed as in the shops: the X is 2.447 item widths right of the title (owner's logs 2026-12-25).
+        let pitch = zip(slots, slots.dropFirst()).map { $1.rect.midX - $0.rect.midX }.min()
+        let other = xBox == nil ? pitch.map { CGPoint(x: min(0.995, title.rect.midX + $0 * 2.447), y: title.rect.midY) } : nil
         return ExchangeScreen(selected: selected, quantity: qtyBox.flatMap { NumberText.parse($0.text) }, quantityField: field,
-                              setMax: setMax?.center, exchange: button?.center, slots: slots, close: close)
+                              setMax: setMax?.center, exchange: button?.center, slots: slots, close: close, otherClose: other)
     }
 }

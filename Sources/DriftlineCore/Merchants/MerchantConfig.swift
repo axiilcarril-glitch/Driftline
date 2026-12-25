@@ -63,6 +63,13 @@ public struct MerchantConfig: Codable, Equatable, Sendable {
         return e
     }
 
+    public var allExchangesTicked: Bool { MerchantCatalog.jesterExchange.allSatisfy { jesterExchange[$0.name] != nil } }
+
+    /// The "Exchange all" button (owner 2026-12-25): every item ticked; a limit already set stays.
+    public mutating func tickAllExchanges() {
+        for i in MerchantCatalog.jesterExchange where jesterExchange[i.name] == nil { jesterExchange[i.name] = 0 }
+    }
+
     enum CodingKeys: String, CodingKey {
         case alerts, goToMerchants, minCoins, mariWishlist, jesterBuy, jesterSell, jesterKeepAtLeast, minDarkPoints, jesterExchange, returnResets, shopScreenshots, returnHint, returnHints, spotRoute
     }

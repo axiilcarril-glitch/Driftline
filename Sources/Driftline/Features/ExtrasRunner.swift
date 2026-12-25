@@ -268,6 +268,8 @@ final class ExtrasRunner {
         guard let url = RejoinLink.appURL(model.config.extras.rejoinLink) else {
             RunLog.log("rejoin: the private server link isn't a Roblox server link"); return false
         }
+        model.rejoining = true
+        defer { model.rejoining = false }
         RunLog.log("rejoin: quitting Roblox")        // never the link itself
         InputPoster.shared.releaseAll()
         if let app = RobloxWindow.runningApp() {
